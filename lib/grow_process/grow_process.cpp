@@ -1,0 +1,121 @@
+// ==============================
+// Datei: lib/grow_process/grow_process.cpp
+// ==============================
+#include "grow_process.h"
+#include <LittleFS.h>
+#include <ArduinoJson.h>
+
+namespace grow_process {
+
+GrowProcess::GrowProcess() {}
+
+bool GrowProcess::loadFromFile(const char* path) {
+    if (!LittleFS.exists(path)) {
+        Serial.printf("[GROW] Datei %s nicht gefunden.\n", path);
+        return false;
+    }
+
+    File file = LittleFS.open(path, "r");
+    if (!file) {
+        Serial.println(F("[GROW] Konnte Datei nicht öffnen."));
+        return false;
+    }
+
+    JsonDocument doc;
+    DeserializationError error = deserializeJson(doc, file);
+    file.close();
+
+    if (error) {
+        Serial.printf("[GROW] JSON Fehler: %s.\n", error.c_str());
+        return false;
+    }
+
+    steps_.clear();
+    JsonArray arr = doc.as<JsonArray>();
+    for (JsonObject obj : arr) {
+        GrowStep step;
+        step.phase = obj["phase"].as<String>();
+        step.dayStart = obj["dayStart"];
+        step.dayEnd = obj["dayEnd"];
+        
+        step.startMessage = obj["startMessage"].as<String>();
+        step.endMessage = obj["endMessage"].as<String>();
+        step.message = obj["message"].as<String>();
+        
+        step.ledStart = obj["ledStart"];
+        step.ledEnd = obj["ledEnd"];
+        step.distStart = obj["distStart"];
+        step.distEnd = obj["distEnd"];
+        
+        step.lightHours = obj["lightHours"];
+        step.sunriseMin = obj["sunriseMin"];
+        step.sunsetMin = obj["sunsetMin"];
+        
+        step.vpdMin = obj["vpdMin"];
+        step.vpdMax = obj["vpdMax"];
+        
+        step.fanExhaustMin = obj["fanExhaustMin"];
+        step.fanExhaustMax = obj["fanExhaustMax"];
+        step.fanCirc = obj["fanCirc"];
+
+        steps_.push_back(step);
+    }
+
+    loaded_ = true;
+    Serial.printf("[GROW] %u Phasen aus %s geladen.\n", (unsigned)steps_.size(), path);
+    return true;
+}
+
+const GrowStep* GrowProcess::getStepForDay(int day) const {
+    for (const auto& step : steps_) {
+        if (day >= step.dayStart && day <= step.dayEnd) {
+            return &step;
+        }
+    }
+    if (!steps_.empty() && day > steps_.back().dayEnd) return &steps_.back();
+    return nullptr;
+}
+
+float GrowProcess::interpolate(float startVal, float endVal, int startDay, int endDay, int currentDay) const {
+    if (currentDay <= startDay) return startVal;
+    if (currentDay >= endDay) return endVal;
+    if (startDay == endDay) return startVal;
+    
+    float progress = (float)(currentDay - startDay) / (float)(endDay - startDay);
+    return startVal + progress * (endVal - startVal);
+}
+
+float GrowProcess::getLedPercent(int day) const {
+    const GrowStep* s = getStepForDay(day);
+    return s ? interpolate(s->ledStart, s->ledEnd, s->dayStart, s->dayEnd, day) : 0.0f;
+}
+
+float GrowProcess::getTargetDistanceMm(int day) const {
+    const GrowStep* s = getStepForDay(day);
+    return s ? interpolate(s->distStart, s->distEnd, s->dayStart, s->dayEnd, day) : 100.0f;
+}
+
+float GrowProcess::getFanExhaustMin(int day) const {
+    const GrowStep* s = getStepForDay(day);
+    return s ? interpolate(s->fanExhaustMin, s->fanExhaustMin, s->dayStart, s->dayEnd, day) : 20.0f;
+}
+
+float GrowProcess::getFanExhaustMax(int day) const {
+    const GrowStep* s = getStepForDay(day);
+    return s ? interpolate(s->fanExhaustMax, s->fanExhaustMax, s->dayStart, s->dayEnd, day) : 100.0f;
+}
+
+float GrowProcess::getFanCirc(int day) const {
+    const GrowStep* s = getStepForDay(day);
+    return s ? s->fanCirc : 40.0f;
+}
+
+String GrowProcess::getMessage(int day) const {
+    const GrowStep* s = getStepForDay(day);
+    if (!s) return "";
+    if (day == s->dayStart) return s->startMessage;
+    if (day == s->dayEnd) return s->endMessage;
+    return s->message;
+}
+
+} // namespace grow_process

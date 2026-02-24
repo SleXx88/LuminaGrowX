@@ -6,65 +6,37 @@
 **Framework:** PlatformIO / Arduino
 **Goal:** Automated Growbox Controller ensuring optimal environmental conditions (VPD, Light, Airflow) for plant growth stages.
 
-## 2. Tech Stack & Environment
-- **Language:** C++ (Firmware), HTML/CSS/JS (Frontend).
-- **Build System:** PlatformIO.
-- **Filesystem:** LittleFS (mounted at `/littlefs`, partition label `littlefs`).
-- **Web Server:** `ESPAsyncWebServer` + `AsyncTCP`.
-- **Frontend Libs:** Pico CSS (`data/pico.min.css`).
+## 2. Dynamic Grow Process (Neu)
+Das System nutzt eine JSON-gesteuerte Automatisierung für den gesamten Lebenszyklus der Pflanze.
+- **Source of Truth:** `/littlefs/grow_ablauf.json` (im Code als `/grow_ablauf.json` angesprochen).
+- **Interpolation:** Werte für LED-Intensität, VPD-Bereich und LED-Abstand werden zwischen `dayStart` und `dayEnd` linear interpoliert (Rampen-Funktion).
+- **Auto-Annäherung:** Bei jedem Start des Grows oder bei einer manuellen Alterskorrektur (UI) wird sofort eine neue LED-Abstandsregelung (Annäherung) getriggert.
+- **Phasen:** "Seedling", "Vegetative", "Flowering".
+- **Messages:** Das UI zeigt tägliche Nachrichten an (`startMessage` am ersten Tag, `endMessage` am letzten Tag, sonst `message`).
+- **Abluft/Umluft:** Dynamische Limits für Abluft (`fanExhaustMin/Max`) und fester Wert für Umluft (`fanCirc`) pro Phase.
+- **Photoperiode:** `lightHours` definiert die Dauer; die "Licht AUS"-Zeit wird basierend auf der vom User eingestellten "Licht AN"-Zeit automatisch berechnet.
 
 ## 3. Architecture & Code Structure
-The project is highly modular, with core logic separated into the `lib/` directory.
-
-### Key Directories
-- **`src/main.cpp`**: Application entry point. Initializes hardware, sets up `PlantCtrl`, `WebCtrl`, and runs the main loop. **Avoid putting complex logic here.**
-- **`lib/`**:
-    - **`plant_ctrl`**: Core grow logic. Manages states (Seedling, Veg, Flower), Day/Night cycles, and target VPD/Dimming values.
-    - **`stepper_ctrl`**: Control for the LED height adjustment using TMC2209 drivers.
-    - **`TMCTiny`**: Custom lightweight TMC2209 UART library (fixes CRC issues).
-    - **`web_ctrl`**: Handles HTTP requests, API endpoints, and serves the frontend.
-    - **`vpd_calc`**: VPD (Vapor Pressure Deficit) calculation utilities.
-    - **`sht41_ctrl`**: Driver for SHT41 Temp/Humidity sensors.
-    - **`gp8211_ctrl`**: Driver for GP8211 DAC (LED dimming via 0-10V).
-    - **`fan_ctrl`**: PWM Fan control.
-    - **`tof_ctrl`**: VL53L0X Time-of-Flight sensor for distance measurement.
-- **`include/`**:
-    - **`lumina_config.h`**: **CENTRAL CONFIGURATION.** Pin definitions, default settings, constants. **Check here first for pin mappings.**
-    - **`health.h`**: System health monitoring struct/logic.
+- **`lib/grow_process`:** Parser und Interpolations-Logik für die JSON-Ablaufsteuerung.
+- **`lib/plant_ctrl`:** Kern-Regelung. Priorisiert `dynamic*`-Variablen (aus JSON), falls diese nicht `NAN` sind.
+- **`lib/web_ctrl`:** Synchronisiert den Controller alle 60s mit den berechneten Werten des aktuellen Grow-Tages. Prüft vor ToF-Abfragen, ob dieser aktiv ist (`isOk`), um I2C-Bus-Hänger zu vermeiden.
+- **`data/index.html`:** Enthält eine `#growMsgBox` zur Anzeige der prozesstypischen Hinweise.
 
 ## 4. Hardware Specifics & Known Issues (Memories)
 ### TMC2209 Stepper Driver
-- **UART Communication:** Uses Single-Wire UART.
-    - **Pins:** TX=17, RX=18.
-    - **Wiring:** Requires a **1kΩ resistor Y-cable** connecting TX and RX to the driver's UART pin.
-    - **Library:** Uses `TMCTiny` (custom) because the standard library had CRC calculation issues ("Echo but no reply"). The fix involved replacing the lookup table with a bitwise CRC implementation.
-- **Motor Direction:**
-    - **Issue:** Motor only moved in one direction (likely DIR pin 11 floating/disconnected).
-    - **Workaround:** Configured `AXIS_UP_DIR_ = -1` in code to match logical expectations.
-    - **Config:** `min_stall_mm` parameter filters initial mechanical noise during homing.
+- **UART Communication:** Pins TX=17, RX=18. Erfordert 1kΩ Resistor Y-Kabel.
+- **Library:** `TMCTiny` mit bitweiser CRC-Fix.
+- **Motor Direction:** `AXIS_UP_DIR_ = -1` (Workaround für Hardware-Verkabelung).
 
 ### I2C / Pin Conflicts
-- **I2C2 Conflict:** I2C2 is assigned to Pin 20 in some configurations.
-    - **Warning:** Pin 20 is part of the USB D+/D- interface on ESP32-S3. Usage can conflict with USB serial/upload.
+- **I2C2 Conflict:** Pin 20 (Vorsicht bei ESP32-S3 USB D+).
+- **ToF & RTC Conflict:** Der VL53L0X (ToF) teilt sich `Wire1` mit der RTC. Zur Vermeidung von Bus-Hängern wird der ToF via **XSHUT (Pin 14)** nur bei Bedarf (Justierung oder 60s-Intervall-Messung) eingeschaltet und danach sofort deaktiviert.
 
 ### Sensors & Actuators
-- **SHT41:** Two instances (`sht_in`, `sht_out`) on different I2C buses or addresses.
-- **GP8211 (DAC):** Controls LED brightness (0-10V). I2C Address `0x58`.
-- **ToF (VL53L0X):** Measures distance to plant canopy. Uses XSHUT pin for reset/addressing.
+- **SHT41:** Klima-Sensoren (Innen/Außen).
+- **GP8211 (DAC):** LED-Dimmung 0-10V.
+- **ToF (VL53L0X):** Distanzmessung zum Blätterdach. Nutzt aktives Power-Management via XSHUT.
 
-## 5. Development Workflow
-- **Configuration:** Modify `include/lumina_config.h` for pin or parameter changes.
-- **Build:** `pio run`
-- **Upload Firmware:** `pio run -t upload`
-- **Upload Filesystem:** `pio run -t uploadfs` (Required for Web UI updates in `data/`).
-- **Serial Monitor:** `pio device monitor` (Baud: 115200).
-
-## 6. Commands & Tools
-- **Tarball:** `tools/make_tar.ps1` creates release packages.
-- **OTA:** OTA updates are supported via the web interface or standard ArduinoOTA if enabled.
-
-## 7. Interaction Guidelines
+## 5. Interaction Guidelines
 - **Sprache:** Code-Kommentare immer auf Deutsch verfassen.
-- **Coding Style:** Follow existing patterns in `lib/`. Use `constexpr` for constants.
-- **Safety:** Always check `lumina_config.h` before suggesting pin changes.
-- **Frontend:** When editing HTML/CSS, remember to update the `data/` folder and remind the user to upload the filesystem.
+- **Workflow:** Bei Änderungen an JSON oder HTML/CSS muss `uploadfs` ausgeführt werden.

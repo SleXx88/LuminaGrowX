@@ -147,9 +147,16 @@ public:
   void setGrowActive(bool active);
   bool isGrowActive() const { return growActive_; }
 
-  // Tür-Maßnahmen Konfiguration
+  // Grow-Maßnahmen Konfiguration
   void setDoorActions(const DoorActionSettings& s) { doorActions_ = s; }
   DoorActionSettings getDoorActions() const { return doorActions_; }
+
+  // Dynamische Grow-Einstellungen (aus grow_ablauf.json)
+  void setDynamicGrowSettings(float ledPercent, float vpdMin, float vpdMax, float distanceMm, uint8_t lightHours,
+                              float fExhMin, float fExhMax, float fCirc,
+                              uint16_t riseMin, uint16_t setMin);
+  void setGrowMessages(const String& msg);
+  String getGrowMessage() const { return growMsg_; }
 
   // Periodisches Update; gibt false zurück, wenn Sensorabfrage fehlgeschlagen
   bool update();
@@ -287,6 +294,7 @@ private:
   bool     initialApproachDone_ = false;
   uint32_t lastTofReadMs_ = 0;
   uint32_t lastValidTofMs_ = 0; // Zeitstempel der letzten gültigen Messung (>= 0)
+  uint32_t lastBackgroundTofMs_ = 0; // Zeitstempel der letzten periodischen Hintergrundmessung
   int      lastTofMm_ = -1; // -1 ungültig / außerhalb Messbereich, -2 zu nah
   bool     lastDoorClosed_ = true;
   bool     doorTriggeredApproach_ = false;
@@ -319,6 +327,22 @@ private:
 
   // Tür-Maßnahmen
   DoorActionSettings doorActions_;
+
+  // Dynamische Grow-Einstellungen
+  float dynamicLed_ = NAN;
+  float dynamicVpdMin_ = NAN;
+  float dynamicVpdMax_ = NAN;
+  float dynamicDistMm_ = NAN;
+  uint8_t dynamicLightHours_ = 0;
+  
+  float dynamicFanExhMin_ = NAN;
+  float dynamicFanExhMax_ = NAN;
+  float dynamicFanCirc_ = NAN; // Einzelner Wert für Umluft
+  
+  uint16_t dynamicSunriseMin_ = 0;
+  uint16_t dynamicSunsetMin_ = 0;
+
+  String growMsg_;
 };
 
 } // namespace plant_ctrl

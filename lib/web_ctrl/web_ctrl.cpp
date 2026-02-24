@@ -18,6 +18,7 @@
 #include "stepper_ctrl.h"
 #include "tof_ctrl.h"
 #include "sht41_ctrl.h"
+#include <LittleFS.h>
 
 using namespace web_ctrl;
 using net_ctrl::NetCtrl;
@@ -123,20 +124,58 @@ void WebCtrl::syncControllerStage_() {
   time_t now = time(nullptr);
   if (now < 1700000000) return; // Time not synced yet
   
+  // Tag 0-basiert berechnen
   uint32_t day = 0;
   if (now >= grow_.start_epoch) {
-    day = (uint32_t)((now - grow_.start_epoch)/86400UL) + 1;
-    if (day > grow_.total_days) day = grow_.total_days;
+    day = (uint32_t)((now - grow_.start_epoch)/86400UL);
   }
   
+  // Wenn grow_ablauf.json geladen ist, nutze diese Logik
+  if (grow_proc_.isLoaded()) {
+    const grow_process::GrowStep* step = grow_proc_.getStepForDay((int)day);
+    if (step) {
+      // Phase für PlantCtrl mappen
+      vpd_calc::GrowthStage stage = vpd_calc::GrowthStage::Seedling;
+      if (step->phase == "Vegetative") stage = vpd_calc::GrowthStage::Vegetative;
+      else if (step->phase == "Flowering") stage = vpd_calc::GrowthStage::Flowering;
+      
+      if (ctrl_->getStage() != stage) {
+        ctrl_->setStage(stage);
+      }
+      
+      // Interpolierte Werte berechnen
+      float led = grow_proc_.getLedPercent((int)day);
+      float distMm = grow_proc_.getTargetDistanceMm((int)day);
+      float fExhMin = grow_proc_.getFanExhaustMin((int)day);
+      float fExhMax = grow_proc_.getFanExhaustMax((int)day);
+      float fCirc = grow_proc_.getFanCirc((int)day);
+      
+      ctrl_->setDynamicGrowSettings(led, step->vpdMin, step->vpdMax, distMm, step->lightHours,
+                                    fExhMin, fExhMax, fCirc,
+                                    step->sunriseMin, step->sunsetMin);
+      
+      ctrl_->setGrowMessages(grow_proc_.getMessage((int)day));
+      
+      static uint32_t lastLogDay = 999;
+      if (day != lastLogDay) {
+        lastLogDay = day;
+        Serial.printf("[WEB] Grow synced Day %u: %s, LED %.1f%%, Dist %.1fmm, VPD %.2f-%.2f, Light %uh\n",
+          (unsigned)day, step->phase.c_str(), led, distMm, step->vpdMin, step->vpdMax, step->lightHours);
+      }
+      return;
+    }
+  }
+
+  // Fallback: Alte Logik wenn JSON fehlt
+  uint32_t dayDisplay = day + 1;
   vpd_calc::GrowthStage stage;
-  if (day <= 14) stage = vpd_calc::GrowthStage::Seedling;
-  else if (day <= 35) stage = vpd_calc::GrowthStage::Vegetative;
+  if (dayDisplay <= 14) stage = vpd_calc::GrowthStage::Seedling;
+  else if (dayDisplay <= 35) stage = vpd_calc::GrowthStage::Vegetative;
   else stage = vpd_calc::GrowthStage::Flowering;
   
   if (ctrl_->getStage() != stage) {
     ctrl_->setStage(stage);
-    Serial.printf("[WEB] Growth phase synced to day %u: %s\n", (unsigned)day, 
+    Serial.printf("[WEB] Fallback: Growth phase synced to day %u: %s\n", (unsigned)dayDisplay, 
       (stage==vpd_calc::GrowthStage::Seedling)?"Seedling":((stage==vpd_calc::GrowthStage::Vegetative)?"Veg":"Flower"));
   }
 }
@@ -403,6 +442,9 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
     }
   }
 
+  // Ensure FS is mounted for GrowProcess
+  LittleFS.begin(false, "/littlefs", 10, "littlefs");
+
   // Ensure all NVS namespaces exist by opening in RW mode once
   {
     const char* ns[] = {NVS_APP, NVS_GROW, NVS_DRY, NVS_NOTIFY, NVS_STEPPER, NVS_TOF, NVS_UPDATE, NVS_PHASES, NVS_MQTT, NVS_SILENT, NVS_DOOR_ACT};
@@ -435,6 +477,7 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
   
   if (ctrl_) {
     loadPhases(ctrl_);
+    grow_proc_.loadFromFile();
     syncControllerStage_();
   }
 
@@ -1311,7 +1354,7 @@ String WebCtrl::makeSetupStatusJson_() {
   mods["rtc"] = hs.mod.rtc_ok;
   mods["tof"] = hs.mod.tof_ok;
   mods["fs"] = hs.mod.fs_ok;
-  if (tof_) {
+  if (tof_ && tof_->isOk()) {
     int mm = tof_->readAvgMm(5);
     doc["tof_mm"] = mm;
     doc["tof_offset"] = (int)tof_->getOffsetMm();
@@ -1526,7 +1569,7 @@ String WebCtrl::makeStatusJson_() {
   mods["fs"] = hs.mod.fs_ok;
 
   doc["tof_offset"] = tof_cfg_.offset_mm;
-  if (tof_) {
+  if (tof_ && tof_->isOk()) {
     doc["tof_mm"] = tof_->readAvgMm(1);
   }
 
@@ -1548,6 +1591,10 @@ String WebCtrl::makeStatusJson_() {
   const char* phase = "";
   if (day > 0) { if (day <= 14) phase = "Keimung/Seedling"; else if (day <= 35) phase = "Vegetationsphase"; else phase = "Blütephase"; }
   g["phase"] = phase;
+  
+  if (ctrl_) {
+    g["msg"] = ctrl_->getGrowMessage();
+  }
 
   // Drying block
   JsonObject dry = doc["drying"].to<JsonObject>();
@@ -1594,22 +1641,7 @@ String WebCtrl::makeStatusJson_() {
   JsonObject upd = doc["update"].to<JsonObject>();
   upd["has_update"] = latestKnownHasUpdate_;
   upd["latest"]     = latestKnownTag_;
-  upd["status"]     = updateJobRunning_ ? "installing" : "idle";
-  
-  int progress = 0;
-  if (updatePhase_ == "downloading" && updateDLTotal_ > 0) {
-      progress = (int)((50LL * updateDLSoFar_) / updateDLTotal_);
-  } else if (updatePhase_ == "applying" && updateApplyTotal_ > 0) {
-      progress = 50 + (int)((50LL * updateApplySoFar_) / updateApplyTotal_);
-  } else if (updatePhase_ == "done") {
-      progress = 100;
-  }
-  upd["progress"] = progress;
-
-  // Flat update fields for easier HA discovery (backward compat/simplicity)
   doc["upd_latest"]   = latestKnownTag_;
-  doc["upd_status"]   = updateJobRunning_ ? "installing" : "idle";
-  doc["upd_progress"] = progress;
   doc["update_available"] = latestKnownHasUpdate_;
 
   // MQTT status
@@ -2242,10 +2274,3 @@ void WebCtrl::checkStepperCalibration_() {
         Serial.printf("[WEB] Saved new stepper calibration: %.2f mm\n", stepper_cfg_.max_travel_mm);
     }
 }
-
-
-
-
-
-
-

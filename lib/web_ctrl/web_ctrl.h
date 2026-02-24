@@ -7,6 +7,7 @@
 #include <HTTPClient.h>
 #include <Update.h>
 #include "../mqtt_ctrl/mqtt_ctrl.h"
+#include "../grow_process/grow_process.h"
 
 class RTC_Ctrl;
 class SHT41Ctrl;
@@ -150,6 +151,7 @@ private:
   MqttConfig mqtt_cfg_;
   GlobalSilentCfg silent_;
   DoorActionCfg door_actions_;
+  grow_process::GrowProcess grow_proc_;
 
   uint32_t nextPushAt_ = 0;
   uint32_t nextProbeAt_ = 0;
