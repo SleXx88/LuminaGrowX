@@ -1,0 +1,62 @@
+[
+    {
+        "Phase": "Seedling",
+        "Tag": "0",
+        "Meldung": "Dein Grow-Abenteuer startet jetzt!",
+        "Gefahrenmeldung": null,
+        "LED Intensität": "0.2",
+        "Abstand LED": "1cm zur Seedbox*",
+        "Lichtstunden": "18h",
+        "VPD (min - max)": "0,4 - 0,8"
+    },
+    {
+        "Phase": "Seedling",
+        "Tag": "1 - 6",
+        "Meldung": "Vorbereitung für morgen: Deine Pflanze ist fast bereit für den nächsten Schritt. Halte den Topf bereit, damit du sie morgen aus der Seedbox umbetten kannst.",
+        "Gefahrenmeldung": null,
+        "LED Intensität": "0.2",
+        "Abstand LED": "1cm zur Seedbox*",
+        "Lichtstunden": "18h",
+        "VPD (min - max)": "0,4 - 0,8"
+    },
+    {
+        "Phase": "Vegetation",
+        "Tag": "7 -12",
+        "Meldung": "Ein neuer Abschnitt beginnt: Die Vegetationsphase startet! Setze deine Pflanze heute behutsam in ihren neuen Topf ein, damit sie kräftig wachsen kann.",
+        "Gefahrenmeldung": null,
+        "LED Intensität": "2% mehr pro Tag auf 32%",
+        "Abstand LED": "8cm zur Pflanze",
+        "Lichtstunden": "18h",
+        "VPD (min - max)": "0,8 - 1,0"
+    },
+    {
+        "Phase": "Vegetation",
+        "Tag": "13 - 23",
+        "Meldung": "Deine Pflanze gibt jetzt richtig Gas! In dieser Phase baut sie ihre Struktur auf. Wir erhöhen täglich die Lichtintensität, um das Wachstum optimal zu unterstützen.",
+        "Gefahrenmeldung": null,
+        "LED Intensität": "2% mehr pro auf 52%",
+        "Abstand LED": "10cm zur Pflanze",
+        "Lichtstunden": "18h",
+        "VPD (min - max)": "0,8 - 1,0"
+    },
+    {
+        "Phase": "Blüte",
+        "Tag": "24 - 30",
+        "Meldung": "Es ist soweit: Die Blütephase hat begonnen! Deine Pflanze bereitet sich nun auf die Knospenbildung vor – ein wichtiger Meilenstein auf dem Weg zur Ernte.",
+        "Gefahrenmeldung": null,
+        "LED Intensität": "0.52",
+        "Abstand LED": "10cm zur Pflanze",
+        "Lichtstunden": "12h",
+        "VPD (min - max)": "1,0- 1,35"
+    },
+    {
+        "Phase": "Blüte",
+        "Tag": "bis Ende",
+        "Meldung": "Der Endspurt läuft! Deine Pflanze konzentriert sich nun voll und ganz auf die Ausbildung prächtiger Blüten. Es duftet schon nach Erfolg – bleib geduldig, die Belohnung ist nah.",
+        "Gefahrenmeldung": "Achtung: Die Pflanze kommt der LED gefährlich nahe.",
+        "LED Intensität": "4% mehr pro Tag bis 92% erreicht, dann bleibt es bei 92%",
+        "Abstand LED": "12cm zur Pflanze",
+        "Lichtstunden": "12h",
+        "VPD (min - max)": "1,0- 1,35"
+    }
+]
