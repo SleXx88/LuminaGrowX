@@ -214,9 +214,8 @@ void setup()
   // dac.setPercent(10);
 
   // ===== 2) Hardware-Sensoren =====
-  // ToF aktivieren und starten
-  // XSHUT nicht verwendet, direkt -1 übergeben
-  bool ok = tof.begin(Wire1, 0x29, -1);
+  // ToF aktivieren und starten mit XSHUT Pin
+  bool ok = tof.begin(Wire1, 0x29, lumina::pins::TOF_XSHUT);
   tof.setDebug(true); // Debugging für ToF-Sensor aktivieren
   Serial.println(ok ? F("[ToF] Init OK") : F("[ToF] Init FAILED"));
   health::set_tof(ok, ok ? String("") : F("ToF Init fehlgeschlagen"));

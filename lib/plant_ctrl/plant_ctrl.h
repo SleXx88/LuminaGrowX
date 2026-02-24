@@ -286,6 +286,7 @@ private:
   // Abstand / ToF / Stepper Laufzeit
   bool     initialApproachDone_ = false;
   uint32_t lastTofReadMs_ = 0;
+  uint32_t lastValidTofMs_ = 0; // Zeitstempel der letzten gültigen Messung (>= 0)
   int      lastTofMm_ = -1; // -1 ungültig / außerhalb Messbereich, -2 zu nah
   bool     lastDoorClosed_ = true;
   bool     doorTriggeredApproach_ = false;

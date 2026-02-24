@@ -72,6 +72,15 @@ bool ToFCtrl::begin(TwoWire &wire, uint8_t i2cAddr, int8_t xshutPin) {
 }
 
 bool ToFCtrl::reinit() {
+  if (_xshut >= 0) {
+    if (_debug) Serial.printf("[ToF] Hardware-Reset via XSHUT (Pin %d)...\n", _xshut);
+    digitalWrite(_xshut, LOW);
+    delay(20); // Sensor-Reset Zeit (min 100ns, wir nehmen 20ms für Stabilität)
+    digitalWrite(_xshut, HIGH);
+    delay(20); // Boot-Zeit abwarten
+  }
+  _i2cErr = false;
+  _errorCount = 0;
   _ok = initSensor(false);
   return _ok;
 }

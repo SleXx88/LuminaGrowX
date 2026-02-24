@@ -776,31 +776,74 @@ float PlantCtrl::targetDistanceMm_() const {
 
 void PlantCtrl::distanceTick_(uint32_t now) {
   if (!step_ || !tof_ || !growActive_ || !step_->status().uart_ok) return;
+
   bool canAdjust = allowDownAdjustNow_(now);
   if (!isDoorClosed_()) { 
     if (adjustActive_) { step_->stop(); adjustActive_ = false; }
     return; 
   }
-  uint32_t interval = adjustActive_ ? lumina::plant::TOF_READ_INTERVAL_MS : 10000;
+
+  // Intervall: Häufiger lesen, wenn Bewegung aktiv ist (Grace-Period Management)
+  uint32_t interval = (adjustActive_ || step_->status().isMoving) ? lumina::plant::TOF_READ_INTERVAL_MS : 10000;
+  
   if (now - lastTofReadMs_ >= interval) {
     lastTofReadMs_ = now;
-    int v = tof_->readAvgMm(lumina::plant::TOF_AVG_SAMPLES);
-    if (v >= 0) lastTofMm_ = v;
-    else if (adjustActive_) { step_->stop(); adjustActive_ = false; }
+    int v = tof_->readRawMm(); // Einzelsample für schnelle Reaktion bei Bewegung
+    
+    if (v >= 0) {
+      lastTofMm_ = v;
+      lastValidTofMs_ = now; // Zeitstempel aktualisieren
+    } else {
+      // Fehlerwert (-1 oder -2)
+      // Nach 300ms ohne gültigen Wert versuchen wir EINEN Reinit im Hintergrund
+      static uint32_t lastReinitTry = 0;
+      if (now - lastValidTofMs_ > 300 && now - lastReinitTry > 2000) {
+        lastReinitTry = now;
+        if (tof_->isOk()) {
+            Serial.println(F("[CTRL] ToF Fehler -> Starte Hardware-Reset via XSHUT"));
+            tof_->reinit();
+        }
+      }
+    }
   }
+
+  // --- SICHERHEITS-CHECK: Grace Period ---
+  // Wenn wir seit mehr als 500ms keine gültige Messung haben, stoppen wir die Bewegung zwingend.
+  uint32_t timeSinceLastValid = now - lastValidTofMs_;
+  if (timeSinceLastValid > 500 && lastValidTofMs_ > 0) {
+    if (step_->status().isMoving) {
+      step_->stop();
+      Serial.printf("[SAFETY] ToF-Timeout (%u ms)! Stepper gestoppt.\n", timeSinceLastValid);
+    }
+    adjustActive_ = false;
+    return;
+  }
+
+  // Wenn noch nie ein gültiger Wert gelesen wurde, brechen wir hier ab
   if (lastTofMm_ < 0) return;
+
   const float offset = (float)lumina::plant::TOF_LED_OFFSET_MM;
   const float ledPlantMm = (float)lastTofMm_ + offset;
   const float target = targetDistanceMm_();
   const float hyst = lumina::plant::ADJUST_HYST_MM;
   const float err = ledPlantMm - target;
+
   if (canAdjust) { 
     adjustActive_ = true; 
     adjustUntilMs_ = now + lumina::plant::AUTO_APPROACH_TIMEOUT_MS; 
     lastTofReadMs_ = 0; 
   }
+
   if (!adjustActive_) return;
-  if (now > adjustUntilMs_) { step_->stop(); adjustActive_ = false; return; }
+
+  // Timeout für die gesamte Einstellfahrt
+  if (now > adjustUntilMs_) { 
+    step_->stop(); 
+    adjustActive_ = false; 
+    Serial.println(F("[CTRL] Annäherung abgebrochen (Timeout)"));
+    return; 
+  }
+
   float curPos = step_->getPositionMm();
   if (!step_->status().isMoving && fabsf(err) > hyst) {
     bool wantUp = (err < 0); bool wantDown = (err > 0);
@@ -808,9 +851,18 @@ void PlantCtrl::distanceTick_(uint32_t now) {
       adjustActive_ = false; return;
     }
   }
-  if (fabsf(err) <= hyst) { step_->stop(); adjustActive_ = false; return; }
+
+  if (fabsf(err) <= hyst) { 
+    step_->stop(); 
+    adjustActive_ = false; 
+    Serial.printf("[CTRL] Ziel erreicht: %.1f mm (Err: %.1f)\n", ledPlantMm, err);
+    return; 
+  }
+
+  // P-Regler für die Geschwindigkeit
   float targetHz = fabsf(err) * lumina::plant::APPROACH_P_FACTOR;
   targetHz = clamp(targetHz, lumina::plant::APPROACH_MIN_HZ, lumina::plant::APPROACH_MAX_HZ);
+  
   if (err > 0) {
     if (step_->status().isMoving) step_->setTargetSpeedHz(targetHz);
     else { step_->jogDown(lumina::plant::SPEED_LEVEL); step_->setTargetSpeedHz(targetHz); }
@@ -821,38 +873,91 @@ void PlantCtrl::distanceTick_(uint32_t now) {
 }
 
 void PlantCtrl::runStartupApproachBlocking() {
-  // Annäherung nur wenn ein Grow aktiv ist und Stepper OK ist
   if (!step_ || !tof_ || !growActive_ || !step_->status().uart_ok) { 
     initialApproachDone_ = true; 
     return; 
   }
+
+  Serial.println(F("[CTRL] Starte Startup-Annäherung..."));
+  
+  // SCHRITT 1: Warten auf ersten gültigen Messwert (zwingend!)
+  uint32_t startWait = millis();
+  int v = -1;
+  while (v < 0) {
+    v = tof_->readRawMm();
+    if (millis() - startWait > 5000) {
+      Serial.println(F("[ERROR] Startup-Annäherung abgebrochen: Kein ToF-Fix (5s)"));
+      initialApproachDone_ = true;
+      return;
+    }
+    if (v < 0) {
+      // Bei Fehler evtl. Reinit versuchen
+      static uint32_t lastR = 0;
+      if (millis() - lastR > 2000) { lastR = millis(); tof_->reinit(); }
+    }
+    delay(100);
+  }
+
+  lastTofMm_ = v;
+  lastValidTofMs_ = millis();
+
   const float target = targetDistanceMm_();
   const float offset = (float)lumina::plant::TOF_LED_OFFSET_MM;
   const float hyst   = lumina::plant::ADJUST_HYST_MM;
+
+  // SCHRITT 2: Fahrt starten
   step_->jogDown(lumina::plant::SPEED_LEVEL);
-  uint32_t lastRead = 0; bool reached = false;
+  
+  uint32_t lastRead = 0; 
+  bool reached = false;
+  uint32_t loopStart = millis();
+
   for (;;) {
-    uint32_t now = millis(); step_->tick();
+    uint32_t now = millis(); 
+    step_->tick();
+
     if (now - lastRead >= lumina::plant::TOF_READ_INTERVAL_MS) {
       lastRead = now;
-      int v = tof_->readAvgMm(lumina::plant::TOF_AVG_SAMPLES);
-      if (v >= 0) {
-        lastTofMm_ = v;
+      int vRead = tof_->readRawMm();
+      
+      if (vRead >= 0) {
+        lastTofMm_ = vRead;
+        lastValidTofMs_ = now;
         float ledPlantMm = (float)lastTofMm_ + offset;
         float err = ledPlantMm - target;
-        if (err <= hyst) { step_->stop(); reached = true; }
-        else {
+        
+        if (err <= hyst) { 
+          step_->stop(); 
+          reached = true; 
+        } else {
           float targetHz = err * lumina::plant::APPROACH_P_FACTOR;
           targetHz = clamp(targetHz, lumina::plant::APPROACH_MIN_HZ, lumina::plant::APPROACH_MAX_HZ);
           step_->setTargetSpeedHz(targetHz);
         }
-      } else { step_->stop(); break; }
+      } else {
+        // Fehler während der Fahrt -> Grace Period Check
+        if (now - lastValidTofMs_ > 500) {
+          step_->stop();
+          Serial.println(F("[ERROR] ToF-Verlust während Startup-Fahrt!"));
+          break;
+        }
+      }
     }
-    if (reached) { if (!step_->status().isMoving) break; }
-    if (now > 40000 && !reached && lastTofMm_ < 0) { step_->stop(); break; }
+
+    if (reached) { 
+      if (!step_->status().isMoving) break; 
+    }
+    
+    // Globaler Timeout 60s
+    if (now - loopStart > 60000) { 
+      step_->stop(); 
+      break; 
+    }
     delay(5);
   }
+
   initialApproachDone_ = true;
-  uint32_t startWait = millis();
-  while (millis() - startWait < 600) { step_->tick(); delay(5); }
+  // Kurze Pause zum Ausschwingen
+  uint32_t wait = millis();
+  while (millis() - wait < 600) { step_->tick(); delay(5); }
 }

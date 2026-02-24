@@ -37,7 +37,7 @@ namespace lumina
 
     // Weitere Hardware
     constexpr int CO2_MQ_VAL = 4;        // Analog Input
-    constexpr int CO2_MQ_STAT = 14;      // Digital Input
+    constexpr int TOF_XSHUT = 14;         // Output (Reset Pin für VL53L0X)
     constexpr int WATER_LEVEL_STATE = 40; // Digital Input
     constexpr int PUMP_EN = 41;           // Digital Output
     constexpr int LED_RGB = 48;           // Output

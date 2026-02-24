@@ -9,7 +9,6 @@ Die Konfiguration stammt aus `include/lumina_config.h`.
 
 | GPIO | Funktion / Konstante | Typ | Beschreibung / Modul |
 | :--- | :--- | :--- | :--- |
-| **/** | `TOF_XSHUT` | Output | Reset/Shutdown Pin für VL53L0X (ToF) Distanzsensor. Entfällt da nicht verwendet! |
 | **1** | `FAN_PWM_LED` | PWM Output | PWM-Steuersignal für LED-Lüfter. (nur PWM, hat kein Tacho-Feedback) |
 | **2** | `FAN_PWM` | PWM Output | PWM-Steuersignal für Lüfter 1 (1. Hauptlüfter). |
 | **4** | `CO2_MQ_VAL` | Analog Input | CO2 Analoger Messwert über Spannungsteiler |
@@ -22,7 +21,7 @@ Die Konfiguration stammt aus `include/lumina_config.h`.
 | **11** | `Stepper::DIR` | Output | Direction Pin für Stepper (Drehrichtung). |
 | **12** | `Stepper::STEP` | Output | Step Pin für Stepper (Schrittimpuls). |
 | **13** | `Stepper::DIAG` | Input | Diagnose/Stallguard Pin vom TMC2209. |
-| **14** | `CO2_MQ_STAT` | Digital Input | CO2 Schwellenwert |
+| **14** | `TOF_XSHUT` | Output | Reset/Shutdown Pin für VL53L0X (ToF) Distanzsensor. |
 | **15** | `FAN_TACHO` | Input | Tachosignal von Lüfter 1 (RPM Messung). |
 | **16** | `FAN2_TACHO` | Input | Tachosignal von Lüfter 2 (RPM Messung). |
 | **17** | `Stepper::UART_TX` | UART TX | UART Kommunikation zu TMC2209 (TX -> PDN via Widerstand). |
