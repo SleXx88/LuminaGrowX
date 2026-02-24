@@ -10,6 +10,7 @@
 #include "../../include/version.h"
 #include "../../include/lumina_config.h"
 #include "../../include/setup_flag.h"
+#include "../../include/secrets.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "gp8211_ctrl.h"
@@ -1960,6 +1961,12 @@ bool WebCtrl::downloadToFile_(const String& url, const char* path) {
   // Verfolge bis zu 5 Redirect-Hops (GitHub nutzt meist 2)
   for (int hop = 0; hop < 5; ++hop) {
     if (!http.begin(client, current)) { updateErr_ = "http begin failed"; return false; }
+    
+    // Auth nur mitschicken, wenn wir noch auf GitHub-Domain sind
+    if (current.indexOf("github.com") >= 0 && strlen(lumina::secrets::GITHUB_TOKEN) > 10) {
+      http.addHeader("Authorization", "Bearer " + String(lumina::secrets::GITHUB_TOKEN));
+    }
+    
     http.setUserAgent("LuminaGrowX");
     int code = http.GET();
     // Redirects (301/302/303/307/308)
@@ -2161,6 +2168,12 @@ bool WebCtrl::ghLatestTarUrl_(String& outUrl, String& outLatestTag, String& outC
   HTTPClient http;
   String api = String("https://api.github.com/repos/") + owner + "/" + repo + "/releases/latest";
   if (!http.begin(client, api)) return false;
+  
+  // Auth für private Repos
+  if (strlen(lumina::secrets::GITHUB_TOKEN) > 10) {
+    http.addHeader("Authorization", "Bearer " + String(lumina::secrets::GITHUB_TOKEN));
+  }
+  
   http.addHeader("User-Agent", "LuminaGrowX");
   int code = http.GET();
   if (code == 200) {

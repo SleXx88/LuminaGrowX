@@ -11,5 +11,8 @@ backup/
 # Ignore build files
 .BackUp*
 
+# Secrets
+include/secrets.h
+
 # Ignore duplicate assets in data folder
 data/CHANGELOG.md
