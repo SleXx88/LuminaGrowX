@@ -426,12 +426,14 @@ void loop()
 
   // Regelung nur laufen lassen, wenn kritische Sensoren OK
   if (health::critical_ok()) {
-    health::state().control_paused = false;
-    
     // Regelung auf ~10 Hz drosseln für stabile Zeit-Deltas (dt_s)
     static uint32_t lastCtrlMs = 0;
     if (now - lastCtrlMs >= 100) {
       lastCtrlMs = now;
+      
+      // Vor dem Update gehen wir davon aus, dass wir laufen (oder der Controller setzt es selbst)
+      health::state().control_paused = false;
+      
       bool okUpdate = controller.update();
       if (!okUpdate) {
         // Sensor-Lesefehler -> pausieren und markieren

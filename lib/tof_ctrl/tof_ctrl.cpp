@@ -81,16 +81,19 @@ bool ToFCtrl::reinit() {
   }
   _i2cErr = false;
   _errorCount = 0;
+  _lastMm = -1;       // <--- Wichtig: Alten Wert löschen
+  _lastSuccessMs = 0; // <--- Wichtig: Zeitstempel löschen
   _ok = initSensor(false);
   return _ok;
 }
 
 void ToFCtrl::enable() {
   if (_xshut >= 0) {
+    // Falls XSHUT Pin vorhanden: Hardware-Power-Up
     digitalWrite(_xshut, HIGH);
-    delay(3);
+    delay(20); // Boot-Zeit abwarten
   }
-  reinit();
+  reinit(); // Führt I2C-Reset & initSensor aus
 }
 
 void ToFCtrl::disable() {

@@ -108,6 +108,7 @@
       }
       button:hover { background: rgba(255, 255, 255, 0.06); }
       button:active, button.primary, .primary { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; }
+      button.warn-button { background: var(--warn) !important; color: #000 !important; border-color: var(--warn) !important; }
       input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
       input[type="checkbox"] { width: 1.1rem; height: 1.1rem; margin-right: 0.5rem; border: 2px solid var(--border); background: rgba(255, 255, 255, 0.06); cursor: pointer; vertical-align: middle; position: relative; }
       input[type="checkbox"]:checked { background-color: var(--accent); border-color: var(--accent); }
@@ -671,6 +672,135 @@
       function setCardCollapsed(id, collapsed) { if (collapsed) $(id).classList.add("collapsed"); else $(id).classList.remove("collapsed"); }
 
       let autoCollapseDone = false;
+      let phaseData = [];
+
+      async function loadDoorActions() {
+        try {
+          const j = await fetchJSON("/api/settings/door_actions");
+          $("doorPauseControl").checked = !!j.pauseControl;
+          $("doorLightOn").checked = !!j.lightOn;
+          $("doorPumpOff").checked = !!j.pumpOff;
+          $("doorLiftPanel").checked = !!j.liftPanel;
+        } catch(_) {}
+      }
+
+      async function saveDoorActions() {
+        const body = {
+          pauseControl: $("doorPauseControl").checked,
+          lightOn: $("doorLightOn").checked,
+          pumpOff: $("doorPumpOff").checked,
+          liftPanel: $("doorLiftPanel").checked
+        };
+        try {
+          const r = await fetch("/api/settings/door_actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+          if (r.ok) alert("Tür-Maßnahmen gespeichert");
+        } catch(e) { alert("Fehler beim Speichern: " + e.message); }
+      }
+
+      async function loadSilentSettings() {
+        try {
+          const j = await fetchJSON("/api/settings/silent");
+          $("silentEnabled").checked = !!j.enabled;
+          $("silentStart").value = `${String(j.startH).padStart(2, '0')}:${String(j.startM).padStart(2, '0')}`;
+          $("silentEnd").value = `${String(j.endH).padStart(2, '0')}:${String(j.endM).padStart(2, '0')}`;
+          $("silentFExhMin").value = j.fanExhaustMin;
+          $("silentFExhMax").value = j.fanExhaustMax;
+          $("silentFCircMin").value = j.fanCircMin;
+          $("silentFCircMax").value = j.fanCircMax;
+          $("silentPump").checked = !!j.pumpEnabled;
+          $("silentContent").classList.toggle("hidden", !j.enabled);
+        } catch(_) {}
+      }
+
+      async function saveSilentSettings() {
+        const start = $("silentStart").value.split(":");
+        const end = $("silentEnd").value.split(":");
+        const body = {
+          enabled: $("silentEnabled").checked,
+          startH: parseInt(start[0]) || 0,
+          startM: parseInt(start[1]) || 0,
+          endH: parseInt(end[0]) || 0,
+          endM: parseInt(end[1]) || 0,
+          fanExhaustMin: parseFloat($("silentFExhMin").value) || 0,
+          fanExhaustMax: parseFloat($("silentFExhMax").value) || 0,
+          fanCircMin: parseFloat($("silentFCircMin").value) || 0,
+          fanCircMax: parseFloat($("silentFCircMax").value) || 0,
+          pumpEnabled: $("silentPump").checked
+        };
+        try {
+          const r = await fetch("/api/settings/silent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+          if (r.ok) alert("Silent-Modus gespeichert");
+        } catch(e) { alert("Fehler beim Speichern: " + e.message); }
+      }
+
+      async function loadPhases() {
+        try {
+          const r = await fetch("/api/settings/phases");
+          if (r.ok) {
+            const j = await r.json();
+            phaseData = j.phases || [];
+            renderPhase();
+          }
+        } catch(_) {}
+      }
+
+      function renderPhase() {
+        const id = parseInt($("phaseSel").value);
+        const p = phaseData.find(x => x.id === id);
+        if (!p) return;
+        $("phOn").value = p.schedule.on;
+        $("phOff").value = p.schedule.off;
+        $("phFCircMin").value = p.settings.day.fan_circ_min;
+        $("phFCircMax").value = p.settings.day.fan_circ_max;
+        $("phPump").checked = !!p.schedule.pump;
+        $("phRise").value = p.schedule.sunrise_min;
+        $("phSet").value = p.schedule.sunset_min;
+
+        const grid = $("modesGrid"); grid.innerHTML = "";
+        const mnames = ["day", "night", "night_silent"];
+        const labels = ["TAG", "NACHT", "SILENT"];
+        mnames.forEach((m, idx) => {
+          const s = p.settings[m];
+          const div = document.createElement("div");
+          div.className = "mode-settings-block";
+          div.innerHTML = `<strong class="mode-label">${labels[idx]}</strong>
+            <div class="mode-inputs-list">
+              <div class="input-row"><label>LED Power</label><input type="number" id="m_${m}_led" value="${s.led}" min="0" max="100"><span class="unit">%</span></div>
+              <div class="input-row"><label>Abluft Min</label><input type="number" id="m_${m}_fmin" value="${s.fan_min}" min="0" max="100"><span class="unit">%</span></div>
+              <div class="input-row"><label>Abluft Max</label><input type="number" id="m_${m}_fmax" value="${s.fan_max}" min="0" max="100"><span class="unit">%</span></div>
+              <div class="input-row"><label>VPD Min</label><input type="number" id="m_${m}_vmin" value="${s.vpd_min}" step="0.01"><span class="unit">kPa</span></div>
+              <div class="input-row"><label>VPD Max</label><input type="number" id="m_${m}_vmax" value="${s.vpd_max}" step="0.01"><span class="unit">kPa</span></div>
+            </div>`;
+          grid.appendChild(div);
+        });
+      }
+
+      async function savePhases() {
+        const id = parseInt($("phaseSel").value);
+        const p = phaseData.find(x => x.id === id);
+        if (!p) return;
+
+        p.schedule.on = $("phOn").value;
+        p.schedule.off = $("phOff").value;
+        p.schedule.sunrise_min = parseInt($("phRise").value) || 0;
+        p.schedule.sunset_min = parseInt($("phSet").value) || 0;
+        p.schedule.pump = $("phPump").checked;
+        p.settings.day.fan_circ_min = parseFloat($("phFCircMin").value) || 0;
+        p.settings.day.fan_circ_max = parseFloat($("phFCircMax").value) || 0;
+
+        ["day", "night", "night_silent"].forEach(m => {
+          p.settings[m].led = parseFloat($(`m_${m}_led`).value) || 0;
+          p.settings[m].fan_min = parseFloat($(`m_${m}_fmin`).value) || 0;
+          p.settings[m].fan_max = parseFloat($(`m_${m}_fmax`).value) || 0;
+          p.settings[m].vpd_min = parseFloat($(`m_${m}_vmin`).value) || 0;
+          p.settings[m].vpd_max = parseFloat($(`m_${m}_vmax`).value) || 0;
+        });
+
+        try {
+          const r = await fetch("/api/settings/phases", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phases: phaseData }) });
+          if (r.ok) alert("Phasen-Konfiguration gespeichert");
+        } catch(e) { alert("Fehler beim Speichern: " + e.message); }
+      }
 
       function updateStatus(s) {
         live.lastStatus = s;
@@ -708,10 +838,10 @@
           }
           
           const toggleBtn = $("toggleGrow");
-          if (s.grow.started && s.health && s.health.control_paused && s.door_open) {
-            toggleBtn.textContent = "Regelung pausiert"; toggleBtn.classList.remove("primary"); toggleBtn.style.backgroundColor = "var(--warn)"; toggleBtn.style.borderColor = "var(--warn)"; toggleBtn.style.color = "#000";
+          if (s.grow.started && s.health && s.health.control_paused) {
+            toggleBtn.textContent = "Regelung pausiert"; toggleBtn.classList.remove("primary"); toggleBtn.classList.add("warn-button");
           } else {
-            toggleBtn.textContent = s.grow.started ? "STOP" : "START"; toggleBtn.style.backgroundColor = ""; toggleBtn.style.borderColor = ""; toggleBtn.style.color = ""; toggleBtn.classList.toggle("primary", !!s.grow.started);
+            toggleBtn.textContent = s.grow.started ? "STOP" : "START"; toggleBtn.classList.remove("warn-button"); toggleBtn.classList.toggle("primary", !!s.grow.started);
           }
         }
         if (s.drying) {
@@ -749,14 +879,23 @@
 
         const hb = $("healthBanner");
         if (hb) {
-          const h = s.health || {}; const err = h.error === true || h.control_paused === true || (h.modules && Object.values(h.modules).some(v => v === false));
+          const h = s.health || {}; 
+          // Nur anzeigen bei echten Fehlern, nicht bei einfachem Pausieren (z.B. Tür offen)
+          const hasModuleError = h.modules && Object.values(h.modules).some(v => v === false);
+          const err = h.error === true || hasModuleError;
+          
           hb.classList.toggle("ok", !err);
           if (err) {
             let m = []; const mods = h.modules || {};
-            if (mods.sht_in === false) m.push("Innen-Sensor SHT41 Fehler"); if (mods.sht_out === false) m.push("Außen-Sensor SHT41 Fehler");
-            if (mods.dac === false) m.push("LED-DAC Fehler"); if (mods.rtc === false) m.push("RTC Fehler"); if (mods.tof === false) m.push("ToF Fehler");
-            hb.innerHTML = `<strong>${h.control_paused ? "Regelung pausiert" : "Fehler erkannt"}:</strong> ${h.message || ""} <ul class="health-list"><li>${m.join("</li><li>")}</li></ul>`;
-          } else hb.innerHTML = "";
+            if (mods.sht_in === false) m.push("Innen-Sensor SHT41 Fehler"); 
+            if (mods.sht_out === false) m.push("Außen-Sensor SHT41 Fehler");
+            if (mods.dac === false) m.push("LED-DAC Fehler"); 
+            if (mods.rtc === false) m.push("RTC Fehler"); 
+            if (mods.tof === false) m.push("ToF Fehler");
+            hb.innerHTML = `<strong>Fehler erkannt:</strong> ${h.message || ""} <ul class="health-list"><li>${m.join("</li><li>")}</li></ul>`;
+          } else {
+            hb.innerHTML = "";
+          }
         }
         if (s.ap && s.ap.ssid) $("apInfo").textContent = "AP: " + s.ap.ssid + " @ " + s.ap.ip;
       }
@@ -782,12 +921,30 @@
         try { await fetch("/api/drying", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: active ? "stop" : "start" }) }); } catch(_) {}
       });
 
+      $("btnDoorActionsSave").addEventListener("click", saveDoorActions);
+      $("btnSilentSaveMain").addEventListener("click", saveSilentSettings);
+      $("btnSavePhases").addEventListener("click", savePhases);
+      $("phaseSel").addEventListener("change", renderPhase);
+      $("silentEnabled").addEventListener("change", (e) => $("silentContent").classList.toggle("hidden", !e.target.checked));
+      $("toggleProfi").addEventListener("change", (e) => $("profiBlock").classList.toggle("hidden", !e.target.checked));
+
+      $("btnResetPhases").addEventListener("click", async () => {
+        if (confirm("Wirklich alle Phasen auf Werkseinstellungen zurücksetzen?")) {
+          try {
+            const r = await fetch("/api/settings/phases/reset", { method: "POST" });
+            if (r.ok) { alert("Phasen zurückgesetzt"); loadPhases(); }
+          } catch(e) { alert("Fehler: " + e.message); }
+        }
+      });
+
       function initIcons() { ["iconKlimaIn","iconAktoren","iconRaum","iconSystem","iconMsg"].forEach(id => { const el = $(id); if (el) el.innerHTML = icons[id.replace("icon","").toLowerCase()] || icons.info; }); }
       
       (async function init() { 
         initIcons(); startWS(); 
         try { updateStatus(await fetchJSON("/api/status")); } catch(_) {}
-        try { const r = await fetch("/api/settings/phases"); if (r.ok) { const j = await r.json(); if (j.phases) { /* phase logic */ } } } catch(_) {}
+        loadDoorActions();
+        loadSilentSettings();
+        loadPhases();
       })();
     </script>
   </body>

@@ -206,18 +206,19 @@ void PlantCtrl::setDryingMode(bool active) {
   dryingMode_ = active;
 }
 
+void PlantCtrl::triggerApproach() {
+  if (!growActive_ || !lastDoorClosed_) return;
+  pendingApproach_ = true;
+}
+
 void PlantCtrl::setGrowActive(bool active) {
   if (active) {
-    // Wenn Grow gestartet oder aktualisiert wird: Annäherung triggern, sobald Tür zu
-    if (lastDoorClosed_) {
-      adjustActive_ = true;
-      adjustUntilMs_ = millis() + lumina::plant::AUTO_APPROACH_TIMEOUT_MS;
-      lastTofReadMs_ = 0; // Sofortige Messung auslösen
-      if (!growActive_) {
-        Serial.println(F("[CTRL] Grow gestartet -> Initial-Annäherung getriggert"));
-      } else {
-        Serial.println(F("[CTRL] Grow Re-Start/Update -> Annäherung erneut getriggert"));
-      }
+    if (!growActive_) {
+      Serial.println(F("[CTRL] Grow gestartet -> Initial-Annäherung"));
+      growActive_ = true; // Zuerst auf true setzen, damit triggerApproach() greift
+      triggerApproach();
+    } else {
+      growActive_ = true;
     }
   } else if (!active && growActive_) {
     // Wenn Grow beendet wird: LED nach oben fahren
@@ -242,13 +243,15 @@ void PlantCtrl::setGrowActive(bool active) {
       Serial.println(F("[CTRL] Grow beendet -> Fahre LED in Referenzposition (oben)"));
       step_->goTop(lumina::plant::SPEED_LEVEL);
     }
+    growActive_ = false;
   }
-  growActive_ = active;
 }
 
 void PlantCtrl::setDynamicGrowSettings(float ledPercent, float vpdMin, float vpdMax, float distanceMm, uint8_t lightHours,
                                       float fExhMin, float fExhMax, float fCirc,
                                       uint16_t riseMin, uint16_t setMin) {
+  bool distChanged = (distanceMm != dynamicDistMm_ && !isnan(distanceMm));
+  
   dynamicLed_ = ledPercent;
   dynamicVpdMin_ = vpdMin;
   dynamicVpdMax_ = vpdMax;
@@ -261,6 +264,11 @@ void PlantCtrl::setDynamicGrowSettings(float ledPercent, float vpdMin, float vpd
   
   dynamicSunriseMin_ = riseMin;
   dynamicSunsetMin_ = setMin;
+
+  if (distChanged && growActive_) {
+    Serial.println(F("[CTRL] Dynamische Distanz geändert -> Annäherung"));
+    triggerApproach();
+  }
 }
 
 void PlantCtrl::setGrowMessages(const String& msg) {
@@ -789,6 +797,7 @@ void PlantCtrl::updateDoorState_(uint32_t now) {
       doorLastChangeMs_ = now;
       if (closed) {
         Serial.println(F("[DOOR] geschlossen (stabil)"));
+        if (step_) step_->stop(); // Eventuelles Hochfahren stoppen
         if (lumina::plant::AUTO_APPROACH_DOOR) {
           doorTriggeredApproach_ = true;
         }
@@ -811,6 +820,13 @@ void PlantCtrl::updateDoorState_(uint32_t now) {
 bool PlantCtrl::allowDownAdjustNow_(uint32_t now) {
   if (doorTriggeredApproach_) {
     doorTriggeredApproach_ = false;
+    Serial.println(F("[CTRL] Annäherung durch Tür-Schließen getriggert"));
+    return true;
+  }
+  
+  if (pendingApproach_) {
+    pendingApproach_ = false;
+    Serial.println(F("[CTRL] Annäherung durch System-Event (Start/Update) getriggert"));
     return true;
   }
 
@@ -867,11 +883,13 @@ void PlantCtrl::distanceTick_(uint32_t now) {
     adjustActive_ = true; 
     adjustUntilMs_ = now + lumina::plant::AUTO_APPROACH_TIMEOUT_MS; 
     lastTofReadMs_ = 0; 
+    lastTofMm_ = -1; 
+    lastValidTofMs_ = now; // <--- Wichtig: Zeitstempel zurücksetzen für Grace-Period
     
     // ToF aufwecken und initialisieren
-    Serial.println(F("[CTRL] ToF wird für Justierung aktiviert..."));
+    Serial.println(F("[CTRL] Justierung startet. ToF wird aktiviert..."));
     tof_->enable();
-    delay(10); // Kurz warten bis stabil
+    delay(50); // Etwas länger warten für I2C-Stabilität nach XSHUT
   }
 
   // --- PERIODISCHE HINTERGRUND-MESSUNG (für UI) ---
@@ -898,7 +916,7 @@ void PlantCtrl::distanceTick_(uint32_t now) {
   // Intervall: Während Justierung häufig lesen
   uint32_t interval = lumina::plant::TOF_READ_INTERVAL_MS;
   
-  if (now - lastTofReadMs_ >= interval) {
+  if (lastTofReadMs_ == 0 || (now - lastTofReadMs_ >= interval)) {
     lastTofReadMs_ = now;
     int v = tof_->readRawMm();
     
@@ -908,9 +926,10 @@ void PlantCtrl::distanceTick_(uint32_t now) {
     } else {
       // Reinit falls Fehler während der Fahrt
       static uint32_t lastReinitTry = 0;
-      if (now - lastValidTofMs_ > 300 && now - lastReinitTry > 2000) {
+      // Timeout auf 1000ms erhöht, da Boot + Messung (200ms) Zeit brauchen
+      if (now - lastValidTofMs_ > 1000 && now - lastReinitTry > 2000) {
         lastReinitTry = now;
-        Serial.println(F("[CTRL] ToF Fehler während Justierung -> Reinit"));
+        Serial.println(F("[CTRL] ToF Timeout/Fehler -> Reinit"));
         tof_->reinit();
       }
     }

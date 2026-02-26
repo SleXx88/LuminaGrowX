@@ -164,6 +164,9 @@ public:
   // Start: blockierendes Heranfahren auf Mindestabstand (nach Homing)
   void runStartupApproachBlocking();
 
+  // Manuelle/Event-gesteuerte Annäherung triggern
+  void triggerApproach();
+
   // Zustand
   double currentVpd()  const { return vpdIn_; }
   double currentTemp() const { return tIn_; }
@@ -328,7 +331,7 @@ private:
   // Tür-Maßnahmen
   DoorActionSettings doorActions_;
 
-  // Dynamische Grow-Einstellungen
+  // Dynamische Grow-Einstellungen (aus grow_ablauf.json)
   float dynamicLed_ = NAN;
   float dynamicVpdMin_ = NAN;
   float dynamicVpdMax_ = NAN;
@@ -341,6 +344,8 @@ private:
   
   uint16_t dynamicSunriseMin_ = 0;
   uint16_t dynamicSunsetMin_ = 0;
+
+  bool pendingApproach_ = false; // Flag für asynchrone Trigger (Thread-Safe)
 
   String growMsg_;
 };
