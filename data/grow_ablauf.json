@@ -16,8 +16,7 @@
     "vpdMin": 0.4,
     "vpdMax": 0.8,
     "fanExhaustMin": 20,
-    "fanExhaustMax": 60,
-    "fanCirc": 30
+    "fanExhaustMax": 60
   },
   {
     "phase": "Vegetative",
@@ -36,8 +35,7 @@
     "vpdMin": 0.8,
     "vpdMax": 1.0,
     "fanExhaustMin": 20,
-    "fanExhaustMax": 100,
-    "fanCirc": 50
+    "fanExhaustMax": 100
   },
   {
     "phase": "Flowering",
@@ -56,7 +54,6 @@
     "vpdMin": 1.0,
     "vpdMax": 1.35,
     "fanExhaustMin": 20,
-    "fanExhaustMax": 90,
-    "fanCirc": 80
+    "fanExhaustMax": 90
   }
 ]

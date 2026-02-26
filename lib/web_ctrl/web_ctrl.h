@@ -23,6 +23,7 @@ namespace web_ctrl {
 struct AppCfg { 
   String seed = "Northern Lights"; 
   String name = "LisaPro";
+  float fanCirc = 30.0f; // Globale Umluft (LED-Lüfter)
 };
 struct GrowState { bool started=false; uint32_t start_epoch=0; uint16_t total_days=90; bool profi_mode=false; };
 struct DryingState { bool active=false; uint32_t start_epoch=0; };
@@ -34,7 +35,7 @@ struct GlobalSilentCfg {
   uint8_t startH = 22, startM = 0;
   uint8_t endH = 6, endM = 0;
   float fanExhaustMin = 20, fanExhaustMax = 40;
-  float fanCircMin = 20, fanCircMax = 40;
+  float fanCirc = 30;
   bool pumpEnabled = false;
 };
 struct DoorActionCfg {

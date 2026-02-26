@@ -135,7 +135,7 @@
         line-height: 1.4;
       }
       .grow-msg-box .icon {
-        color: var(--accent);
+        color: #3b82f6;
         flex-shrink: 0;
       }
 
@@ -240,6 +240,11 @@
         width: 1.2rem !important;
         height: 1.2rem !important;
         margin: 0 !important;
+      }
+      .input-row input[type="time"] {
+        width: 115px !important;
+        text-align: left !important;
+        padding-left: 0.5rem !important;
       }
 
       @media (min-width: 1024px) {
@@ -355,8 +360,8 @@
                     <div class="mode-settings-block">
                       <strong class="mode-label">Zeitplan (Silent)</strong>
                       <div class="mode-inputs-list">
-                        <div class="input-row"><label>Startzeit</label><input type="time" id="silentStart" style="width: 100px !important;"></div>
-                        <div class="input-row"><label>Endzeit</label><input type="time" id="silentEnd" style="width: 100px !important;"></div>
+                        <div class="input-row"><label>Startzeit</label><input type="time" id="silentStart"></div>
+                        <div class="input-row"><label>Endzeit</label><input type="time" id="silentEnd"></div>
                       </div>
                     </div>
 
@@ -369,8 +374,7 @@
                           <span class="unit">%</span>
                         </div>
                         <div class="input-row"><label>Umluft-Lüfter (LED)</label>
-                          <input type="number" id="silentFCircMin" placeholder="Min" min="0" max="100">
-                          <input type="number" id="silentFCircMax" placeholder="Max" min="0" max="100">
+                          <input type="number" id="silentFCirc" placeholder="%" min="0" max="100">
                           <span class="unit">%</span>
                         </div>
                       </div>
@@ -409,8 +413,8 @@
                   <div class="mode-settings-block">
                     <strong class="mode-label">Licht-Zeitplan</strong>
                     <div class="mode-inputs-list">
-                      <div class="input-row"><label>Licht AN</label><input type="time" id="phOn" style="width: 100px !important;"></div>
-                      <div class="input-row"><label>Licht AUS</label><input type="time" id="phOff" style="width: 100px !important;"></div>
+                      <div class="input-row"><label>Licht AN</label><input type="time" id="phOn"></div>
+                      <div class="input-row"><label>Licht AUS (berechnet)</label><span id="phOffDisplay" style="color:var(--text-dim);">--:--</span></div>
                     </div>
                   </div>
 
@@ -418,9 +422,8 @@
                     <strong class="mode-label">Umluft-Lüfter (LED)</strong>
                     <div class="mode-inputs-list">
                       <div class="input-row">
-                        <label>Leistung (Min / Max)</label>
-                        <input type="number" id="phFCircMin" placeholder="Min" min="0" max="100">
-                        <input type="number" id="phFCircMax" placeholder="Max" min="0" max="100">
+                        <label>Leistung</label>
+                        <input type="number" id="phFanCircGlobal" min="0" max="100">
                         <span class="unit">%</span>
                       </div>
                     </div>
@@ -470,7 +473,6 @@
                       <div class="input-row"><label>VPD Max</label><input type="number" id="phVpdMax" step="0.01"><span class="unit">kPa</span></div>
                       <div class="input-row"><label>Abluft Min</label><input type="number" id="phFanExhMin" min="0" max="100"><span class="unit">%</span></div>
                       <div class="input-row"><label>Abluft Max</label><input type="number" id="phFanExhMax" min="0" max="100"><span class="unit">%</span></div>
-                      <div class="input-row"><label>Umluft (LED)</label><input type="number" id="phFanCirc" min="0" max="100"><span class="unit">%</span></div>
                     </div>
                   </div>
                 </div>
@@ -672,7 +674,8 @@
         mqtt: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><line x1="12" y1="9" x2="12" y2="12"/><line x1="12" y1="12" x2="6" y2="15"/><line x1="12" y1="12" x2="18" y2="15"/></svg>',
         bolt: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>',
         cpu: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/><path d="M15 2v2"/><path d="M9 2v2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M15 20v2"/><path d="M9 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/></svg>',
-        info: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>'
+        info: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
+        msg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A5 5 0 0 0 8 8c0 1.3.5 2.6 1.5 3.5.8.8 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>'
       };
       const live = { ws: null, timer: null, lastStatus: null };
       
@@ -695,6 +698,8 @@
 
       let autoCollapseDone = false;
       let phaseData = [];
+      let profiUserChange = false; // Flag für manuelle Änderung am Profi-Modus
+      let growDayUserChange = false; // Flag für manuelle Änderung am Grow-Tag
 
       async function loadDoorActions() {
         try {
@@ -727,8 +732,7 @@
           $("silentEnd").value = `${String(j.endH).padStart(2, '0')}:${String(j.endM).padStart(2, '0')}`;
           $("silentFExhMin").value = j.fanExhaustMin;
           $("silentFExhMax").value = j.fanExhaustMax;
-          $("silentFCircMin").value = j.fanCircMin;
-          $("silentFCircMax").value = j.fanCircMax;
+          $("silentFCirc").value = j.fanCirc;
           $("silentPump").checked = !!j.pumpEnabled;
           $("silentContent").classList.toggle("hidden", !j.enabled);
         } catch(_) {}
@@ -745,8 +749,7 @@
           endM: parseInt(end[1]) || 0,
           fanExhaustMin: parseFloat($("silentFExhMin").value) || 0,
           fanExhaustMax: parseFloat($("silentFExhMax").value) || 0,
-          fanCircMin: parseFloat($("silentFCircMin").value) || 0,
-          fanCircMax: parseFloat($("silentFCircMax").value) || 0,
+          fanCirc: parseFloat($("silentFCirc").value) || 0,
           pumpEnabled: $("silentPump").checked
         };
         try {
@@ -766,29 +769,43 @@
         } catch(_) {}
       }
 
+      function updateLightOffDisplay() {
+        const onStr = $("phOn").value;
+        const hours = parseInt($("phLightHours").value) || 0;
+        const disp = $("phOffDisplay");
+        if (!onStr || !disp) return;
+        const parts = onStr.split(":");
+        if (parts.length !== 2) return;
+        const h = parseInt(parts[0]), m = parseInt(parts[1]);
+        const totalMin = (h * 60 + m + hours * 60) % (24 * 60);
+        const offH = Math.floor(totalMin / 60);
+        const offM = totalMin % 60;
+        disp.textContent = `${String(offH).padStart(2, '0')}:${String(offM).padStart(2, '0')} (${hours}h Licht)`;
+      }
+
       function renderPhase() {
         const id = parseInt($("phaseSel").value);
         const p = phaseData.find(x => x.id === id);
         if (!p) return;
-        $("phOn").value = p.schedule.on;
-        $("phOff").value = p.schedule.off;
+        $("phOn").value = p.schedule.on || "06:00";
         $("phPump").checked = !!p.schedule.pump;
 
-        const s = p.settings;
-        $("phDayStart").value = s.dayStart;
-        $("phDayEnd").value = s.dayEnd;
-        $("phLedStart").value = s.ledStart;
-        $("phLedEnd").value = s.ledEnd;
-        $("phDistStart").value = s.distStart;
-        $("phDistEnd").value = s.distEnd;
-        $("phLightHours").value = s.lightHours;
-        $("phSunriseMin").value = s.sunriseMin;
-        $("phSunsetMin").value = s.sunsetMin;
-        $("phVpdMin").value = s.vpdMin;
-        $("phVpdMax").value = s.vpdMax;
-        $("phFanExhMin").value = s.fanExhaustMin;
-        $("phFanExhMax").value = s.fanExhaustMax;
-        $("phFanCirc").value = s.fanCirc;
+        const s = p.settings || {};
+        $("phDayStart").value = s.dayStart || 1;
+        $("phDayEnd").value = s.dayEnd || 90;
+        $("phLedStart").value = s.ledStart || 0;
+        $("phLedEnd").value = s.ledEnd || 0;
+        $("phDistStart").value = s.distStart || 100;
+        $("phDistEnd").value = s.distEnd || 100;
+        $("phLightHours").value = s.lightHours || 18;
+        $("phSunriseMin").value = s.sunriseMin || 20;
+        $("phSunsetMin").value = s.sunsetMin || 20;
+        $("phVpdMin").value = s.vpdMin || 0.8;
+        $("phVpdMax").value = s.vpdMax || 1.2;
+        $("phFanExhMin").value = s.fanExhaustMin || 20;
+        $("phFanExhMax").value = s.fanExhaustMax || 100;
+        
+        updateLightOffDisplay();
       }
 
       async function savePhases() {
@@ -796,8 +813,45 @@
         const p = phaseData.find(x => x.id === id);
         if (!p) return;
 
+        // --- VALIDIERUNG ---
+        const distS = parseFloat($("phDistStart").value) || 0;
+        const distE = parseFloat($("phDistEnd").value) || 0;
+        if (distS < 50 || distE < 50) {
+          alert("Fehler: Die LED-Distanz darf nicht unter 50mm liegen.");
+          return;
+        }
+
+        const dS = parseInt($("phDayStart").value) || 1;
+        const dE = parseInt($("phDayEnd").value) || 1;
+        if (dE < dS) {
+          alert("Fehler: Das Ende der Phase darf nicht vor dem Start liegen.");
+          return;
+        }
+
+        // Konsistenz-Check über Phasen hinweg (vereinfacht beim Speichern der aktuellen Phase)
+        const others = phaseData.filter(x => x.id !== id);
+        for (const o of others) {
+          if (id < o.id) { // Wir sind eine frühere Phase
+            if (dE >= o.settings.dayStart) {
+              alert(`Fehler: Das Ende dieser Phase (${dE}) überschneidet sich mit der nächsten Phase (ab Tag ${o.settings.dayStart}).`);
+              return;
+            }
+          } else { // Wir sind eine spätere Phase
+            if (dS <= o.settings.dayEnd) {
+              alert(`Fehler: Der Start dieser Phase (${dS}) überschneidet sich mit der vorherigen Phase (bis Tag ${o.settings.dayEnd}).`);
+              return;
+            }
+          }
+        }
+
         p.schedule.on = $("phOn").value;
-        p.schedule.off = $("phOff").value;
+        
+        // Berechne Off-Time für das Backend (Konsistenz)
+        const [h, m] = p.schedule.on.split(":").map(Number);
+        const hours = parseInt($("phLightHours").value) || 0;
+        const totalMin = (h * 60 + m + hours * 60) % (24 * 60);
+        p.schedule.off = `${String(Math.floor(totalMin/60)).padStart(2,'0')}:${String(totalMin%60).padStart(2,'0')}`;
+        
         p.schedule.pump = $("phPump").checked;
 
         p.settings = {
@@ -813,13 +867,21 @@
           vpdMin: parseFloat($("phVpdMin").value) || 0.5,
           vpdMax: parseFloat($("phVpdMax").value) || 1.0,
           fanExhaustMin: parseFloat($("phFanExhMin").value) || 20,
-          fanExhaustMax: parseFloat($("phFanExhMax").value) || 100,
-          fanCirc: parseFloat($("phFanCirc").value) || 30
+          fanExhaustMax: parseFloat($("phFanExhMax").value) || 100
         };
 
         try {
-          const r = await fetch("/api/settings/phases", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phases: phaseData }) });
-          if (r.ok) alert("Phasen-Konfiguration gespeichert");
+          const fCircVal = parseFloat($("phFanCircGlobal").value);
+          const body = { 
+            phases: phaseData,
+            profi_mode: $("toggleProfi").checked,
+            fan_circ: isNaN(fCircVal) ? 50 : fCircVal
+          };
+          const r = await fetch("/api/settings/phases", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+          if (r.ok) {
+            alert("Konfiguration gespeichert");
+            profiUserChange = false; // Reset nach Speichern
+          }
         } catch(e) { alert("Fehler beim Speichern: " + e.message); }
       }
 
@@ -841,7 +903,7 @@
             $("seedInputContainer").classList.add("hidden");
             if (s.seed) $("growTitle").innerHTML += `<div style="font-size: 0.9rem; opacity: 0.8; font-weight: normal; margin-top: 0.2rem;">Sorte: <strong>${s.seed}</strong></div>`;
             $("growEdit").classList.remove("hidden"); $("startOptions").classList.add("hidden");
-            if (document.activeElement !== $("growCurrentDayInp")) $("growCurrentDayInp").value = s.grow.day;
+            if (!growDayUserChange) $("growCurrentDayInp").value = s.grow.day;
           } else {
             $("seedInputContainer").classList.remove("hidden"); $("growEdit").classList.add("hidden"); $("startOptions").classList.remove("hidden");
           }
@@ -851,15 +913,22 @@
           $("growProgress").style.width = total > 0 ? Math.min(100, Math.round((day / total) * 100)) + "%" : "0%";
 
           const profiActive = !!s.grow.profi_mode;
-          $("toggleProfi").checked = profiActive;
-          $("profiBlock").classList.toggle("hidden", !profiActive);
+          // Nur aktualisieren, wenn der User nicht gerade selbst geändert hat
+          if (!profiUserChange) {
+            $("toggleProfi").checked = profiActive;
+            $("profiBlock").classList.toggle("hidden", !profiActive);
+          }
 
           const msgBox = $("growMsgBox");
-          if (s.grow.started && s.grow.msg && s.grow.msg.length > 0) {
+          if (s.grow.started && !profiActive && s.grow.msg && s.grow.msg.length > 0) {
             $("growMsgText").textContent = s.grow.msg;
             msgBox.classList.remove("hidden");
           } else {
             msgBox.classList.add("hidden");
+          }
+
+          if (document.activeElement !== $("phFanCircGlobal")) {
+            $("phFanCircGlobal").value = (s.global_fan_circ !== undefined) ? s.global_fan_circ : 50;
           }
           
           const toggleBtn = $("toggleGrow");
@@ -879,7 +948,8 @@
         }
         $("stUp").textContent = formatUptime(s.uptime_s || s.uptime);
         if ($("ntpTop")) $("ntpTop").textContent = s.ntp_time || "--";
-        $("stT").textContent = format1(s.temp_c); $("stH").textContent = format1(s.humi_rh); $("stVpd").textContent = format1(s.vpd_kpa);
+        $("stT").textContent = format1(s.temp_c); $("stH").textContent = format1(s.humi_rh); 
+        $("stVpd").textContent = format1(s.vpd_kpa); $("stDew").textContent = format1(s.dew_c);
         if ($("stTOut")) $("stTOut").textContent = format1(s.temp_out_c); if ($("stHOut")) $("stHOut").textContent = format1(s.humi_out_rh);
         if ($("fwTop")) $("fwTop").textContent = (s.fw || '-');
         const fwUpd = $("fwTopUpd"); if (fwUpd) { if (s.update && s.update.has_update) { fwUpd.style.display = ''; fwUpd.textContent = 'Neu: ' + s.update.latest; } else fwUpd.style.display = 'none'; }
@@ -938,7 +1008,10 @@
 
       async function setGrowDay() {
         const day = parseInt($("growCurrentDayInp").value); if (isNaN(day) || day < 1) return;
-        try { await fetch("/api/grow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "start", start_epoch: Math.floor(Date.now()/1000) - (day - 1) * 86400 }) }); } catch(_) {}
+        try { 
+          const r = await fetch("/api/grow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "start", start_epoch: Math.floor(Date.now()/1000) - (day - 1) * 86400 }) });
+          if (r.ok) growDayUserChange = false;
+        } catch(_) {}
       }
 
       $("toggleDry").addEventListener("click", async () => {
@@ -950,14 +1023,15 @@
       $("btnSilentSaveMain").addEventListener("click", saveSilentSettings);
       $("btnSavePhases").addEventListener("click", savePhases);
       $("phaseSel").addEventListener("change", renderPhase);
+      $("phOn").addEventListener("input", updateLightOffDisplay);
+      $("phLightHours").addEventListener("input", updateLightOffDisplay);
+      $("growCurrentDayInp").addEventListener("input", () => { growDayUserChange = true; });
+      
       $("silentEnabled").addEventListener("change", (e) => $("silentContent").classList.toggle("hidden", !e.target.checked));
       
-      $("toggleProfi").addEventListener("change", async (e) => {
-        const enabled = e.target.checked;
-        $("profiBlock").classList.toggle("hidden", !enabled);
-        try {
-          await fetch("/api/settings/profi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
-        } catch(_) {}
+      $("toggleProfi").addEventListener("change", (e) => {
+        profiUserChange = true;
+        $("profiBlock").classList.toggle("hidden", !e.target.checked);
       });
 
       $("btnResetPhases").addEventListener("click", async () => {

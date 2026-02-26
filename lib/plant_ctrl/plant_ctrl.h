@@ -55,7 +55,6 @@ struct PhaseModeSettings {
   float    vpdMax;
   float    fanExhaustMin;
   float    fanExhaustMax;
-  float    fanCirc; // Fester Wert für Umluft in dieser Phase
 };
 
 // Globaler Silent-Modus (Nachts leiser)
@@ -65,8 +64,7 @@ struct GlobalSilentSettings {
   TimeHM  end;
   float   fanExhaustMin;
   float   fanExhaustMax;
-  float   fanCircMin;
-  float   fanCircMax;
+  float   fanCirc; // Fester Wert für Umluft im Silent-Modus
   bool    pumpEnabled;
 };
 
@@ -119,6 +117,10 @@ public:
   void setRateLimit(float pct_per_s);
   void setSmoothingAlpha(float alpha);
 
+  // Globale Umluft (LED-Lüfter)
+  void  setGlobalFanCirc(float pct) { globalFanCirc_ = clamp01(pct); }
+  float getGlobalFanCirc() const { return globalFanCirc_; }
+
   // Temperaturschutz
   void setMaxTemperature(float tempC);
   void setOverTempReduction(float pct_points);
@@ -152,7 +154,7 @@ public:
   bool isGrowActive() const { return growActive_; }
 
   // Profi-Modus (überschreibt JSON)
-  void setProfiMode(bool active) { profiMode_ = active; }
+  void setProfiMode(bool active);
   bool isProfiMode() const { return profiMode_; }
   void setCurrentGrowDay(uint16_t day) { currentGrowDay_ = day; }
 
@@ -336,8 +338,13 @@ private:
   uint32_t hpCooldownUntilMs_ = 0;
 
   // Globaler Silent-Modus
-  GlobalSilentSettings silent_ = {false, {22,0}, {6,0}, 20.0f, 40.0f, 20.0f, 40.0f, false};
+  GlobalSilentSettings silent_ = {false, {22,0}, {6,0}, 20.0f, 40.0f, 30.0f, false};
   bool silentActive_ = false;
+
+  // Globale Umluft
+  float globalFanCirc_ = 50.0f;
+  uint32_t fan3KickUntilMs_ = 0;
+  bool fan3WasOff_ = true;
 
   // Tür-Maßnahmen
   DoorActionSettings doorActions_;

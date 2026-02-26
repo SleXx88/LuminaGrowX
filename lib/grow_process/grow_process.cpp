@@ -56,7 +56,11 @@ bool GrowProcess::loadFromFile(const char* path) {
         
         step.fanExhaustMin = obj["fanExhaustMin"];
         step.fanExhaustMax = obj["fanExhaustMax"];
-        step.fanCirc = obj["fanCirc"];
+        if (obj.containsKey("fanCirc")) {
+            step.fanCirc = obj["fanCirc"];
+        } else {
+            step.fanCirc = NAN;
+        }
 
         steps_.push_back(step);
     }
@@ -107,7 +111,7 @@ float GrowProcess::getFanExhaustMax(int day) const {
 
 float GrowProcess::getFanCirc(int day) const {
     const GrowStep* s = getStepForDay(day);
-    return s ? s->fanCirc : 40.0f;
+    return s ? s->fanCirc : NAN;
 }
 
 String GrowProcess::getMessage(int day) const {

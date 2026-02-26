@@ -51,17 +51,22 @@ bool WebCtrl::loadAppCfg(AppCfg& out) {
   else out.seed = "";
   if (prefs.isKey("name")) out.name = prefs.getString("name");
   else out.name = "LisaPro";
+  out.fanCirc = prefs.getFloat("fanCirc", 50.0f);
   prefs.end();
-  app_ = out; return true;
+  app_ = out; 
+  if (ctrl_) ctrl_->setGlobalFanCirc(out.fanCirc);
+  return true;
 }
 bool WebCtrl::saveAppCfg(const AppCfg& c) {
   Preferences prefs;
   if (!prefs.begin(NVS_APP, false)) return false;
   prefs.putString("seed", c.seed);
   prefs.putString("name", c.name);
+  prefs.putFloat("fanCirc", c.fanCirc);
   prefs.end();
   app_ = c;
-  Serial.printf("[WEB] App config saved to NVS (Name: %s, Seed: %s)\n", c.name.c_str(), c.seed.c_str());
+  if (ctrl_) ctrl_->setGlobalFanCirc(c.fanCirc);
+  Serial.printf("[WEB] App config saved (Name: %s, FanCirc: %.1f%%)\n", c.name.c_str(), c.fanCirc);
   return true;
 }
 bool WebCtrl::loadGrow(GrowState& out) {
@@ -126,18 +131,43 @@ void WebCtrl::syncControllerStage_() {
   time_t now = time(nullptr);
   if (now < 1700000000) return; // Time not synced yet
   
-  // Tag 0-basiert berechnen
+  // Tag 0-basiert berechnen (Tag 1 = Index 0)
   uint32_t day = 0;
   if (now >= grow_.start_epoch) {
     day = (uint32_t)((now - grow_.start_epoch)/86400UL);
   }
+  uint16_t currentDay = (uint16_t)day + 1;
+
+  vpd_calc::GrowthStage stage = vpd_calc::GrowthStage::Seedling;
+  bool stageFound = false;
+
+  // Modus synchronisieren
+  ctrl_->setProfiMode(grow_.profi_mode);
+
+  // 1. Logik-Wahl: Profi-Modus oder JSON
+  if (grow_.profi_mode) {
+    // Im Profi-Modus bestimmen die NVS-Phaseneinstellungen den Zeitraum
+    for (int i = 0; i < 3; i++) {
+      auto st = (vpd_calc::GrowthStage)(i + 1);
+      auto ps = ctrl_->getPhaseSettings(st);
+      if (currentDay >= ps.dayStart && currentDay <= ps.dayEnd) {
+        stage = st;
+        stageFound = true;
+        break;
+      }
+    }
+    // Falls keine Phase passt, nehmen wir die letzte als Fallback
+    if (!stageFound) stage = vpd_calc::GrowthStage::Flowering;
+    
+    ctrl_->setStage(stage);
+    ctrl_->setCurrentGrowDay((uint16_t)day);
+    ctrl_->setGrowMessages("Profi-Modus aktiv - Manuelle Regelung");
+    return;
+  } 
   
-  // Wenn grow_ablauf.json geladen ist, nutze diese Logik
   if (grow_proc_.isLoaded()) {
     const grow_process::GrowStep* step = grow_proc_.getStepForDay((int)day);
     if (step) {
-      // Phase für PlantCtrl mappen
-      vpd_calc::GrowthStage stage = vpd_calc::GrowthStage::Seedling;
       if (step->phase == "Vegetative") stage = vpd_calc::GrowthStage::Vegetative;
       else if (step->phase == "Flowering") stage = vpd_calc::GrowthStage::Flowering;
       
@@ -158,28 +188,17 @@ void WebCtrl::syncControllerStage_() {
                                     step->sunriseMin, step->sunsetMin);
       
       ctrl_->setGrowMessages(grow_proc_.getMessage((int)day));
-      
-      static uint32_t lastLogDay = 999;
-      if (day != lastLogDay) {
-        lastLogDay = day;
-        Serial.printf("[WEB] Grow synced Day %u: %s, LED %.1f%%, Dist %.1fmm, VPD %.2f-%.2f, Light %uh\n",
-          (unsigned)day, step->phase.c_str(), led, distMm, step->vpdMin, step->vpdMax, step->lightHours);
-      }
       return;
     }
   }
 
-  // Fallback: Alte Logik wenn JSON fehlt
-  uint32_t dayDisplay = day + 1;
-  vpd_calc::GrowthStage stage;
-  if (dayDisplay <= 14) stage = vpd_calc::GrowthStage::Seedling;
-  else if (dayDisplay <= 35) stage = vpd_calc::GrowthStage::Vegetative;
+  // Fallback: Alte Logik wenn JSON fehlt und kein Profi-Modus
+  if (currentDay <= 14) stage = vpd_calc::GrowthStage::Seedling;
+  else if (currentDay <= 35) stage = vpd_calc::GrowthStage::Vegetative;
   else stage = vpd_calc::GrowthStage::Flowering;
   
   if (ctrl_->getStage() != stage) {
     ctrl_->setStage(stage);
-    Serial.printf("[WEB] Fallback: Growth phase synced to day %u: %s\n", (unsigned)dayDisplay, 
-      (stage==vpd_calc::GrowthStage::Seedling)?"Seedling":((stage==vpd_calc::GrowthStage::Vegetative)?"Veg":"Flower"));
   }
 }
 
@@ -268,8 +287,7 @@ bool WebCtrl::loadGlobalSilent(GlobalSilentCfg& out) {
   out.endM = (uint8_t)prefs.getUInt("endM", 0);
   out.fanExhaustMin = prefs.getFloat("fanExhMin", 20.0f);
   out.fanExhaustMax = prefs.getFloat("fanExhMax", 40.0f);
-  out.fanCircMin = prefs.getFloat("fanCircMin", 20.0f);
-  out.fanCircMax = prefs.getFloat("fanCircMax", 40.0f);
+  out.fanCirc = prefs.getFloat("fanCirc", 30.0f);
   out.pumpEnabled = prefs.getBool("pumpEnabled", false);
   prefs.end();
   silent_ = out;
@@ -279,7 +297,7 @@ bool WebCtrl::loadGlobalSilent(GlobalSilentCfg& out) {
     s.start.hour = out.startH; s.start.minute = out.startM;
     s.end.hour = out.endH; s.end.minute = out.endM;
     s.fanExhaustMin = out.fanExhaustMin; s.fanExhaustMax = out.fanExhaustMax;
-    s.fanCircMin = out.fanCircMin; s.fanCircMax = out.fanCircMax;
+    s.fanCirc = out.fanCirc;
     s.pumpEnabled = out.pumpEnabled;
     ctrl_->setGlobalSilent(s);
   }
@@ -296,8 +314,7 @@ bool WebCtrl::saveGlobalSilent(const GlobalSilentCfg& c) {
   prefs.putUInt("endM", c.endM);
   prefs.putFloat("fanExhMin", c.fanExhaustMin);
   prefs.putFloat("fanExhMax", c.fanExhaustMax);
-  prefs.putFloat("fanCircMin", c.fanCircMin);
-  prefs.putFloat("fanCircMax", c.fanCircMax);
+  prefs.putFloat("fanCirc", c.fanCirc);
   prefs.putBool("pumpEnabled", c.pumpEnabled);
   prefs.end();
   silent_ = c;
@@ -307,7 +324,7 @@ bool WebCtrl::saveGlobalSilent(const GlobalSilentCfg& c) {
     s.start.hour = c.startH; s.start.minute = c.startM;
     s.end.hour = c.endH; s.end.minute = c.endM;
     s.fanExhaustMin = c.fanExhaustMin; s.fanExhaustMax = c.fanExhaustMax;
-    s.fanCircMin = c.fanCircMin; s.fanCircMax = c.fanCircMax;
+    s.fanCirc = c.fanCirc;
     s.pumpEnabled = c.pumpEnabled;
     ctrl_->setGlobalSilent(s);
   }
@@ -760,7 +777,6 @@ void WebCtrl::setupRoutes_() {
       st["vpdMax"]     = ps.vpdMax;
       st["fanExhaustMin"] = ps.fanExhaustMin;
       st["fanExhaustMax"] = ps.fanExhaustMax;
-      st["fanCirc"]       = ps.fanCirc;
     }
     String out; serializeJson(doc, out); req->send(200, "application/json", out);
   });
@@ -810,6 +826,21 @@ void WebCtrl::setupRoutes_() {
                req->send(400, "application/json", "{\"error\":\"bad json\"}"); 
                return; 
              }
+
+             // Profi-Modus global setzen
+             if (!doc["profi_mode"].isNull()) {
+               grow_.profi_mode = doc["profi_mode"].as<bool>();
+               saveGrow(grow_);
+               if (ctrl_) ctrl_->setProfiMode(grow_.profi_mode);
+               Serial.printf("[WEB] Profi-Modus via Phases-Save: %s\n", grow_.profi_mode ? "AN" : "AUS");
+             }
+
+             // Globale Umluft setzen
+             if (!doc["fan_circ"].isNull()) {
+               app_.fanCirc = doc["fan_circ"].as<float>();
+               saveAppCfg(app_);
+               Serial.printf("[WEB] Globale Umluft via Phases-Save: %.1f%%\n", app_.fanCirc);
+             }
              
              JsonArray phases = doc["phases"];
              if (phases.isNull()) { req->send(400, "application/json", "{\"error\":\"missing phases array\"}"); return; }
@@ -851,7 +882,6 @@ void WebCtrl::setupRoutes_() {
                  if (!s["vpdMax"].isNull()) ps.vpdMax = s["vpdMax"];
                  if (!s["fanExhaustMin"].isNull()) ps.fanExhaustMin = s["fanExhaustMin"];
                  if (!s["fanExhaustMax"].isNull()) ps.fanExhaustMax = s["fanExhaustMax"];
-                 if (!s["fanCirc"].isNull()) ps.fanCirc = s["fanCirc"];
                  
                  ctrl_->setPhaseSettings(stage, ps);
                }
@@ -981,8 +1011,7 @@ void WebCtrl::setupRoutes_() {
     doc["endM"] = silent_.endM;
     doc["fanExhaustMin"] = silent_.fanExhaustMin;
     doc["fanExhaustMax"] = silent_.fanExhaustMax;
-    doc["fanCircMin"] = silent_.fanCircMin;
-    doc["fanCircMax"] = silent_.fanCircMax;
+    doc["fanCirc"] = silent_.fanCirc;
     doc["pumpEnabled"] = silent_.pumpEnabled;
     String out; serializeJson(doc, out); req->send(200, "application/json", out);
   });
@@ -998,8 +1027,7 @@ void WebCtrl::setupRoutes_() {
       if (!doc["endM"].isNull()) c.endM = (uint8_t)doc["endM"].as<uint8_t>();
       if (!doc["fanExhaustMin"].isNull()) c.fanExhaustMin = doc["fanExhaustMin"].as<float>();
       if (!doc["fanExhaustMax"].isNull()) c.fanExhaustMax = doc["fanExhaustMax"].as<float>();
-      if (!doc["fanCircMin"].isNull()) c.fanCircMin = doc["fanCircMin"].as<float>();
-      if (!doc["fanCircMax"].isNull()) c.fanCircMax = doc["fanCircMax"].as<float>();
+      if (!doc["fanCirc"].isNull())       c.fanCirc = doc["fanCirc"].as<float>();
       if (!doc["pumpEnabled"].isNull()) c.pumpEnabled = doc["pumpEnabled"].as<bool>();
       
       saveGlobalSilent(c);
@@ -1034,20 +1062,25 @@ void WebCtrl::setupRoutes_() {
   http_.on("/api/app", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
            [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
              JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
+             AppCfg c = app_;
              bool changed = false;
-             if (!doc["seed"].isNull()) { app_.seed = String((const char*)doc["seed"]); changed = true; }
+             if (!doc["seed"].isNull()) { c.seed = String((const char*)doc["seed"]); changed = true; }
+             if (!doc["fanCirc"].isNull()) { c.fanCirc = doc["fanCirc"].as<float>(); changed = true; }
              if (!doc["name"].isNull()) { 
-                 app_.name = String((const char*)doc["name"]); 
+                 c.name = String((const char*)doc["name"]); 
                  changed = true;
-                 if (mqtt_) mqtt_->setDeviceName(app_.name);
+                 if (mqtt_) mqtt_->setDeviceName(c.name);
                  // Synchronisiere Hostnamen für mDNS/Router
                  if (net_) {
                     net_ctrl::NetworkConfig nc = net_->cfg();
-                    nc.hostname = app_.name;
+                    nc.hostname = c.name;
                     net_->saveConfig(nc);
                  }
              }
-             if (changed) saveAppCfg(app_);
+             if (changed) {
+               app_ = c;
+               saveAppCfg(app_);
+             }
              bool requestedReboot = doc["reboot"] | false;
              req->send(200, "application/json", "{\"ok\":true}");
              if (ws_.count() > 0) ws_.textAll(makeStatusJson_());
@@ -1570,8 +1603,26 @@ String WebCtrl::makeStatusJson_() {
     }
   }
   g["day"] = day;
-  const char* phase = "";
-  if (day > 0) { if (day <= 14) phase = "Keimung/Seedling"; else if (day <= 35) phase = "Vegetationsphase"; else phase = "Blütephase"; }
+  String phase = "";
+  if (day > 0) {
+    if (grow_.profi_mode && ctrl_) {
+      auto st = ctrl_->getStage();
+      if      (st == vpd_calc::GrowthStage::Seedling)   phase = "Keimling (Profi)";
+      else if (st == vpd_calc::GrowthStage::Vegetative) phase = "Wachstum (Profi)";
+      else if (st == vpd_calc::GrowthStage::Flowering)  phase = "Blüte (Profi)";
+    } else if (grow_proc_.isLoaded()) {
+      const grow_process::GrowStep* step = grow_proc_.getStepForDay((int)day - 1);
+      if (step) phase = step->phase;
+    }
+    
+    // Fallback if phase still empty
+    if (phase.length() == 0 && ctrl_) {
+      auto st = ctrl_->getStage();
+      if      (st == vpd_calc::GrowthStage::Seedling)   phase = "Keimung/Seedling";
+      else if (st == vpd_calc::GrowthStage::Vegetative) phase = "Vegetationsphase";
+      else if (st == vpd_calc::GrowthStage::Flowering)  phase = "Blütephase";
+    }
+  }
   g["phase"] = phase;
   
   if (ctrl_) {
@@ -1635,6 +1686,9 @@ String WebCtrl::makeStatusJson_() {
   JsonObject sil = doc["silent"].to<JsonObject>();
   sil["enabled"] = silent_.enabled;
   sil["active"]  = ctrl_ ? ctrl_->isGlobalSilentActive() : false;
+  sil["fanCirc"] = silent_.fanCirc;
+
+  doc["global_fan_circ"] = app_.fanCirc;
 
   String out; serializeJson(doc, out); return out;
 }

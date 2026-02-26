@@ -75,6 +75,10 @@ void PlantCtrl::setPhaseSettings(vpd_calc::GrowthStage st, const PhaseModeSettin
   int si = idxStage(st);
   if (si < 0 || si > 2) return;
   profiPhases_[si] = s;
+  
+  // Sicherheits-Checks: Abstand nie unter 50mm
+  if (profiPhases_[si].distStart < 50.0f) profiPhases_[si].distStart = 50.0f;
+  if (profiPhases_[si].distEnd   < 50.0f) profiPhases_[si].distEnd   = 50.0f;
 }
 
 PhaseModeSettings PlantCtrl::getPhaseSettings(vpd_calc::GrowthStage st) const {
@@ -196,6 +200,14 @@ void PlantCtrl::updateFanSignFromDewpoints() {
 
 void PlantCtrl::setDryingMode(bool active) {
   dryingMode_ = active;
+}
+
+void PlantCtrl::setProfiMode(bool active) {
+  if (profiMode_ != active) {
+    profiMode_ = active;
+    Serial.printf("[CTRL] Profi-Modus gewechselt auf: %s -> Annäherung getriggert\n", active ? "AN" : "AUS");
+    triggerApproach();
+  }
 }
 
 void PlantCtrl::triggerApproach() {
@@ -583,26 +595,39 @@ bool PlantCtrl::update() {
     if (lumina::pins::PUMP_EN >= 0) {
       digitalWrite(lumina::pins::PUMP_EN, silent_.pumpEnabled ? HIGH : LOW);
     }
-    if (fan3_) {
-      float f3 = (ledOut_ > 1.0f) ? silent_.fanCircMax : silent_.fanCircMin;
-      fan3_->setPercent(f3);
-    }
   } else {
     // Normal logic
     const LightSchedule& sch = schedules_[idxStage(stage_)];
     if (lumina::pins::PUMP_EN >= 0) {
       digitalWrite(lumina::pins::PUMP_EN, sch.pumpEnabled ? HIGH : LOW);
     }
-    if (fan3_) {
-      float fCirc = 30.0f; // Absoluter Fallback
-      if (!isnan(dynamicFanCirc_) && !profiMode_) {
-        fCirc = dynamicFanCirc_;
-      } else {
-        // Im Profi-Modus oder wenn kein dynamischer Wert: Phasen-Wert nutzen
-        fCirc = profiPhases_[idxStage(stage_)].fanCirc;
+    // baseFan und fanMaxEff wurden bereits oben initialisiert
+  }
+
+  // Gemeinsame Umluft-Logik (Kickstart & Skalierung)
+  if (fan3_) {
+    float f3Raw = silentActive_ ? silent_.fanCirc : 
+                  ((!isnan(dynamicFanCirc_) && !profiMode_) ? dynamicFanCirc_ : globalFanCirc_);
+    
+    float f3Effective = 0.0f;
+    if (f3Raw > 0.5f) {
+      if (fan3WasOff_) {
+        fan3KickUntilMs_ = now + 2000;
+        fan3WasOff_ = false;
+        Serial.println(F("[FAN3] Kickstart (50%) gestartet"));
       }
-      fan3_->setPercent(fCirc);
+      if (now < fan3KickUntilMs_) {
+        f3Effective = 50.0f;
+      } else {
+        // Skalierung: 1% UI -> 20.8% PWM, 100% UI -> 100% PWM
+        f3Effective = 20.0f + (f3Raw * 0.8f);
+      }
+    } else {
+      fan3WasOff_ = true;
+      fan3KickUntilMs_ = 0;
+      f3Effective = 0.0f;
     }
+    fan3_->setPercent(f3Effective);
   }
 
   if (fanMaxEff < baseFan) fanMaxEff = baseFan;
