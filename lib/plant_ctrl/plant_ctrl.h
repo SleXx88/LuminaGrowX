@@ -196,9 +196,12 @@ public:
   double currentTempOut() const { return tOut_; }
   double currentRhOut()   const { return rhOut_; }
 
-  double dewPointIn()  const { return dpIn_; }
-  double dewPointOut() const { return dpOut_; }
-  int8_t fanVpdSign()  const { return fanSign_; }
+    double dewPointIn()  const { return dpIn_; }
+    double dewPointOut() const { return dpOut_; }
+  
+    int    lastTofMm()   const { return lastTofMm_; }
+  
+    int8_t fanVpdSign()  const { return fanSign_; }
 
   bool   isHoldActive() const { return millis() < holdUntilMs_; }
 

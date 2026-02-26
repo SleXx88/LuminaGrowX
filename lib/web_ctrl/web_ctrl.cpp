@@ -1583,8 +1583,8 @@ String WebCtrl::makeStatusJson_() {
   mods["fs"] = hs.mod.fs_ok;
 
   doc["tof_offset"] = tof_cfg_.offset_mm;
-  if (tof_ && tof_->isOk()) {
-    doc["tof_mm"] = tof_->readAvgMm(1);
+  if (ctrl_) {
+    doc["tof_mm"] = ctrl_->lastTofMm();
   }
 
   // Grow block
@@ -1718,6 +1718,9 @@ String WebCtrl::makeInfoJson_() {
   doc["esp_temp"] = isnan(chipTemp) ? 0.0f : (float)roundf(chipTemp * 10.0f) / 10.0f;
 
   doc["tof_offset"] = tof_cfg_.offset_mm;
+  if (ctrl_) {
+    doc["tof_mm"] = ctrl_->lastTofMm();
+  }
   
   String out; serializeJson(doc, out); return out;
 }

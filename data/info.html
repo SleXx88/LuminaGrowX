@@ -332,6 +332,9 @@
         $("valFw").textContent = s.fw || "-";
         $("valBuild").textContent = s.build || "-";
 
+        if (s.tof_mm != null) $("valTof").textContent = s.tof_mm + " mm";
+        if (s.tof_offset != null) $("valTofOff").textContent = s.tof_offset + " mm";
+
         if (s.ap && s.ap.ssid && s.ap.ip) { $("apInfo").textContent = "AP: " + s.ap.ssid + " @ " + s.ap.ip; }
 
         // ToF & Stepper (some data might need /api/setup/status if missing from /api/status)
