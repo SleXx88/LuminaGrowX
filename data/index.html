@@ -443,14 +443,36 @@
 
                 <div id="profiBlock" class="hidden" style="border-left: 2px solid var(--accent); padding-left: 1rem; margin-left: 0.2rem;">
                   <div class="mode-settings-block" style="margin-bottom: 0.75rem;">
-                    <strong class="mode-label">Sonnen-Simulation</strong>
+                    <strong class="mode-label">Zeitraum & Photoperiode</strong>
                     <div class="mode-inputs-list">
-                      <div class="input-row"><label>Sonnenaufgang</label><input type="number" id="phRise" min="0"><span class="unit">min</span></div>
-                      <div class="input-row"><label>Sonnenuntergang</label><input type="number" id="phSet" min="0"><span class="unit">min</span></div>
+                      <div class="input-row"><label>Tag Start</label><input type="number" id="phDayStart" min="1"><span class="unit">Tag</span></div>
+                      <div class="input-row"><label>Tag Ende</label><input type="number" id="phDayEnd" min="1"><span class="unit">Tag</span></div>
+                      <div class="input-row"><label>Lichtdauer</label><input type="number" id="phLightHours" min="1" max="24"><span class="unit">h</span></div>
+                      <div class="input-row"><label>Aufgang</label><input type="number" id="phSunriseMin" min="0"><span class="unit">min</span></div>
+                      <div class="input-row"><label>Untergang</label><input type="number" id="phSunsetMin" min="0"><span class="unit">min</span></div>
                     </div>
                   </div>
-                  <h5 style="margin-top:1rem">Werte je Tageszeit</h5>
-                  <div id="modesGrid" style="display:grid; gap:1rem;"></div>
+
+                  <div class="mode-settings-block" style="margin-bottom: 0.75rem;">
+                    <strong class="mode-label">LED & Abstand (Rampen)</strong>
+                    <div class="mode-inputs-list">
+                      <div class="input-row"><label>LED Start</label><input type="number" id="phLedStart" min="0" max="100"><span class="unit">%</span></div>
+                      <div class="input-row"><label>LED Ende</label><input type="number" id="phLedEnd" min="0" max="100"><span class="unit">%</span></div>
+                      <div class="input-row"><label>Distanz Start</label><input type="number" id="phDistStart" min="10"><span class="unit">mm</span></div>
+                      <div class="input-row"><label>Distanz Ende</label><input type="number" id="phDistEnd" min="10"><span class="unit">mm</span></div>
+                    </div>
+                  </div>
+
+                  <div class="mode-settings-block" style="margin-bottom: 0.75rem;">
+                    <strong class="mode-label">Klima & Lüfter</strong>
+                    <div class="mode-inputs-list">
+                      <div class="input-row"><label>VPD Min</label><input type="number" id="phVpdMin" step="0.01"><span class="unit">kPa</span></div>
+                      <div class="input-row"><label>VPD Max</label><input type="number" id="phVpdMax" step="0.01"><span class="unit">kPa</span></div>
+                      <div class="input-row"><label>Abluft Min</label><input type="number" id="phFanExhMin" min="0" max="100"><span class="unit">%</span></div>
+                      <div class="input-row"><label>Abluft Max</label><input type="number" id="phFanExhMax" min="0" max="100"><span class="unit">%</span></div>
+                      <div class="input-row"><label>Umluft (LED)</label><input type="number" id="phFanCirc" min="0" max="100"><span class="unit">%</span></div>
+                    </div>
+                  </div>
                 </div>
 
                 <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
@@ -750,29 +772,23 @@
         if (!p) return;
         $("phOn").value = p.schedule.on;
         $("phOff").value = p.schedule.off;
-        $("phFCircMin").value = p.settings.day.fan_circ_min;
-        $("phFCircMax").value = p.settings.day.fan_circ_max;
         $("phPump").checked = !!p.schedule.pump;
-        $("phRise").value = p.schedule.sunrise_min;
-        $("phSet").value = p.schedule.sunset_min;
 
-        const grid = $("modesGrid"); grid.innerHTML = "";
-        const mnames = ["day", "night", "night_silent"];
-        const labels = ["TAG", "NACHT", "SILENT"];
-        mnames.forEach((m, idx) => {
-          const s = p.settings[m];
-          const div = document.createElement("div");
-          div.className = "mode-settings-block";
-          div.innerHTML = `<strong class="mode-label">${labels[idx]}</strong>
-            <div class="mode-inputs-list">
-              <div class="input-row"><label>LED Power</label><input type="number" id="m_${m}_led" value="${s.led}" min="0" max="100"><span class="unit">%</span></div>
-              <div class="input-row"><label>Abluft Min</label><input type="number" id="m_${m}_fmin" value="${s.fan_min}" min="0" max="100"><span class="unit">%</span></div>
-              <div class="input-row"><label>Abluft Max</label><input type="number" id="m_${m}_fmax" value="${s.fan_max}" min="0" max="100"><span class="unit">%</span></div>
-              <div class="input-row"><label>VPD Min</label><input type="number" id="m_${m}_vmin" value="${s.vpd_min}" step="0.01"><span class="unit">kPa</span></div>
-              <div class="input-row"><label>VPD Max</label><input type="number" id="m_${m}_vmax" value="${s.vpd_max}" step="0.01"><span class="unit">kPa</span></div>
-            </div>`;
-          grid.appendChild(div);
-        });
+        const s = p.settings;
+        $("phDayStart").value = s.dayStart;
+        $("phDayEnd").value = s.dayEnd;
+        $("phLedStart").value = s.ledStart;
+        $("phLedEnd").value = s.ledEnd;
+        $("phDistStart").value = s.distStart;
+        $("phDistEnd").value = s.distEnd;
+        $("phLightHours").value = s.lightHours;
+        $("phSunriseMin").value = s.sunriseMin;
+        $("phSunsetMin").value = s.sunsetMin;
+        $("phVpdMin").value = s.vpdMin;
+        $("phVpdMax").value = s.vpdMax;
+        $("phFanExhMin").value = s.fanExhaustMin;
+        $("phFanExhMax").value = s.fanExhaustMax;
+        $("phFanCirc").value = s.fanCirc;
       }
 
       async function savePhases() {
@@ -782,19 +798,24 @@
 
         p.schedule.on = $("phOn").value;
         p.schedule.off = $("phOff").value;
-        p.schedule.sunrise_min = parseInt($("phRise").value) || 0;
-        p.schedule.sunset_min = parseInt($("phSet").value) || 0;
         p.schedule.pump = $("phPump").checked;
-        p.settings.day.fan_circ_min = parseFloat($("phFCircMin").value) || 0;
-        p.settings.day.fan_circ_max = parseFloat($("phFCircMax").value) || 0;
 
-        ["day", "night", "night_silent"].forEach(m => {
-          p.settings[m].led = parseFloat($(`m_${m}_led`).value) || 0;
-          p.settings[m].fan_min = parseFloat($(`m_${m}_fmin`).value) || 0;
-          p.settings[m].fan_max = parseFloat($(`m_${m}_fmax`).value) || 0;
-          p.settings[m].vpd_min = parseFloat($(`m_${m}_vmin`).value) || 0;
-          p.settings[m].vpd_max = parseFloat($(`m_${m}_vmax`).value) || 0;
-        });
+        p.settings = {
+          dayStart: parseInt($("phDayStart").value) || 1,
+          dayEnd: parseInt($("phDayEnd").value) || 14,
+          ledStart: parseFloat($("phLedStart").value) || 0,
+          ledEnd: parseFloat($("phLedEnd").value) || 0,
+          distStart: parseFloat($("phDistStart").value) || 100,
+          distEnd: parseFloat($("phDistEnd").value) || 100,
+          lightHours: parseInt($("phLightHours").value) || 18,
+          sunriseMin: parseInt($("phSunriseMin").value) || 20,
+          sunsetMin: parseInt($("phSunsetMin").value) || 20,
+          vpdMin: parseFloat($("phVpdMin").value) || 0.5,
+          vpdMax: parseFloat($("phVpdMax").value) || 1.0,
+          fanExhaustMin: parseFloat($("phFanExhMin").value) || 20,
+          fanExhaustMax: parseFloat($("phFanExhMax").value) || 100,
+          fanCirc: parseFloat($("phFanCirc").value) || 30
+        };
 
         try {
           const r = await fetch("/api/settings/phases", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phases: phaseData }) });
@@ -828,6 +849,10 @@
           $("growStart").textContent = s.grow.start_epoch ? new Date(s.grow.start_epoch * 1000).toLocaleDateString() : "-";
           const total = s.grow.total_days || 0, day = s.grow.day || 0;
           $("growProgress").style.width = total > 0 ? Math.min(100, Math.round((day / total) * 100)) + "%" : "0%";
+
+          const profiActive = !!s.grow.profi_mode;
+          $("toggleProfi").checked = profiActive;
+          $("profiBlock").classList.toggle("hidden", !profiActive);
 
           const msgBox = $("growMsgBox");
           if (s.grow.started && s.grow.msg && s.grow.msg.length > 0) {
@@ -926,7 +951,14 @@
       $("btnSavePhases").addEventListener("click", savePhases);
       $("phaseSel").addEventListener("change", renderPhase);
       $("silentEnabled").addEventListener("change", (e) => $("silentContent").classList.toggle("hidden", !e.target.checked));
-      $("toggleProfi").addEventListener("change", (e) => $("profiBlock").classList.toggle("hidden", !e.target.checked));
+      
+      $("toggleProfi").addEventListener("change", async (e) => {
+        const enabled = e.target.checked;
+        $("profiBlock").classList.toggle("hidden", !enabled);
+        try {
+          await fetch("/api/settings/profi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
+        } catch(_) {}
+      });
 
       $("btnResetPhases").addEventListener("click", async () => {
         if (confirm("Wirklich alle Phasen auf Werkseinstellungen zurücksetzen?")) {

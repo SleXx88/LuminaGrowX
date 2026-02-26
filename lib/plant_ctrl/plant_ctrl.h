@@ -40,15 +40,22 @@ struct LightSchedule {
   bool pumpEnabled;         // Pumpe an/aus in dieser Phase
 };
 
-// Konfiguration pro Phase & Modus
+// Konfiguration pro Phase (Profi-Modus / NVS-basiert)
 struct PhaseModeSettings {
-  float ledPercent;   // fester LED-Prozentwert (0..100)
-  float fanMin;       // Lüfter Mindestprozentsatz
-  float fanMax;       // Lüfter Höchstprozentsatz
-  float vpdMin;       // VPD-Zielbereich untere Grenze (kPa)
-  float vpdMax;       // VPD-Zielbereich obere Grenze (kPa)
-  float fanCircMin;   // Umluft-Lüfter (LED) Mindestprozentsatz
-  float fanCircMax;   // Umluft-Lüfter (LED) Höchstprozentsatz
+  uint16_t dayStart;
+  uint16_t dayEnd;
+  float    ledStart;
+  float    ledEnd;
+  float    distStart;
+  float    distEnd;
+  uint8_t  lightHours;
+  uint16_t sunriseMin;
+  uint16_t sunsetMin;
+  float    vpdMin;
+  float    vpdMax;
+  float    fanExhaustMin;
+  float    fanExhaustMax;
+  float    fanCirc; // Fester Wert für Umluft in dieser Phase
 };
 
 // Globaler Silent-Modus (Nachts leiser)
@@ -92,14 +99,11 @@ public:
   vpd_calc::GrowthStage getStage() const { return stage_; }
   void setMode(DayMode mode);
 
-  // Überschreiben pro Phase/Modus
-  void setStageModeSettings(vpd_calc::GrowthStage st, DayMode md,
-                            float ledPercent, float fanMin, float fanMax,
-                            float vpdMin, float vpdMax,
-                            float fanCircMin, float fanCircMax);
-  PhaseModeSettings getStageModeSettings(vpd_calc::GrowthStage st, DayMode md) const;
+  // Profi-Modus Einstellungen (NVS)
+  void setPhaseSettings(vpd_calc::GrowthStage st, const PhaseModeSettings& s);
+  PhaseModeSettings getPhaseSettings(vpd_calc::GrowthStage st) const;
 
-  // Zeitpläne
+  // Zeitpläne (werden im Profi-Modus teilweise durch lightHours ersetzt)
   void setSchedule(vpd_calc::GrowthStage st, const LightSchedule& sch);
   LightSchedule getSchedule(vpd_calc::GrowthStage st) const;
 
@@ -146,6 +150,11 @@ public:
   // Grow-Modus aktivieren/deaktivieren
   void setGrowActive(bool active);
   bool isGrowActive() const { return growActive_; }
+
+  // Profi-Modus (überschreibt JSON)
+  void setProfiMode(bool active) { profiMode_ = active; }
+  bool isProfiMode() const { return profiMode_; }
+  void setCurrentGrowDay(uint16_t day) { currentGrowDay_ = day; }
 
   // Grow-Maßnahmen Konfiguration
   void setDoorActions(const DoorActionSettings& s) { doorActions_ = s; }
@@ -209,10 +218,11 @@ private:
     }
   }
 
-  PhaseModeSettings& cur() { return settings_[idxStage(stage_)][idxMode(mode_)]; }
+  // PhaseModeSettings& cur() { return settings_[idxStage(stage_)][idxMode(mode_)]; } // Entfernt da Profi-Modus anders strukturiert
 
   static float clamp01(float p) { if (p<0) return 0; if (p>100) return 100; return p; }
   static float clamp(float x, float a, float b) { return x<a? a : (x>b? b : x); }
+  static float lerp(float v1, float v2, float t) { return v1 + t * (v2 - v1); }
 
   float limitRate(float tgt, float last, float dt_s) const;
   void detectDoorOrTransient(float t_now, float rh_now, uint32_t now_ms);
@@ -230,8 +240,9 @@ private:
   vpd_calc::GrowthStage stage_ = vpd_calc::GrowthStage::Seedling;
   DayMode mode_ = DayMode::Day;
 
-  // Standardtabelle [3][3]
-  PhaseModeSettings settings_[3][3];
+  // Profi-Phaseneinstellungen [3] (Keimling, Veggie, Blüte)
+  PhaseModeSettings profiPhases_[3];
+  
   // Zeitpläne je Phase [3]
   LightSchedule schedules_[3];
 
@@ -346,6 +357,8 @@ private:
   uint16_t dynamicSunsetMin_ = 0;
 
   bool pendingApproach_ = false; // Flag für asynchrone Trigger (Thread-Safe)
+  bool profiMode_ = false;       // Flag für Profi-Modus (JSON-Override)
+  uint16_t currentGrowDay_ = 0;
 
   String growMsg_;
 };

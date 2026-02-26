@@ -104,27 +104,25 @@ namespace lumina
   // --- Default-Parameter je Phase & Modus ---
   namespace defaults
   {
-    // { LED%, FanMin%, FanMax%, VPDmin[kPa], VPDmax[kPa], FanCircMin%, FanCircMax% }
+    // { DayStart, DayEnd, LEDStart, LEDEnd, DistStart, DistEnd, LightH, Rise, Set, VPDmin, VPDmax, FanExhMin, FanExhMax, FanCirc }
     constexpr plant_ctrl::PhaseModeSettings PHASE_MODE[3][3] = {
-        // SEEDLING
+        // SEEDLING (Nur der erste Index [0][0] wird im Profi-Modus als Basis genutzt)
         {
-            {40.0f, 20.0f, 80.0f, 0.40f, 0.80f, 25.0f, 40.0f}, // Day (VPD 0.40–0.80)
-            {0.0f, 20.0f, 60.0f, 0.40f, 0.80f, 25.0f, 40.0f},  // Night
-            {0.0f, 10.0f, 40.0f, 0.40f, 0.80f, 10.0f, 25.0f}   // NightSilent
+            {1, 14, 20.0f, 40.0f, 100.0f, 100.0f, 18, 20, 20, 0.40f, 0.80f, 20.0f, 60.0f, 25.0f},
+            {1, 14, 20.0f, 40.0f, 100.0f, 100.0f, 18, 20, 20, 0.40f, 0.80f, 20.0f, 60.0f, 25.0f},
+            {1, 14, 20.0f, 40.0f, 100.0f, 100.0f, 18, 20, 20, 0.40f, 0.80f, 20.0f, 60.0f, 25.0f}
         },
         // VEGETATIVE
         {
-            {65.0f, 20.0f, 100.0f, 0.80f, 1.10f, 40.0f, 60.0f}, // Day (VPD 0.80–1.10)
-            {0.0f, 20.0f, 60.0f, 0.80f, 1.10f, 30.0f, 50.0f},   // Night
-            {0.0f, 10.0f, 40.0f, 0.80f, 1.10f, 20.0f, 40.0f}    // NightSilent
+            {15, 35, 40.0f, 70.0f, 100.0f, 100.0f, 18, 20, 20, 0.80f, 1.10f, 20.0f, 80.0f, 40.0f},
+            {15, 35, 40.0f, 70.0f, 100.0f, 100.0f, 18, 20, 20, 0.80f, 1.10f, 20.0f, 80.0f, 40.0f},
+            {15, 35, 40.0f, 70.0f, 100.0f, 100.0f, 18, 20, 20, 0.80f, 1.10f, 20.0f, 80.0f, 40.0f}
         },
-        // FLOWERING (Ziel 1.2–1.4 kPa, passive Feuchtequellen)
-        // FanMax erhöht für bessere Entfeuchtung bei passivem Einlass
-        // VPD-Range angepasst für realistischere Regelung bei Temp-Schwankungen
+        // FLOWERING
         {
-            {90.0f, 20.0f, 90.0f, 1.15f, 1.45f, 60.0f, 100.0f}, // Day - FanMax 90% (war 70), VPD 1.15-1.45
-            {0.0f, 20.0f, 80.0f, 1.15f, 1.45f, 40.0f, 80.0f},  // Night - FanMax 80% (war 70)
-            {0.0f, 10.0f, 60.0f, 1.15f, 1.45f, 20.0f, 60.0f}   // NightSilent - FanMax 60% (war 50)
+            {36, 90, 70.0f, 100.0f, 140.0f, 140.0f, 12, 20, 20, 1.15f, 1.45f, 20.0f, 90.0f, 60.0f},
+            {36, 90, 70.0f, 100.0f, 140.0f, 140.0f, 12, 20, 20, 1.15f, 1.45f, 20.0f, 90.0f, 60.0f},
+            {36, 90, 70.0f, 100.0f, 140.0f, 140.0f, 12, 20, 20, 1.15f, 1.45f, 20.0f, 90.0f, 60.0f}
         }};
   }
 

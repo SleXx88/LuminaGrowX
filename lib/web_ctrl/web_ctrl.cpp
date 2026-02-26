@@ -70,6 +70,7 @@ bool WebCtrl::loadGrow(GrowState& out) {
   out.started = prefs.getBool("started", false);
   out.start_epoch = prefs.getUInt("start_epoch", 0);
   out.total_days = (uint16_t)prefs.getUInt("total_days", 90);
+  out.profi_mode = prefs.getBool("profi_mode", false);
   prefs.end();
   grow_ = out; return true;
 }
@@ -79,6 +80,7 @@ bool WebCtrl::saveGrow(const GrowState& g) {
   prefs.putBool("started", g.started);
   prefs.putUInt("start_epoch", g.start_epoch);
   prefs.putUInt("total_days", (uint32_t)g.total_days);
+  prefs.putBool("profi_mode", g.profi_mode);
   prefs.end();
   grow_ = g; return true;
 }
@@ -142,6 +144,7 @@ void WebCtrl::syncControllerStage_() {
       if (ctrl_->getStage() != stage) {
         ctrl_->setStage(stage);
       }
+      ctrl_->setCurrentGrowDay((uint16_t)day);
       
       // Interpolierte Werte berechnen
       float led = grow_proc_.getLedPercent((int)day);
@@ -354,7 +357,7 @@ bool WebCtrl::saveDoorActions(const DoorActionCfg& c) {
 #pragma pack(push, 1)
 struct PhaseBlob {
   plant_ctrl::LightSchedule schedule;
-  plant_ctrl::PhaseModeSettings modes[3];
+  plant_ctrl::PhaseModeSettings settings;
 };
 #pragma pack(pop)
 
@@ -373,27 +376,12 @@ bool WebCtrl::loadPhases(plant_ctrl::PlantCtrl* ctrl) {
       PhaseBlob blob;
       size_t read = prefs.getBytes(key, &blob, sizeof(blob));
       if (read == sizeof(blob)) {
-        auto stage = (vpd_calc::GrowthStage)(i + 1); // 0->1(Seedling), 1->2(Veg), 2->3(Flow)
+        auto stage = (vpd_calc::GrowthStage)(i + 1); 
         ctrl->setSchedule(stage, blob.schedule);
-        ctrl->setStageModeSettings(stage, plant_ctrl::DayMode::Day, 
-          blob.modes[0].ledPercent, blob.modes[0].fanMin, blob.modes[0].fanMax, blob.modes[0].vpdMin, blob.modes[0].vpdMax,
-          blob.modes[0].fanCircMin, blob.modes[0].fanCircMax);
-        ctrl->setStageModeSettings(stage, plant_ctrl::DayMode::Night, 
-          blob.modes[1].ledPercent, blob.modes[1].fanMin, blob.modes[1].fanMax, blob.modes[1].vpdMin, blob.modes[1].vpdMax,
-          blob.modes[1].fanCircMin, blob.modes[1].fanCircMax);
-        ctrl->setStageModeSettings(stage, plant_ctrl::DayMode::NightSilent, 
-          blob.modes[2].ledPercent, blob.modes[2].fanMin, blob.modes[2].fanMax, blob.modes[2].vpdMin, blob.modes[2].vpdMax,
-          blob.modes[2].fanCircMin, blob.modes[2].fanCircMax);
+        ctrl->setPhaseSettings(stage, blob.settings);
         any = true;
-        Serial.printf("[WEB] loadPhases: loaded %s (st=%d), On=%02d:%02d, Off=%02d:%02d, Silent=%s, Rise=%d, Set=%d\n", 
-          key, (int)stage, blob.schedule.on.hour, blob.schedule.on.minute, blob.schedule.off.hour, blob.schedule.off.minute,
-          blob.schedule.use_night_silent ? "YES" : "NO", blob.schedule.sunrise_minutes, blob.schedule.sunset_minutes);
-        
-        const char* mnames[] = {"day", "night", "night_silent"};
-        for (int m=0; m<3; ++m) {
-          Serial.printf("[WEB] loadPhases:   Mode %s: LED=%.1f%%, Fan=%.1f-%.1f%%, VPD=%.2f-%.2f\n", 
-            mnames[m], blob.modes[m].ledPercent, blob.modes[m].fanMin, blob.modes[m].fanMax, blob.modes[m].vpdMin, blob.modes[m].vpdMax);
-        }
+        Serial.printf("[WEB] loadPhases: %s loaded. LED %.1f-%.1f%%, Dist %.1f-%.1fmm\n", 
+          key, blob.settings.ledStart, blob.settings.ledEnd, blob.settings.distStart, blob.settings.distEnd);
       } else {
         Serial.printf("[WEB] loadPhases: size mismatch %s (exp %u, got %u)\n", key, (unsigned)sizeof(blob), (unsigned)read);
       }
@@ -416,14 +404,10 @@ bool WebCtrl::savePhases(plant_ctrl::PlantCtrl* ctrl) {
     auto stage = (vpd_calc::GrowthStage)(i + 1);
     PhaseBlob blob;
     blob.schedule = ctrl->getSchedule(stage);
-    blob.modes[0] = ctrl->getStageModeSettings(stage, plant_ctrl::DayMode::Day);
-    blob.modes[1] = ctrl->getStageModeSettings(stage, plant_ctrl::DayMode::Night);
-    blob.modes[2] = ctrl->getStageModeSettings(stage, plant_ctrl::DayMode::NightSilent);
+    blob.settings = ctrl->getPhaseSettings(stage);
     
     char key[8]; snprintf(key, sizeof(key), "p%d", i);
-    size_t written = prefs.putBytes(key, &blob, sizeof(blob));
-    Serial.printf("[WEB] savePhases: saved %s (st=%d), On=%02d:%02d, Off=%02d:%02d, size %u\n", 
-      key, (int)stage, blob.schedule.on.hour, blob.schedule.on.minute, blob.schedule.off.hour, blob.schedule.off.minute, (unsigned)written);
+    prefs.putBytes(key, &blob, sizeof(blob));
   }
   prefs.end();
   return true;
@@ -488,6 +472,7 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
   if (ctrl_) {
     ctrl_->setGrowActive(grow_.started);
     ctrl_->setDryingMode(drying_.active);
+    ctrl_->setProfiMode(grow_.profi_mode);
   }
 
   ws_.onEvent([this](AsyncWebSocket* wss, AsyncWebSocketClient* c, AwsEventType t, void* arg, uint8_t* data, size_t len) {
@@ -748,32 +733,34 @@ void WebCtrl::setupRoutes_() {
     JsonArray arr = doc["phases"].to<JsonArray>();
     const char* names[] = {"Seedling", "Vegetative", "Flowering"};
     for (int i=0; i<3; ++i) {
+      auto stage = (vpd_calc::GrowthStage)(i + 1);
+      auto sch = ctrl_->getSchedule(stage);
+      auto ps  = ctrl_->getPhaseSettings(stage);
+      
       JsonObject p = arr.add<JsonObject>();
       p["id"] = i;
       p["name"] = names[i];
-      auto sch = ctrl_->getSchedule((vpd_calc::GrowthStage)(i + 1));
       JsonObject s = p["schedule"].to<JsonObject>();
       char buf[8];
-      snprintf(buf, sizeof(buf), "%02d:%02d", sch.on.hour, sch.on.minute); s["on"] = buf;
-      snprintf(buf, sizeof(buf), "%02d:%02d", sch.off.hour, sch.off.minute); s["off"] = buf;
-      s["sunrise_min"] = sch.sunrise_minutes;
-      s["sunset_min"] = sch.sunset_minutes;
-      s["use_silent"] = sch.use_night_silent;
+      snprintf(buf, sizeof(buf), "%02d:%02d", sch.on.hour, sch.on.minute); s["on"] = String(buf);
+      snprintf(buf, sizeof(buf), "%02d:%02d", sch.off.hour, sch.off.minute); s["off"] = String(buf);
       s["pump"] = sch.pumpEnabled;
       
-      JsonObject modes = p["settings"].to<JsonObject>();
-      const char* mnames[] = {"day", "night", "night_silent"};
-      for (int m=0; m<3; ++m) {
-        auto sett = ctrl_->getStageModeSettings((vpd_calc::GrowthStage)(i + 1), (plant_ctrl::DayMode)m);
-        JsonObject mo = modes[mnames[m]].to<JsonObject>();
-        mo["led"] = sett.ledPercent;
-        mo["fan_min"] = sett.fanMin;
-        mo["fan_max"] = sett.fanMax;
-        mo["vpd_min"] = sett.vpdMin;
-        mo["vpd_max"] = sett.vpdMax;
-        mo["fan_circ_min"] = sett.fanCircMin;
-        mo["fan_circ_max"] = sett.fanCircMax;
-      }
+      JsonObject st = p["settings"].to<JsonObject>();
+      st["dayStart"] = ps.dayStart;
+      st["dayEnd"]   = ps.dayEnd;
+      st["ledStart"] = ps.ledStart;
+      st["ledEnd"]   = ps.ledEnd;
+      st["distStart"] = ps.distStart;
+      st["distEnd"]   = ps.distEnd;
+      st["lightHours"] = ps.lightHours;
+      st["sunriseMin"] = ps.sunriseMin;
+      st["sunsetMin"]  = ps.sunsetMin;
+      st["vpdMin"]     = ps.vpdMin;
+      st["vpdMax"]     = ps.vpdMax;
+      st["fanExhaustMin"] = ps.fanExhaustMin;
+      st["fanExhaustMax"] = ps.fanExhaustMax;
+      st["fanCirc"]       = ps.fanCirc;
     }
     String out; serializeJson(doc, out); req->send(200, "application/json", out);
   });
@@ -787,19 +774,15 @@ void WebCtrl::setupRoutes_() {
     ctrl_->setSchedule(vpd_calc::GrowthStage::Vegetative, lumina::schedule::VEGETATIVE);
     ctrl_->setSchedule(vpd_calc::GrowthStage::Flowering, lumina::schedule::FLOWERING);
     
-    // Reset Mode Settings
+    // Reset Phase Settings (Profi-Modus)
     const vpd_calc::GrowthStage stages[] = {
       vpd_calc::GrowthStage::Seedling, 
       vpd_calc::GrowthStage::Vegetative, 
       vpd_calc::GrowthStage::Flowering
     };
     for (int i=0; i<3; ++i) {
-      for (int m=0; m<3; ++m) {
-        auto& d = lumina::defaults::PHASE_MODE[i][m];
-        ctrl_->setStageModeSettings(stages[i], (plant_ctrl::DayMode)m, 
-                                    d.ledPercent, d.fanMin, d.fanMax, d.vpdMin, d.vpdMax,
-                                    d.fanCircMin, d.fanCircMax);
-      }
+      // Wir nehmen den ersten Index [0] der Defaults für die Phase
+      ctrl_->setPhaseSettings(stages[i], lumina::defaults::PHASE_MODE[i][0]);
     }
     savePhases(ctrl_);
     req->send(200, "application/json", "{\"ok\":true}");
@@ -831,11 +814,11 @@ void WebCtrl::setupRoutes_() {
              JsonArray phases = doc["phases"];
              if (phases.isNull()) { req->send(400, "application/json", "{\"error\":\"missing phases array\"}"); return; }
              
-             Serial.println(F("[WEB] POST /api/settings/phases: processing..."));
+             Serial.println(F("[WEB] POST /api/settings/phases: processing Profi-Modus parameters..."));
              for (JsonObject p : phases) {
                int id = p["id"] | -1;
                if (id < 0 || id > 2) continue;
-               auto stage = (vpd_calc::GrowthStage)(id + 1); // Fix: 0->1, 1->2, 2->3
+               auto stage = (vpd_calc::GrowthStage)(id + 1);
                
                // Schedule
                if (!p["schedule"].isNull()) {
@@ -847,44 +830,30 @@ void WebCtrl::setupRoutes_() {
                  if (s["off"].is<const char*>()) {
                    int h, m; if (sscanf(s["off"].as<const char*>(), "%d:%d", &h, &m)==2) { sch.off.hour=h; sch.off.minute=m; }
                  }
-                 if (!s["sunrise_min"].isNull()) sch.sunrise_minutes = s["sunrise_min"];
-                 if (!s["sunset_min"].isNull()) sch.sunset_minutes = s["sunset_min"];
-                 if (!s["use_silent"].isNull()) sch.use_night_silent = s["use_silent"];
                  if (!s["pump"].isNull()) sch.pumpEnabled = s["pump"];
                  ctrl_->setSchedule(stage, sch);
-                 Serial.printf("[WEB] Update Phase %d Schedule: On=%02d:%02d, Off=%02d:%02d, Silent=%s, Rise=%d, Set=%d, Pump=%s\n", 
-                               id, sch.on.hour, sch.on.minute, sch.off.hour, sch.off.minute, 
-                               sch.use_night_silent ? "YES" : "NO", sch.sunrise_minutes, sch.sunset_minutes,
-                               sch.pumpEnabled ? "ON" : "OFF");
                }
                
-               // Settings
+               // Profi Settings (Ramps)
                if (!p["settings"].isNull()) {
-                 JsonObject modes = p["settings"];
-                 const char* mnames[] = {"day", "night", "night_silent"};
-                 for (int m=0; m<3; ++m) {
-                   if (!modes[mnames[m]].isNull()) {
-                     JsonObject mo = modes[mnames[m]];
-                     auto sett = ctrl_->getStageModeSettings(stage, (plant_ctrl::DayMode)m);
-                     bool changed = false;
-                     if (!mo["led"].isNull()) { sett.ledPercent = mo["led"]; changed = true; }
-                     if (!mo["fan_min"].isNull()) { sett.fanMin = mo["fan_min"]; changed = true; }
-                     if (!mo["fan_max"].isNull()) { sett.fanMax = mo["fan_max"]; changed = true; }
-                     if (!mo["vpd_min"].isNull()) { sett.vpdMin = mo["vpd_min"]; changed = true; }
-                     if (!mo["vpd_max"].isNull()) { sett.vpdMax = mo["vpd_max"]; changed = true; }
-                     if (!mo["fan_circ_min"].isNull()) { sett.fanCircMin = mo["fan_circ_min"]; changed = true; }
-                     if (!mo["fan_circ_max"].isNull()) { sett.fanCircMax = mo["fan_circ_max"]; changed = true; }
-                     
-                     if (changed) {
-                       ctrl_->setStageModeSettings(stage, (plant_ctrl::DayMode)m, 
-                                                   sett.ledPercent, sett.fanMin, sett.fanMax, sett.vpdMin, sett.vpdMax,
-                                                   sett.fanCircMin, sett.fanCircMax);
-                       Serial.printf("[WEB] Update Phase %d Mode %s: LED=%d%%, Fan=%d-%d%%, VPD=%.2f-%.2f, FanCirc=%d-%d%%\n", 
-                                     id, mnames[m], (int)sett.ledPercent, (int)sett.fanMin, (int)sett.fanMax, sett.vpdMin, sett.vpdMax,
-                                     (int)sett.fanCircMin, (int)sett.fanCircMax);
-                     }
-                   }
-                 }
+                 JsonObject s = p["settings"];
+                 auto ps = ctrl_->getPhaseSettings(stage);
+                 if (!s["dayStart"].isNull()) ps.dayStart = s["dayStart"];
+                 if (!s["dayEnd"].isNull()) ps.dayEnd = s["dayEnd"];
+                 if (!s["ledStart"].isNull()) ps.ledStart = s["ledStart"];
+                 if (!s["ledEnd"].isNull()) ps.ledEnd = s["ledEnd"];
+                 if (!s["distStart"].isNull()) ps.distStart = s["distStart"];
+                 if (!s["distEnd"].isNull()) ps.distEnd = s["distEnd"];
+                 if (!s["lightHours"].isNull()) ps.lightHours = s["lightHours"];
+                 if (!s["sunriseMin"].isNull()) ps.sunriseMin = s["sunriseMin"];
+                 if (!s["sunsetMin"].isNull()) ps.sunsetMin = s["sunsetMin"];
+                 if (!s["vpdMin"].isNull()) ps.vpdMin = s["vpdMin"];
+                 if (!s["vpdMax"].isNull()) ps.vpdMax = s["vpdMax"];
+                 if (!s["fanExhaustMin"].isNull()) ps.fanExhaustMin = s["fanExhaustMin"];
+                 if (!s["fanExhaustMax"].isNull()) ps.fanExhaustMax = s["fanExhaustMax"];
+                 if (!s["fanCirc"].isNull()) ps.fanCirc = s["fanCirc"];
+                 
+                 ctrl_->setPhaseSettings(stage, ps);
                }
              }
              savePhases(ctrl_);
@@ -1127,6 +1096,18 @@ void WebCtrl::setupRoutes_() {
              bool doReboot = (!connectedNow) && requestedReboot;
              req->send(200, "application/json", "{\"ok\":true}");
              if (doReboot) rebootAt_ = millis() + 800;
+           });
+
+  http_.on("/api/settings/profi", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
+           [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
+             JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
+             if (!doc["enabled"].isNull()) {
+               grow_.profi_mode = doc["enabled"].as<bool>();
+               saveGrow(grow_);
+               if (ctrl_) ctrl_->setProfiMode(grow_.profi_mode);
+               Serial.printf("[WEB] Profi-Modus: %s\n", grow_.profi_mode ? "AN" : "AUS");
+             }
+             req->send(200, "application/json", "{\"ok\":true}");
            });
 
   // standalone notify save
@@ -1576,6 +1557,7 @@ String WebCtrl::makeStatusJson_() {
   // Grow block
   JsonObject g = doc["grow"].to<JsonObject>();
   g["started"] = grow_.started;
+  g["profi_mode"] = grow_.profi_mode;
   g["start_epoch"] = grow_.start_epoch;
   g["total_days"] = grow_.total_days;
   uint16_t day = 0;

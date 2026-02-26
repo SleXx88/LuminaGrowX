@@ -15,11 +15,9 @@ using vpd_calc::computeDewPoint;
 static inline float midpoint(float a, float b) { return (a + b) * 0.5f; }
 
 PlantCtrl::PlantCtrl() {
-  // Standardwerte aus zentraler Konfiguration (Phasen/Modi) übernehmen
+  // Standardwerte aus zentraler Konfiguration (Phasen) übernehmen
   for (int si = 0; si < 3; ++si) {
-    for (int mi = 0; mi < 3; ++mi) {
-      settings_[si][mi] = lumina::defaults::PHASE_MODE[si][mi];
-    }
+    profiPhases_[si] = lumina::defaults::PHASE_MODE[si][0];
   }
   // Zeitpläne aus defaults kopieren
   schedules_[0] = lumina::schedule::SEEDLING;
@@ -55,9 +53,9 @@ void PlantCtrl::begin(SHT41Ctrl& sensorIndoor,
   }
 
   lastMs_    = millis();
-  lastFanOut_ = fanOut_ = settings_[idxStage(stage_)][idxMode(mode_)].fanMin;
+  lastFanOut_ = fanOut_ = profiPhases_[idxStage(stage_)].fanExhaustMin;
   // LED auf Basiswert setzen
-  ledOut_ = settings_[idxStage(stage_)][idxMode(mode_)].ledPercent;
+  ledOut_ = profiPhases_[idxStage(stage_)].ledStart;
   if (led_) { led_->setPercent(ledOut_); ledApplied_ = ledOut_; }
   initialApproachDone_ = false;
   doorTriggeredApproach_ = false;
@@ -73,22 +71,16 @@ void PlantCtrl::setMode(DayMode m) {
   holdUntilMs_ = millis() + modeHoldMs_;
 }
 
-void PlantCtrl::setStageModeSettings(vpd_calc::GrowthStage st, DayMode md,
-                                     float ledPercent, float fanMin, float fanMax,
-                                     float vpdMin, float vpdMax,
-                                     float fanCircMin, float fanCircMax) {
-  int si = idxStage(st), mi = idxMode(md);
-  if (ledPercent < 0) ledPercent = 0; if (ledPercent > 100) ledPercent = 100;
-  if (fanMin < 0) fanMin = 0; if (fanMax > 100) fanMax = 100;
-  if (fanMax < fanMin) fanMax = fanMin;
-  if (vpdMin < 0) vpdMin = 0; if (vpdMax < vpdMin) vpdMax = vpdMin;
-  if (fanCircMin < 0) fanCircMin = 0; if (fanCircMax > 100) fanCircMax = 100;
-  if (fanCircMax < fanCircMin) fanCircMax = fanCircMin;
-  settings_[si][mi] = { ledPercent, fanMin, fanMax, vpdMin, vpdMax, fanCircMin, fanCircMax };
+void PlantCtrl::setPhaseSettings(vpd_calc::GrowthStage st, const PhaseModeSettings& s) {
+  int si = idxStage(st);
+  if (si < 0 || si > 2) return;
+  profiPhases_[si] = s;
 }
 
-PhaseModeSettings PlantCtrl::getStageModeSettings(vpd_calc::GrowthStage st, DayMode md) const {
-  return settings_[idxStage(st)][idxMode(md)];
+PhaseModeSettings PlantCtrl::getPhaseSettings(vpd_calc::GrowthStage st) const {
+  int si = idxStage(st);
+  if (si < 0 || si > 2) return {};
+  return profiPhases_[si];
 }
 
 void PlantCtrl::setSchedule(vpd_calc::GrowthStage st, const LightSchedule& sch) {
@@ -454,7 +446,41 @@ bool PlantCtrl::update() {
   // 3) Tür-/Transienten-Erkennung
   detectDoorOrTransient(tIn_, rhIn_, now);
 
-  // 4) Tageszeit + Sunrise/Sunset-Rampen => LED-Ziel + Moduswahl (Day/Night/NightSilent)
+  // 4) Parameter-Berechnung (Profi-Modus oder Dynamisch)
+  float curLedBase = 0.0f;
+  float curVpdMin = 0.0f, curVpdMax = 0.0f;
+  float curFanExhMin = 0.0f, curFanExhMax = 0.0f;
+  uint8_t curLightHours = 0;
+  uint16_t curSunriseMin = 0, curSunsetMin = 0;
+
+  if (profiMode_ && growActive_) {
+    // Profi-Modus: Interpolation basierend auf NVS-Werten
+    const PhaseModeSettings& p = profiPhases_[idxStage(stage_)];
+    float t = 0.0f;
+    if (p.dayEnd > p.dayStart) {
+      t = (float)(currentGrowDay_ - p.dayStart) / (float)(p.dayEnd - p.dayStart);
+      if (t < 0) t = 0; if (t > 1) t = 1;
+    }
+    curLedBase    = lerp(p.ledStart, p.ledEnd, t);
+    curVpdMin     = p.vpdMin; // VPD ist oft fest pro Phase, aber wir könnten es auch lerpen
+    curVpdMax     = p.vpdMax;
+    curFanExhMin  = p.fanExhaustMin;
+    curFanExhMax  = p.fanExhaustMax;
+    curLightHours = p.lightHours;
+    curSunriseMin = p.sunriseMin;
+    curSunsetMin  = p.sunsetMin;
+  } else {
+    // Dynamischer Modus (JSON)
+    curLedBase    = isnan(dynamicLed_) ? 0.0f : dynamicLed_;
+    curVpdMin     = isnan(dynamicVpdMin_) ? 0.5f : dynamicVpdMin_;
+    curVpdMax     = isnan(dynamicVpdMax_) ? 1.0f : dynamicVpdMax_;
+    curFanExhMin  = isnan(dynamicFanExhMin_) ? 20.0f : dynamicFanExhMin_;
+    curFanExhMax  = isnan(dynamicFanExhMax_) ? 100.0f : dynamicFanExhMax_;
+    curLightHours = dynamicLightHours_;
+    curSunriseMin = dynamicSunriseMin_;
+    curSunsetMin  = dynamicSunsetMin_;
+  }
+
   float ledTarget = ledOut_;
   {
     const LightSchedule* sch = &schedules_[idxStage(stage_)];
@@ -478,9 +504,8 @@ bool PlantCtrl::update() {
         const int onSec  = toSec(sch->on.hour, sch->on.minute, 0);
         int offSec = toSec(sch->off.hour, sch->off.minute, 0);
         
-        // Dynamische Lichtstunden berücksichtigen
-        if (dynamicLightHours_ > 0) {
-          offSec = (onSec + (int)dynamicLightHours_ * 3600) % (24 * 3600);
+        if (curLightHours > 0) {
+          offSec = (onSec + (int)curLightHours * 3600) % (24 * 3600);
         }
 
         bool dayActive;
@@ -491,21 +516,12 @@ bool PlantCtrl::update() {
         if (desired != mode_) {
           setMode(desired);
         }
-        const PhaseModeSettings& dayPs = settings_[idxStage(stage_)][idxMode(DayMode::Day)];
-        float dayLedBase = clamp01(dayPs.ledPercent);
-        
-        // Dynamische LED-Intensität berücksichtigen
-        if (!isnan(dynamicLed_)) dayLedBase = clamp01(dynamicLed_);
 
         if (!dayActive) {
           ledTarget = 0.0f;
         } else {
-          uint16_t riseMin = sch->sunrise_minutes;
-          uint16_t setMin  = sch->sunset_minutes;
-          
-          // Dynamische Sonnen-Simulation berücksichtigen
-          if (dynamicSunriseMin_ > 0) riseMin = dynamicSunriseMin_;
-          if (dynamicSunsetMin_ > 0)  setMin  = dynamicSunsetMin_;
+          uint16_t riseMin = curSunriseMin > 0 ? curSunriseMin : sch->sunrise_minutes;
+          uint16_t setMin  = curSunsetMin > 0 ? curSunsetMin : sch->sunset_minutes;
 
           const int riseSecTotal = (int)riseMin * 60;
           const int setSecTotal  = (int)setMin  * 60;
@@ -515,37 +531,24 @@ bool PlantCtrl::update() {
           bool inSet  = (setSecTotal  > 0) && (toOffSec   > 0) && (toOffSec   <= setSecTotal);
           if (inRise) {
             float f = (float)sinceOnSec / (float)riseSecTotal; if (f < 0) f = 0; if (f > 1) f = 1;
-            ledTarget = dayLedBase * f;
+            ledTarget = curLedBase * f;
           } else if (inSet) {
             float f = (float)toOffSec / (float)setSecTotal; if (f < 0) f = 0; if (f > 1) f = 1;
-            ledTarget = dayLedBase * f;
+            ledTarget = curLedBase * f;
           } else {
-            ledTarget = dayLedBase;
+            ledTarget = curLedBase;
           }
         }
       }
     } else {
-      float dayLedBase = clamp01(cur().ledPercent);
-      if (!isnan(dynamicLed_)) dayLedBase = clamp01(dynamicLed_);
-      ledTarget = dayLedBase;
+      ledTarget = curLedBase;
     }
   }
 
-  // 4b) Basiswerte für Regelung laden (nach evtl. Mode-Autowechsel)
-  PhaseModeSettings& ps = cur();
-  float vpdMin = ps.vpdMin;
-  float vpdMax = ps.vpdMax;
-  if (!isnan(dynamicVpdMin_)) vpdMin = dynamicVpdMin_;
-  if (!isnan(dynamicVpdMax_)) vpdMax = dynamicVpdMax_;
-
-  const float vpdTarget = midpoint(vpdMin, vpdMax);
-  
-  float baseFan   = ps.fanMin;
-  float fanMaxEff = ps.fanMax;
-  
-  // Dynamische Lüfter-Limits berücksichtigen
-  if (!isnan(dynamicFanExhMin_)) baseFan = dynamicFanExhMin_;
-  if (!isnan(dynamicFanExhMax_)) fanMaxEff = dynamicFanExhMax_;
+  // 4b) Basiswerte für Regelung laden
+  const float vpdTarget = midpoint(curVpdMin, curVpdMax);
+  float baseFan   = curFanExhMin;
+  float fanMaxEff = curFanExhMax;
 
   // 5) LED-Reduktion bei Übertemperatur
   if (tIn_ > maxTemp_) {
@@ -566,8 +569,11 @@ bool PlantCtrl::update() {
   if (tIn_ < minTempPhase) {
     fanMaxEff = fmaxf(baseFan, fanMaxEff * minTempFanMaxScale_);
   } else if (tIn_ >= (minTempPhase + 0.5f)) {
-    // Falls wir ein dynamisches Max haben, bleibt das erhalten
-    if (isnan(dynamicFanExhMax_)) fanMaxEff = ps.fanMax;
+    // Falls wir ein dynamisches Max haben, bleibt das erhalten, sonst Default
+    if (isnan(dynamicFanExhMax_) && !profiMode_) {
+       // Fallback auf globale Defaults
+       fanMaxEff = lumina::defaults::PHASE_MODE[si][0].fanExhaustMax;
+    }
   }
 
   // --- GLOBALER SILENT MODUS OVERRIDE ---
@@ -588,12 +594,12 @@ bool PlantCtrl::update() {
       digitalWrite(lumina::pins::PUMP_EN, sch.pumpEnabled ? HIGH : LOW);
     }
     if (fan3_) {
-      float fCirc = ps.fanCircMin; // Fallback
-      if (!isnan(dynamicFanCirc_)) {
+      float fCirc = 30.0f; // Absoluter Fallback
+      if (!isnan(dynamicFanCirc_) && !profiMode_) {
         fCirc = dynamicFanCirc_;
       } else {
-        // Wenn kein dynamischer Wert, nutze Phasen-Standard (led an -> max, aus -> min)
-        fCirc = (ledOut_ > 1.0f) ? ps.fanCircMax : ps.fanCircMin;
+        // Im Profi-Modus oder wenn kein dynamischer Wert: Phasen-Wert nutzen
+        fCirc = profiPhases_[idxStage(stage_)].fanCirc;
       }
       fan3_->setPercent(fCirc);
     }
@@ -647,7 +653,7 @@ bool PlantCtrl::update() {
 
   // 9) PI-Regelung (Normalbetrieb)
   if (now >= holdUntilMs_) {
-    const float vpdRange = fmaxf(0.0f, vpdMax - vpdMin);
+    const float vpdRange = fmaxf(0.0f, curVpdMax - curVpdMin);
     const float localDeadband = fminf(deadband_, 0.5f * vpdRange);
     const float error = (float)vpdFilt_ - vpdTarget;
     float e = 0.0f;
@@ -859,7 +865,20 @@ bool PlantCtrl::allowDownAdjustNow_(uint32_t now) {
 }
 
 float PlantCtrl::targetDistanceMm_() const {
-  if (!isnan(dynamicDistMm_)) return dynamicDistMm_;
+  if (profiMode_ && growActive_) {
+    const PhaseModeSettings& p = profiPhases_[idxStage(stage_)];
+    float t = 0.0f;
+    if (p.dayEnd > p.dayStart) {
+      t = (float)(currentGrowDay_ - p.dayStart) / (float)(p.dayEnd - p.dayStart);
+      if (t < 0) t = 0; if (t > 1) t = 1;
+    }
+    return lerp(p.distStart, p.distEnd, t);
+  }
+
+  // Dynamische Distanz nur wenn nicht im Profi-Modus
+  if (!isnan(dynamicDistMm_) && !profiMode_) return dynamicDistMm_;
+  
+  // Fallback auf globale Defaults
   const float* arr = lumina::plant::MIN_DIST_MM;
   int idx = idxStage(stage_);
   return arr ? arr[idx] : 100.0f;

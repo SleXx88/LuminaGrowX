@@ -24,7 +24,7 @@ struct AppCfg {
   String seed = "Northern Lights"; 
   String name = "LisaPro";
 };
-struct GrowState { bool started=false; uint32_t start_epoch=0; uint16_t total_days=90; };
+struct GrowState { bool started=false; uint32_t start_epoch=0; uint16_t total_days=90; bool profi_mode=false; };
 struct DryingState { bool active=false; uint32_t start_epoch=0; };
 struct NotifyCfg { bool enabled=false; String phone; String apikey; };
 struct StepperCfg { float max_travel_mm = 440.0f; };
