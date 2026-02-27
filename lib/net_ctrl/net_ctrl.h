@@ -33,6 +33,9 @@ public:
   // Start WiFi: AP is always started; optional STA connect using stored config unless forceAP
   void begin(bool forceAP, const char* mdnsName, RTC_Ctrl* rtc = nullptr, bool keepAP = false);
 
+  // Update hostname and mDNS name live
+  void setHostname(const char* name);
+
   // Try reconnecting STA immediately with stored cfg (non-blocking of main loop, but waits up to timeoutMs here)
   bool reconnectSTA(bool closeAPOnSuccess = true, uint32_t timeoutMs = 12000);
 

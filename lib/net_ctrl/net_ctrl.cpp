@@ -35,8 +35,28 @@ bool NetCtrl::saveConfig(const NetworkConfig& c) {
   prefs.putString("gw", c.gw);
   prefs.putString("dns", c.dns);
   prefs.end();
+  
+  // Live-Update des Hostnamens, falls geÃ¤ndert
+  if (c.hostname.length() > 0 && c.hostname != mdnsName_) {
+    setHostname(c.hostname.c_str());
+  }
+  
   cfg_ = c;
   return true;
+}
+
+void NetCtrl::setHostname(const char* name) {
+  if (!name || strlen(name) == 0) return;
+  mdnsName_ = String(name);
+  WiFi.setHostname(mdnsName_.c_str());
+  // mDNS nur neu starten, falls es bereits aktiv war
+  if (mdnsOk_) {
+    MDNS.end();
+    if (MDNS.begin(mdnsName_.c_str())) {
+      MDNS.addService("http", "tcp", 80);
+    }
+  }
+  Serial.printf("[NET] Hostname live aktualisiert: %s\n", mdnsName_.c_str());
 }
 
 void NetCtrl::tzInit() {

@@ -772,9 +772,11 @@
         try {
           const live = await fetchJSON("/api/status");
           
-          // Name prefill
-          if (live && live.device_name && !$("deviceName").value) {
-            $("deviceName").value = live.device_name;
+          // Name prefill & status
+          if (live && live.device_name) {
+            if (!$("deviceName").value) $("deviceName").value = live.device_name;
+            $("nameState").textContent = "Status: Gespeichert (" + live.device_name + ")";
+            $("nameState").style.color = "#fff";
           } else if (live && live.ap && live.ap.ssid && !$("deviceName").value) {
             // Default: LisaPro-XXXX (from AP SSID LisaPro-Setup-XXXX)
             const apSsid = live.ap.ssid;
@@ -874,7 +876,7 @@
           if (r.ok) { 
             $("cb_name").checked = true; 
             $("nameState").textContent = "Status: Gespeichert (" + name + ")";
-            $("nameState").classList.add("text-ok");
+            $("nameState").style.color = "#fff";
             showToast("Gerätename gespeichert"); 
           } 
           else showToast("Fehler beim Speichern");
