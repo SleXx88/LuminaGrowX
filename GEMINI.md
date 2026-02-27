@@ -35,3 +35,7 @@ Das System unterstützt zwei Arten der Prozesssteuerung:
 - **Licht-Zeitplan:** Nur Startzeit (`Licht AN`) wird gewählt; Endzeit wird basierend auf `lightHours` automatisch berechnet und dezent angezeigt.
 - **Icons:** Blaues Glühbirnen-Symbol (`msg`) für informative Grow-Nachrichten statt rotem Warn-Icon.
 - **CSS:** `.warn-button` Klasse für orangefarbene Status-Buttons (Regelung pausiert).
+
+## 6. Update & Connectivity
+- **Internet-Probe:** Die Internetverbindung wird via Google-204 geprüft. Ein Statuswechsel zu "Offline" erfolgt erst nach 3 aufeinanderfolgenden Fehlversuchen (Timeout 3s), um WLAN-Jitter zu filtern.
+- **Update-Synchronisierung:** Manuelle Update-Checks via API/Web-UI aktualisieren sofort die globalen Status-Flags (`latestKnownHasUpdate_`), damit das UI-Badge und die MQTT-Entitäten ohne Verzögerung reagieren.
