@@ -184,18 +184,33 @@ void NetCtrl::begin(bool forceAP, const char* mdnsName, RTC_Ctrl* rtc, bool keep
 
 bool NetCtrl::probeInternet() {
   if (!WiFi.isConnected()) {
+    consecutiveInternetFailures_ = 10; // Sofort als offline markieren
     internetOK_ = false;
     return false;
   }
+  
   HTTPClient http;
+  http.setTimeout(3000); // 3 Sekunden Timeout für den Check
   bool ok = false;
   if (http.begin("http://clients3.google.com/generate_204")) {
     int code = http.GET();
     ok = (code == 204 || code == 200);
     http.end();
   }
-  internetOK_ = ok;
-  return ok;
+
+  if (ok) {
+    consecutiveInternetFailures_ = 0;
+    internetOK_ = true;
+  } else {
+    consecutiveInternetFailures_++;
+    // Erst nach 3 aufeinanderfolgenden Fehlern als offline markieren
+    if (consecutiveInternetFailures_ >= 3) {
+      internetOK_ = false;
+    }
+    Serial.printf("[NET] Internet probe failed (%d/3)\n", consecutiveInternetFailures_);
+  }
+
+  return internetOK_;
 }
 
 void NetCtrl::startAP() {

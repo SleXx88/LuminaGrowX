@@ -79,6 +79,7 @@ private:
   bool   apActive_ = false;
   bool   mdnsOk_ = false;
   bool   internetOK_ = false;
+  int    consecutiveInternetFailures_ = 0;
   RTC_Ctrl* rtc_ = nullptr;
   bool rtcSetOnce_ = false;
 

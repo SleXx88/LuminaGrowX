@@ -1804,6 +1804,13 @@ void WebCtrl::registerUpdateRoutes_() {
       resp["tar_url"] = ghUrl;
       resp["changelog"] = changelog;
       resp["hasUpdate"] = (latestTag.length() && latestTag != String(FW_VERSION));
+      
+      // Globalen Status für UI und MQTT aktualisieren
+      this->latestKnownTag_ = latestTag;
+      this->latestKnownHasUpdate_ = resp["hasUpdate"];
+      this->lastUpdateCheckMs_ = millis();
+      this->firstUpdateCheckDone_ = true;
+      
       String out; serializeJson(resp, out); req->send(200, "application/json", out); return;
     }
     // Fallback: Manifest URL mode
@@ -1820,6 +1827,12 @@ void WebCtrl::registerUpdateRoutes_() {
         resp["latest"] = latest;
         resp["tar_url"] = tar;
         resp["hasUpdate"] = (latest.length() && latest != String(FW_VERSION));
+        
+        // Globalen Status für UI und MQTT aktualisieren
+        this->latestKnownTag_ = latest;
+        this->latestKnownHasUpdate_ = resp["hasUpdate"];
+        this->lastUpdateCheckMs_ = millis();
+        this->firstUpdateCheckDone_ = true;
       }
     }
     http.end(); String out; serializeJson(resp, out); req->send(200, "application/json", out);
