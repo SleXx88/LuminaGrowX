@@ -199,6 +199,10 @@
                 <div class="tech-label">ToF Offset</div>
                 <div class="tech-val mono" id="valTofOff">- mm</div>
               </div>
+              <div class="tech-card">
+                <div class="tech-label">Gehäuse-Höhe</div>
+                <div class="tech-val mono" id="valCabinet">- cm</div>
+              </div>
             </div>
           </div>
 
@@ -334,6 +338,8 @@
 
         if (s.tof_mm != null) $("valTof").textContent = s.tof_mm + " mm";
         if (s.tof_offset != null) $("valTofOff").textContent = s.tof_offset + " mm";
+
+        if (s.cabinet_height != null) $("valCabinet").textContent = s.cabinet_height + " cm";
 
         if (s.ap && s.ap.ssid && s.ap.ip) { $("apInfo").textContent = "AP: " + s.ap.ssid + " @ " + s.ap.ip; }
 

@@ -191,6 +191,35 @@
         Willkommen! Bitte gehe die folgenden Schritte nacheinander durch, um sicherzustellen, dass Deine Box einwandfrei funktioniert.
       </p>
 
+      <!-- SCHRITT 0: GEHÄUSE -->
+      <article>
+        <header>
+          <h3><span class="step-number">0</span> <span>Gehäusegröße</span></h3>
+        </header>
+        <div class="content">
+          <div class="instruction">
+            Wähle die Höhe Deines LisaPro Gehäuses (IKEA METOD Korpus). Diese Angabe ist wichtig für die korrekte Bestimmung der Pflanzenhöhe.
+          </div>
+          <div style="display: flex; gap: 2rem; justify-content: center; margin: 1rem 0;">
+            <label style="margin: 0; cursor: pointer;">
+              <input type="radio" name="cabinet" value="80" checked style="margin-right: 0.5rem;" /> IKEA METOD 80 cm
+            </label>
+            <label style="margin: 0; cursor: pointer;">
+              <input type="radio" name="cabinet" value="100" style="margin-right: 0.5rem;" /> IKEA METOD 100 cm
+            </label>
+          </div>
+          <div class="btn-row" style="display: flex; justify-content: center;">
+            <button id="cabinetSave" type="button" class="primary" style="margin: 0; width: 200px;">Auswahl speichern</button>
+          </div>
+          <div id="cabinetState" style="text-align: center; font-weight: bold; margin: 0.5rem 0;">Status: -</div>
+          
+          <div class="checklist-box">
+            <strong>Checkliste:</strong>
+            <label><input type="checkbox" id="cb_cabinet" /> Gehäusegröße wurde ausgewählt</label>
+          </div>
+        </div>
+      </article>
+
       <!-- SCHRITT 1: NAME -->
       <article>
         <header>
@@ -639,6 +668,7 @@
       let stepHomingActive = false;
       let stepDownEver = false;
       let jogPending = false;
+      let cabinetUserChange = false;
 
       function connectWS() {
         try {
@@ -719,6 +749,19 @@
           if (typeof st.tof_mm !== "undefined") {
             const v = st.tof_mm;
             $("tofLive").textContent = v >= 0 ? v : "Fehler";
+          }
+
+          // Cabinet height prefill
+          if (st.cabinet_height && !cabinetUserChange) {
+            const radios = document.getElementsByName("cabinet");
+            for (const r of radios) {
+              if (parseInt(r.value) === st.cabinet_height) {
+                r.checked = true;
+                $("cb_cabinet").checked = true;
+                $("cabinetState").textContent = "Status: Gespeichert (" + st.cabinet_height + " cm)";
+                break;
+              }
+            }
           }
 
           // Show existing ToF offset if any
@@ -864,6 +907,34 @@
       }
 
       // --- EVENT LISTENERS ---
+
+      // SCHRITT 0: GEHÄUSE
+      document.getElementsByName("cabinet").forEach(r => {
+        r.addEventListener("change", () => { 
+          cabinetUserChange = true; 
+          $("cabinetState").textContent = "Status: Geändert (nicht gespeichert)";
+          $("cabinetState").style.color = "var(--warn)";
+        });
+      });
+
+      $("cabinetSave").addEventListener("click", async () => {
+        const radios = document.getElementsByName("cabinet");
+        let val = 80;
+        for (const r of radios) { if (r.checked) val = parseInt(r.value); }
+        
+        try {
+          const r = await fetchJSON("/api/app", { method: "POST", body: JSON.stringify({ cabinet: val }) });
+          if (r.ok) { 
+            cabinetUserChange = false;
+            $("cb_cabinet").checked = true; 
+            $("cabinetState").textContent = "Status: Gespeichert (" + val + " cm)";
+            $("cabinetState").style.color = "";
+            showToast("Gehäusegröße gespeichert"); 
+          } 
+          else showToast("Fehler beim Speichern");
+          updateDoneEnabled();
+        } catch (e) { showToast("Fehler: " + e.message); }
+      });
 
       // 1. NAME
       $("nameSave").addEventListener("click", async () => {

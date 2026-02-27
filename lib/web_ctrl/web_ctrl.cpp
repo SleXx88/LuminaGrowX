@@ -52,6 +52,7 @@ bool WebCtrl::loadAppCfg(AppCfg& out) {
   if (prefs.isKey("name")) out.name = prefs.getString("name");
   else out.name = "LisaPro";
   out.fanCirc = prefs.getFloat("fanCirc", 50.0f);
+  out.cabinetHeight = (uint16_t)prefs.getUInt("cabinet", 80);
   prefs.end();
   app_ = out; 
   if (ctrl_) ctrl_->setGlobalFanCirc(out.fanCirc);
@@ -63,10 +64,11 @@ bool WebCtrl::saveAppCfg(const AppCfg& c) {
   prefs.putString("seed", c.seed);
   prefs.putString("name", c.name);
   prefs.putFloat("fanCirc", c.fanCirc);
+  prefs.putUInt("cabinet", (uint32_t)c.cabinetHeight);
   prefs.end();
   app_ = c;
   if (ctrl_) ctrl_->setGlobalFanCirc(c.fanCirc);
-  Serial.printf("[WEB] App config saved (Name: %s, FanCirc: %.1f%%)\n", c.name.c_str(), c.fanCirc);
+  Serial.printf("[WEB] App config saved (Name: %s, FanCirc: %.1f%%, Cabinet: %dcm)\n", c.name.c_str(), c.fanCirc, c.cabinetHeight);
   return true;
 }
 bool WebCtrl::loadGrow(GrowState& out) {
@@ -1066,6 +1068,7 @@ void WebCtrl::setupRoutes_() {
              bool changed = false;
              if (!doc["seed"].isNull()) { c.seed = String((const char*)doc["seed"]); changed = true; }
              if (!doc["fanCirc"].isNull()) { c.fanCirc = doc["fanCirc"].as<float>(); changed = true; }
+             if (!doc["cabinet"].isNull()) { c.cabinetHeight = (uint16_t)doc["cabinet"].as<uint16_t>(); changed = true; }
              if (!doc["name"].isNull()) { 
                  c.name = String((const char*)doc["name"]); 
                  changed = true;
@@ -1395,6 +1398,7 @@ String WebCtrl::makeSetupStatusJson_() {
   if (net_) {
     doc["wifi_ssid"] = net_->cfg().ssid;
   }
+  doc["cabinet_height"] = app_.cabinetHeight;
   doc["initial_setup_done"] = setup_flag::is_done();
   // Silent block
   JsonObject sil = doc["silent"].to<JsonObject>();
@@ -1662,6 +1666,7 @@ String WebCtrl::makeStatusJson_() {
 
   doc["seed"] = app_.seed;
   doc["device_name"] = app_.name;
+  doc["cabinet_height"] = app_.cabinetHeight;
   doc["fw"] = FW_VERSION;
   doc["build"] = String(__DATE__) + String(" ") + String(__TIME__);
   doc["ts"] = (uint64_t)millis();
@@ -1697,6 +1702,7 @@ String WebCtrl::makeInfoJson_() {
   JsonDocument doc;
   doc["seed"] = app_.seed;
   doc["device_name"] = app_.name;
+  doc["cabinet_height"] = app_.cabinetHeight;
   JsonObject netw = doc["network"].to<JsonObject>();
   if (net_) {
     netw["ssid"] = net_->cfg().ssid;

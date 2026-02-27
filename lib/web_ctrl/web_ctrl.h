@@ -24,6 +24,7 @@ struct AppCfg {
   String seed = "Northern Lights"; 
   String name = "LisaPro";
   float fanCirc = 30.0f; // Globale Umluft (LED-Lüfter)
+  uint16_t cabinetHeight = 80; // Korpus-Höhe (80 oder 100)
 };
 struct GrowState { bool started=false; uint32_t start_epoch=0; uint16_t total_days=90; bool profi_mode=false; };
 struct DryingState { bool active=false; uint32_t start_epoch=0; };

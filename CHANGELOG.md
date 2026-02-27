@@ -10,6 +10,7 @@ Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 *   **Live-Update Hostname:** Namensänderungen des Geräts werden nun sofort für mDNS und den internen Hostnamen übernommen, ohne dass ein Neustart erforderlich ist.
 
 ### Inbetriebnahme-Assistent (Setup)
+*   **Erweiterung Gehäuse-Auswahl:** Die Gehäusegröße der LisaPro kann nun im Setup-Assistenten ausgewählt werden.
 *   **Status-Visualisierung:** Das Statusfeld für den Gerätenamen zeigt nun immer den aktuell gespeicherten Namen in Weiß an (statt statischem Text oder Grün).
 *   **Dynamische Weiterleitung:** Der Link im Abschluss-Dialog ("Fertigstellen") wird nun dynamisch basierend auf dem neu vergebenen Hostnamen generiert, um eine nahtlose Weiterleitung zu ermöglichen.
 
