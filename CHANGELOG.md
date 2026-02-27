@@ -2,6 +2,35 @@
 
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
+## [V1.0.8] - 2026-02-26
+### Profi-Modus, Globale Umluft & UI-Stabilität
+
+Dieses Release führt den leistungsfähigen Profi-Modus für maximale Kontrolle ein, zentralisiert die Umluftsteuerung und verbessert die Zuverlässigkeit des User-Interfaces massiv.
+
+#### 🚀 Profi-Modus & Prozesssteuerung
+*   **Vollständiger Profi-Modus:** Manuelle Konfiguration von 13 Rampen-Parametern pro Phase (Start/End-Werte für LED, Abstand, VPD, etc.). Dieser Modus übersteuert die `grow_ablauf.json` vollständig.
+*   **Kaskadierende Zeitpläne:** Das UI verknüpft Phasen nun intelligent. Änderungen an einem End-Tag verschieben automatisch alle nachfolgenden Phasen, um Lücken oder Überschneidungen zu vermeiden.
+*   **Persistenter Modus:** Der Status des Profi-Modus wird im NVS gespeichert und bleibt über Neustarts hinweg erhalten.
+*   **Optimierte Interpolation:** Der Controller berechnet nun alle Sollwerte tagesgenau durch lineare Interpolation zwischen den eingestellten Start- und Endwerten der aktuellen Phase.
+
+#### 🌬️ Umluft & Lüfter-Logik
+*   **Zentralisierte Umluft:** Der LED-Lüfter (`fan3`) wird nun über eine globale Einstellung gesteuert, anstatt redundant in jeder Phase definiert zu werden.
+*   **Kickstart-Funktion:** Sicherer Anlauf des Umluftlüfters durch eine 2-sekündige 50% PWM-Starthilfe beim Einschalten.
+*   **Sicheres Scaling:** Der Benutzerbereich (1-100%) wird intern auf 20-100% PWM skaliert. Dies garantiert, dass der Lüfter niemals in einem zu schwachen Bereich betrieben wird, in dem er stehenbleiben könnte.
+*   **Erhöhter Default:** Der Standardwert für die Umluft wurde auf 50% angehoben.
+
+#### 🎨 Web-Interface (UI/UX)
+*   **Eingabe-Stabilität:** Neue Schutz-Logik (`profiUserChange`, `growDayUserChange`) verhindert das Überspringen/Zurücksetzen von Werten während der Eingabe durch automatische Hintergrund-Updates.
+*   **Intelligenter Licht-Zeitplan:** Nur noch die Startzeit (`Licht AN`) muss gewählt werden. Die Endzeit wird basierend auf der Phasendauer automatisch berechnet und dezent im UI angezeigt.
+*   **Informations-Design:** Das rote Warn-Icon für Grow-Nachrichten wurde durch ein blaues Glühbirnen-Symbol ersetzt, um hilfreiche Tipps von Fehlermeldungen abzugrenzen.
+*   **Fix Zeit-Picker:** Korrektur des Klick-Bereichs beim Uhren-Symbol durch optimierte CSS-Breiten und Ausrichtung.
+*   **Taupunkt-Anzeige:** Der berechnete Taupunkt wird nun zuverlässig im Live-Status und auf der Info-Seite angezeigt.
+
+#### 🔧 Stabilität & Sicherheit
+*   **ToF-Reporting Fix:** Der Abstandswert wird nun aus dem Systemspeicher gelesen, was lückenlose Daten für MQTT und die Info-Seite ermöglicht, auch wenn der Sensor im Stromsparmodus ist.
+*   **Bus-Synchronisierung:** Vollständige Thread-Safety für I2C-Aufrufe durch Flag-basierte Triggerung der Abstandsregelung.
+*   **Hardware-Schutz:** Der minimale LED-Abstand ist hardwareseitig auf 50mm begrenzt und wird bereits bei der Eingabe im UI erzwungen.
+
 ## [V1.0.7] - 2026-02-20
 ### MQTT Standardisierung & Home Assistant Integration
 

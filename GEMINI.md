@@ -6,36 +6,32 @@
 **Framework:** PlatformIO / Arduino
 **Goal:** Automated Growbox Controller ensuring optimal environmental conditions (VPD, Light, Airflow) for plant growth stages.
 
-## 2. Dynamic Grow Process
-Das System nutzt eine JSON-gesteuerte Automatisierung für den gesamten Lebenszyklus der Pflanze.
-- **Source of Truth:** `/littlefs/grow_ablauf.json`.
-- **Interpolation:** Werte für LED-Intensität, VPD-Bereich und LED-Abstand werden zwischen `dayStart` und `dayEnd` linear interpoliert.
-- **Auto-Annäherung:** Bei jedem Start des Grows, bei manueller Alterskorrektur oder nach dem Schließen der Tür wird eine neue LED-Abstandsregelung getriggert.
-- **Tür-Maßnahmen:** Konfigurierbare Aktionen bei offener Tür: Regelung pausieren (Lüfter aus, LED auf Arbeitslicht 10%), Pumpe aus, LED-Panel 10cm anheben.
+## 2. Grow Process & Profi-Modus
+Das System unterstützt zwei Arten der Prozesssteuerung:
+- **JSON-Ablauf:** Automatisierung via `/littlefs/grow_ablauf.json`. Werte für LED, VPD und Abstand werden linear zwischen Phasen-Tagen interpoliert.
+- **Profi-Modus (NEU):** Vollständige manuelle Übersteuerung der JSON-Logik. Erlaubt die Konfiguration von 13 Rampen-Parametern (z.B. `ledStart/End`, `distStart/End`, `dayStart/End`) pro Phase direkt im UI.
+- **Kaskadierung:** Das UI verknüpft Phasen-Tage lückenlos. Änderungen an `dayEnd` verschieben nachfolgende Phasen; `dayStart` korrigiert vorherige Phasen.
+- **Auto-Annäherung:** Jede Änderung (Grow-Start, Alterskorrektur, Profi-Modus Toggle, Tür zu) triggert eine sofortige LED-Abstandsregelung.
 
-## 3. Architecture & Code Structure
-- **`lib/plant_ctrl`:** Kern-Regelung. Behandelt VPD-Steuerung und ToF-basierte Abstandsregelung.
-- **`lib/web_ctrl` / `data/index.html`:** UI-Synchronisierung. Zeigt "Regelung pausiert" in Orange auf dem START/STOP-Button an, wenn die Regelung aufgrund der Tür oder Fehlern aussetzt.
-- **`main.cpp`:** Zentraler Loop. Die Regelung läuft mit ~10Hz. `health::state().control_paused` wird nur innerhalb des Controller-Updates zurückgesetzt, um UI-Flackern zu vermeiden.
-- **Thread-Safety:** Annäherungs-Trigger (`triggerApproach()`) setzen nur ein Flag (`pendingApproach_`), das sicher im Haupt-Loop verarbeitet wird. Dies verhindert I2C-Kollisionen zwischen dem Webserver-Task und der Sensor-Abfrage.
+## 3. Architecture & Centralized Control
+- **`lib/plant_ctrl`:** Kern-Regelung. Berechnet interpolierte Sollwerte basierend auf dem Pflanzenalter (`currentGrowDay_`).
+- **Globale Umluft:** Der LED-Lüfter (`fan3`) wird nun global gesteuert (Default 50%).
+- **Kickstart & Scaling:** `fan3` startet bei Aktivierung für 2s mit 50% PWM (Starthilfe). Der User-Bereich 1-100% wird intern auf 20-100% PWM skaliert, um ein Stehenbleiben des Motors zu verhindern.
+- **Thread-Safety:** Annäherungs-Trigger setzen das `pendingApproach_`-Flag, um I2C-Kollisionen zwischen Web-Server und Haupt-Loop zu vermeiden.
 
-## 4. Hardware Specifics & Known Issues (Fixed)
-### TMC2209 Stepper Driver
-- **UART Communication:** Pins TX=17, RX=18 (1kΩ Y-Kabel).
-- **Library:** `TMCTiny` mit bitweiser CRC-Fix.
-- **Motor Direction:** `AXIS_UP_DIR_ = -1`.
-
+## 4. Hardware Specifics & Safety
 ### I2C / ToF (VL53L0X)
-- **XSHUT Management:** ToF wird via Pin 14 nur bei Bedarf aktiviert.
-- **Stabilisierung:** Nach `tof->enable()` (XSHUT HIGH) ist eine Pause von 50ms nötig, bevor der I2C-Bus stabil ist.
-- **Timeout:** Das ToF-Fehler-Timeout in der Regelung wurde auf **1000ms** erhöht, um Boot-Zeit + 200ms Messbudget (High Accuracy) sicher abzudecken.
-- **Stale Data Fix:** `ToFCtrl::readRawMm()` wurde korrigiert, um nach einem Reset (`reinit`) keine alten Messwerte von vor dem Ausschalten zurückzugeben.
+- **Power Management:** Aktivierung via XSHUT (Pin 14) nur bei Bedarf. 50ms Stabilisierungszeit nach Power-Up.
+- **Reporting:** `lastTofMm()` Getter erlaubt das Auslesen des letzten Werts (MQTT/Info-Page) ohne Bus-Aktivität, auch wenn der Sensor schläft.
+- **Safety:** Mindestabstand der LED zur Pflanze ist hardwarenah auf **50mm** begrenzt.
 
 ### Sensoren & Aktoren
-- **SHT41:** Klima-Sensoren (Innen/Außen).
-- **GP8211 (DAC):** LED-Dimmung 0-10V.
+- **Taupunkt:** Berechnung via Magnus-Formel im Backend; Anzeige im Live-Status und auf der Info-Seite.
+- **Tür-Maßnahmen:** Konfigurierbare Aktionen (Pause, Arbeitslicht, Pumpe AUS, Panel Lift).
 
-## 5. Interaction Guidelines
-- **Sprache:** Code-Kommentare immer auf Deutsch verfassen.
-- **Workflow:** Bei Änderungen an JSON oder HTML/CSS muss `uploadfs` ausgeführt werden.
-- **UI-Anpassungen:** CSS-Klasse `.warn-button` nutzen für Status-Warnungen (umgeht `!important` von PicoCSS).
+## 5. Interaction & UI Guidelines
+- **Sprache:** Code-Kommentare immer auf Deutsch.
+- **UI-Stabilität:** `profiUserChange` und `growDayUserChange` Flags verhindern das Überschreiten lokaler Eingaben durch Hintergrund-Updates.
+- **Licht-Zeitplan:** Nur Startzeit (`Licht AN`) wird gewählt; Endzeit wird basierend auf `lightHours` automatisch berechnet und dezent angezeigt.
+- **Icons:** Blaues Glühbirnen-Symbol (`msg`) für informative Grow-Nachrichten statt rotem Warn-Icon.
+- **CSS:** `.warn-button` Klasse für orangefarbene Status-Buttons (Regelung pausiert).
