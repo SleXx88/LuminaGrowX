@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Lisa Pro – Inbetriebnahme</title>
+    <title>Lisa Pro – Inbetriebnahme Wizard</title>
     <link rel="stylesheet" href="/pico.min.css" />
     <style>
       :root {
@@ -12,696 +12,655 @@
         --bg-main: #080809;
         --glass: rgba(255, 255, 255, 0.03);
         --glass-strong: rgba(255, 255, 255, 0.05);
-        --muted: rgba(255, 255, 255, 0.06);
         --border: rgba(255, 255, 255, 0.1);
         --text: #e5e7eb;
         --text-dim: #9ca3af;
         --ok: #22c55e;
         --warn: #f59e0b;
-        --err: #ef4444;
         --radius: 12px;
-        --pico-background-color: var(--bg-main);
-        --pico-card-background-color: var(--glass);
       }
-      html, body { 
-        height: 100%; 
-        background-color: var(--bg-main);
-      }
-      body {
-        position: relative;
-        color: var(--text);
-      }
-      /* Typography & Layout */
-      h1, h2, h3, h4 { color: #fff; margin-bottom: 0.5rem; }
-      small { color: var(--text-dim); }
       
-      header.hero {
+      body {
+        background-color: var(--bg-main);
+        color: var(--text);
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        margin: 0;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+
+      /* Progress Bar (Always stays legible) */
+      .progress-container {
+        padding: 1.5rem 1rem;
         background: var(--glass);
         border-bottom: 1px solid var(--border);
-        padding: 2rem 1rem;
-        margin-bottom: 2rem;
-        text-align: center;
+        position: sticky;
+        top: 0;
+        z-index: 100;
+        backdrop-filter: blur(10px);
       }
-      header.hero h1 { margin: 0; font-weight: 800; letter-spacing: 0.05em; }
-      .brand-pro { color: var(--accent); font-size: 0.6em; vertical-align: super; }
+      .progress-bar-wrapper {
+        max-width: 800px;
+        margin: 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .progress-dot {
+        flex: 1;
+        height: 6px;
+        background: rgba(255,255,255,0.1);
+        border-radius: 3px;
+        transition: all 0.4s ease;
+      }
+      .progress-dot.active { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+      .progress-dot.done { background: var(--ok); }
 
-      /* Step Cards */
-      article {
-        background: var(--glass);
+      /* Wizard Container */
+      main.container {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+      }
+
+      .wizard-card {
+        width: 100%;
+        max-width: 580px; 
+        background: var(--glass-strong);
         border: 1px solid var(--border);
         border-radius: var(--radius);
-        margin-bottom: 1.5rem;
-        padding: 0;
+        box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+        display: none;
+        animation: fadeIn 0.4s ease-out;
         overflow: hidden;
-        transition: transform 0.2s, border-color 0.2s;
       }
-      article:hover {
-        border-color: rgba(255,255,255,0.3);
+      .wizard-card.active { display: block; }
+
+      @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
       }
-      article > header {
-        background: var(--glass-strong);
+
+      .wizard-header {
+        padding: 1.5rem 1.5rem 0.75rem;
+        text-align: center;
         border-bottom: 1px solid var(--border);
-        padding: 1.5rem 1.5rem; /* Further increased padding for better centering/spacing */
+        background: rgba(255,255,255,0.02);
+      }
+      .wizard-header h2 { 
+        margin: 0; 
+        font-size: 1.25rem; 
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.25rem;
+      }
+      .step-tag {
+        font-size: 0.65rem;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--accent);
+        font-weight: 800;
+      }
+
+      .wizard-content {
+        padding: 1.5rem;
+        min-height: 250px;
+      }
+
+      .wizard-footer {
+        padding: 1rem 1.5rem;
+        background: rgba(0,0,0,0.2);
+        border-top: 1px solid var(--border);
         display: flex;
         justify-content: space-between;
-        align-items: center;
-      }
-      article > header h3 { 
-        margin: 0; 
-        font-size: 1.15rem; 
-        line-height: 1.3;
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        color: #fff;
-      }
-      .content { padding: 1.25rem; display: grid; gap: 1rem; }
-
-      /* Components */
-      .badge {
-        font-size: 0.75rem; padding: 0.25rem 0.6rem; border-radius: 99px;
-        background: rgba(255,255,255,0.1); border: 1px solid var(--border);
-        font-weight: 600;
-        align-self: center; /* Center badge vertically */
-      }
-      .badge.ok { background: rgba(34, 197, 94, 0.2); border-color: var(--ok); color: var(--ok); }
-      .badge.err { background: rgba(239, 68, 68, 0.2); border-color: var(--err); color: var(--err); }
-      
-      .text-ok { color: var(--ok) !important; }
-      .text-err { color: var(--err) !important; }
-
-      button, .button {
-        background: var(--accent); border: 1px solid var(--accent);
-        color: #fff; border-radius: 6px; font-weight: 600; cursor: pointer;
-        padding: 0.6rem 1rem; transition: all 0.2s;
-      }
-      button:hover { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
-      
-      button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-      button.primary:hover { background: var(--accent-2); border-color: var(--accent-2); }
-      
-      button.secondary { 
-        background: rgba(239, 68, 68, 0.1); 
-        border-color: var(--accent); 
-        color: var(--accent); 
-      }
-      button.secondary:hover { 
-        background: var(--accent); 
-        color: #fff; 
+        gap: 1rem;
       }
 
-      button.success { background: var(--ok); border-color: var(--ok); color: white; }
-      button.success:hover { background: #16a34a; border-color: #16a34a; }
-      
-      button:disabled, button[disabled] {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-      
-      input[type="checkbox"] { width: 1.2rem; height: 1.2rem; accent-color: var(--ok); margin-right: 0.5rem; }
-      label { cursor: pointer; display: flex; align-items: center; }
-
-      .btn-row { display: flex; gap: 0.5rem; }
-      .btn-row > * { flex: 1; }
-      
-      .grid-2 { display: grid; grid-template-columns: 1fr; gap: 1.5rem; }
-      @media(min-width: 768px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
-
-      /* Instructions */
+      /* Global Components */
       .instruction { 
         background: rgba(255,255,255,0.03); 
-        padding: 0.75rem; 
-        border-radius: 8px; 
+        padding: 0.75rem; border-radius: 8px; 
         border-left: 3px solid var(--accent);
-        font-size: 0.9rem;
-        margin-bottom: 0.5rem;
+        margin-bottom: 1rem;
+        font-size: 0.85rem; 
       }
-      .step-number {
-        flex-shrink: 0;
-        width: 1.75rem; height: 1.75rem; 
-        background: var(--text); color: #000; border-radius: 50%; 
-        text-align: center; line-height: 1.75rem; font-weight: bold;
-      }
-      
-      /* Checklist Box Style */
       .checklist-box {
-        background: rgba(0,0,0,0.2); 
-        padding: 1rem; 
-        border-radius: 8px; 
-        display: grid; 
-        gap: 0.5rem; 
-        margin-top: 0.5rem;
+        background: rgba(0,0,0,0.3); 
+        padding: 1rem; border-radius: 10px; 
+        margin-top: 1rem;
+        border: 1px dashed var(--border);
       }
-      .checklist-box strong {
-        display: block;
-        margin-bottom: 0.25rem;
-        font-size: 0.9rem;
-        opacity: 0.9;
+      .checklist-box label { margin: 0.25rem 0; cursor: pointer; display: flex; align-items: center; font-size: 0.85rem; }
+      
+      .badge {
+        padding: 0.3rem 0.6rem; border-radius: 99px;
+        font-size: 0.75rem; font-weight: 700;
+        display: inline-flex; align-items: center; gap: 6px;
+        background: rgba(255,255,255,0.1); border: 1px solid var(--border);
+      }
+      .badge.ok { background: rgba(34, 197, 94, 0.15); border-color: var(--ok); color: var(--ok); }
+      .badge.err { background: rgba(239, 68, 68, 0.15); border-color: var(--accent); color: var(--accent); }
+
+      .btn-row { display: flex; gap: 0.5rem; margin: 0.75rem 0; }
+      .btn-row > * { flex: 1; }
+
+      input[type="checkbox"] { width: 1.1rem; height: 1.1rem; accent-color: var(--ok); }
+      button { font-size: 0.85rem; padding: 0.5rem 1rem; }
+      
+      button.nav-btn { width: auto; min-width: 120px; margin: 0; }
+      
+      /* Button Feedback States */
+      button.success { background-color: var(--ok) !important; border-color: var(--ok) !important; color: #fff !important; }
+      button.primary { background-color: var(--accent) !important; border-color: var(--accent) !important; color: #fff !important; }
+      button.secondary { background-color: rgba(255,255,255,0.1) !important; border-color: var(--border) !important; color: var(--text) !important; }
+      
+      .status-pill {
+        display: block; text-align: center; 
+        padding: 0.4rem; border-radius: 6px;
+        background: rgba(255,255,255,0.05);
+        font-weight: 600; margin: 0.4rem 0;
+        font-size: 0.8rem;
       }
 
-      /* Desktop-Optimierung */
+      /* Desktop adjustments */
       @media (min-width: 1024px) {
-        main.container {
-          max-width: 98% !important;
-          width: 98% !important;
-          margin: 1rem auto !important;
-        }
         html { font-size: 15px; }
-        header.hero { padding: 1rem !important; }
-        header.hero h1 { font-size: 2rem !important; }
-        article > header { padding: 0.75rem 1.25rem !important; }
-        article > header h3 { font-size: 1rem !important; }
-        .instruction { font-size: 0.85rem !important; padding: 0.5rem !important; }
-        button, .button { 
-          font-size: 0.85rem !important; 
-          padding: 0.4rem 0.8rem !important; 
-        }
-        .badge { font-size: 0.7rem !important; padding: 0.15rem 0.5rem !important; }
+        .wizard-card { max-width: 520px; margin: 1rem 0; }
+        .wizard-content { padding: 1.25rem; min-height: 220px; }
+        .instruction { font-size: 0.8rem; }
+        h3 { font-size: 1rem; }
       }
     </style>
   </head>
   <body>
-    <header class="hero">
-      <h1>LISA<span class="brand-pro">PRO</span></h1>
-      <p style="opacity: 0.8;">Inbetriebnahme-Assistent</p>
-    </header>
+    <div class="progress-container">
+      <div class="progress-bar-wrapper" id="progressBar">
+        <!-- Dots generated by JS -->
+      </div>
+      <div style="text-align: center; font-size: 0.7rem; margin-top: 8px; opacity: 0.5; text-transform: uppercase; letter-spacing: 0.1em;">
+        Schritt <span id="curStepNum">1</span> von 13
+      </div>
+    </div>
 
     <main class="container">
-      <p style="text-align: center; margin-bottom: 2rem;">
-        Willkommen! Bitte gehe die folgenden Schritte nacheinander durch, um sicherzustellen, dass Deine Box einwandfrei funktioniert.
-      </p>
-
-      <!-- SCHRITT 0: GEHÄUSE -->
-      <article>
-        <header>
-          <h3><span class="step-number">0</span> <span>Gehäusegröße</span></h3>
-        </header>
-        <div class="content">
+      
+      <!-- SCHRITT 1: GEHÄUSE -->
+      <div class="wizard-card" id="step1">
+        <div class="wizard-header">
+          <span class="step-tag">Schritt 1</span>
+          <h2>Gehäusegröße</h2>
+        </div>
+        <div class="wizard-content">
           <div class="instruction">
-            Wähle die Höhe Deines LisaPro Gehäuses (IKEA METOD Korpus). Diese Angabe ist wichtig für die korrekte Bestimmung der Pflanzenhöhe.
+            Wähle die Höhe Deines LisaPro Gehäuses. Die Einstellung wird beim Auswählen automatisch gespeichert.
           </div>
-          <div style="display: flex; gap: 2rem; justify-content: center; margin: 1rem 0;">
-            <label style="margin: 0; cursor: pointer;">
-              <input type="radio" name="cabinet" value="80" checked style="margin-right: 0.5rem;" /> IKEA METOD 80 cm
-            </label>
-            <label style="margin: 0; cursor: pointer;">
-              <input type="radio" name="cabinet" value="100" style="margin-right: 0.5rem;" /> IKEA METOD 100 cm
-            </label>
+          <div style="display: flex; gap: 2rem; justify-content: center; padding: 1rem 0;">
+            <label><input type="radio" name="cabinet" value="80" onchange="saveCabinet(80)" /> 80 cm</label>
+            <label><input type="radio" name="cabinet" value="100" onchange="saveCabinet(100)" /> 100 cm</label>
           </div>
-          <div class="btn-row" style="display: flex; justify-content: center;">
-            <button id="cabinetSave" type="button" class="primary" style="margin: 0; width: 200px;">Auswahl speichern</button>
-          </div>
-          <div id="cabinetState" style="text-align: center; font-weight: bold; margin: 0.5rem 0;">Status: -</div>
-          
+          <div id="cabinetState" class="status-pill">Status: Bitte wählen</div>
           <div class="checklist-box">
-            <strong>Checkliste:</strong>
-            <label><input type="checkbox" id="cb_cabinet" /> Gehäusegröße wurde ausgewählt</label>
+            <label><input type="checkbox" id="cb_cabinet" /> Größe ist korrekt eingestellt</label>
           </div>
         </div>
-      </article>
-
-      <!-- SCHRITT 1: NAME -->
-      <article>
-        <header>
-          <h3><span class="step-number">1</span> <span>Gerätename & Hostname</span></h3>
-        </header>
-        <div class="content">
-          <div class="instruction">
-            Gib Deiner LisaPro einen Namen (max. 15 Zeichen, keine Leerzeichen). 
-            Dieser wird im <strong>Dashboard</strong>, in <strong>Benachrichtigungen</strong> (z.B. WhatsApp) und als Adresse im Browser (z.B. <code>http://LisaPro-A1B2.local</code>) verwendet.
-          </div>
-          <div class="btn-row" style="display: flex; gap: 0.5rem; align-items: stretch;">
-            <input id="deviceName" type="text" maxlength="15" placeholder="z.B. Box1" style="flex: 1; margin: 0;" />
-            <button id="nameSave" type="button" class="primary" style="margin: 0;">Speichern</button>
-          </div>
-          <div id="nameState" style="text-align: center; font-weight: bold; margin: 0.5rem 0;">Status: -</div>
-          
-          <div class="checklist-box">
-            <strong>Checkliste:</strong>
-            <label><input type="checkbox" id="cb_name" /> Name wurde erfolgreich gespeichert</label>
-          </div>
+        <div class="wizard-footer">
+          <button class="secondary nav-btn" disabled>Zurück</button>
+          <button class="primary nav-btn" onclick="nextStep()" id="next1" disabled>Weiter</button>
         </div>
-      </article>
-
-      <!-- SCHRITT 2: ZEIT -->
-      <article>
-        <header>
-          <h3><span class="step-number">2</span> <span>Systemzeit</span></h3>
-          <span class="badge" id="b_rtc_top">
-            <svg style="width:14px;height:14px;margin-right:4px;vertical-align:text-bottom;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-            Uhr
-          </span>
-        </header>
-        <div class="content">
-          <div class="instruction">
-            Damit der Tag/Nacht-Rhythmus für Deine Pflanzen stimmt, muss die interne Uhr einmalig gestellt werden.
-          </div>
-          <div class="btn-row">
-            <input id="rtcDt" type="datetime-local" aria-label="Datum und Zeit" />
-            <button id="rtcSet" type="button" class="primary">Zeit speichern</button>
-          </div>
-          <div id="rtcState" style="text-align: center; font-weight: bold; margin: 0.5rem 0;">Status: -</div>
-          
-          <div class="checklist-box">
-            <strong>Checkliste:</strong>
-            <label><input type="checkbox" id="cb_rtc" /> Uhrzeit wurde erfolgreich gespeichert</label>
-          </div>
-        </div>
-      </article>
-
-      <!-- SCHRITT 2: SENSOREN -->
-      <div class="grid-2">
-        <article>
-          <header>
-            <h3><span class="step-number">2</span> <span>Klima Außen</span></h3>
-            <span class="badge" id="b_sht_out">
-              <svg style="width:14px;height:14px;margin-right:4px;vertical-align:text-bottom;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-              Sensor Außen
-            </span>
-          </header>
-          <div class="content">
-            <div class="instruction">Hauche den Sensor (Klemme CH 2B) kurz an. Steigt die Feuchtigkeit oder ändert sich die Temperatur?</div>
-            <div style="text-align: center; font-weight: bold; margin: 0.5rem 0;" id="shtOut">-</div>
-            
-            <div class="checklist-box" style="margin-top: 0;">
-              <strong>Checkliste:</strong>
-              <label><input type="checkbox" id="cb_sht_out" /> Werte sind plausibel</label>
-            </div>
-          </div>
-        </article>
-
-        <article>
-          <header>
-            <h3><span class="step-number">3</span> <span>Klima Innen</span></h3>
-            <span class="badge" id="b_sht_in">
-              <svg style="width:14px;height:14px;margin-right:4px;vertical-align:text-bottom;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>
-              Sensor Innen
-            </span>
-          </header>
-          <div class="content">
-            <div class="instruction">Hauche den Sensor (Klemme CH 1A) kurz an. Steigt die Feuchtigkeit oder ändert sich die Temperatur?</div>
-            <div style="text-align: center; font-weight: bold; margin: 0.5rem 0;" id="shtIn">-</div>
-            
-            <div class="checklist-box" style="margin-top: 0;">
-              <strong>Checkliste:</strong>
-              <label><input type="checkbox" id="cb_sht" /> Werte sind plausibel</label>
-            </div>
-          </div>
-        </article>
       </div>
 
-      <!-- SCHRITT 4: AKTTOREN (Lüfter & Licht) -->
-      <div class="grid-2">
-        <article>
-          <header>
-            <h3><span class="step-number">4</span> <span>Belüftung</span></h3>
-            <!-- Removed Badge here as requested -->
-          </header>
-          <div class="content">
-            <div class="instruction">Teste alle Lüfter. Lüfter 1 (Klemme FAN1) & 2 (Klemme FAN2) sollten hörbar anlaufen sowie ein fühlbarer Wind aus den Ablüftungskanälen kommen. Lüfter 3 (Klemme LOAD2) spürt man unter der Lampe.</div>
-            
-            <!-- Lüfter 1 -->
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <strong>Lüfter 1</strong>
-              <span class="badge" id="b_fan">
-                <svg style="width:14px;height:14px;margin-right:4px;vertical-align:text-bottom;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12V3"/><path d="M20 12h-8"/><path d="M18.36 5.64 12 12"/><path d="m5.64 18.36 6.36-6.36"/><path d="M5.64 5.64 12 12"/><path d="M12 12 5.64 5.64"/></svg>
-                Lüfter 1
-              </span>
-            </div>
-            <div class="btn-row">
-              <button id="fanOff" type="button" class="primary">Aus</button>
-              <button id="fanOn" type="button" class="secondary">An (Test)</button>
-            </div>
-            <div style="text-align: center;">Drehzahl: <strong id="fanRpm">0</strong> RPM</div>
-            
-            <hr style="opacity: 0.1; margin: 0.5rem 0;">
-            
-            <!-- Lüfter 2 -->
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <strong>Lüfter 2</strong>
-              <span class="badge" id="b_fan2">
-                <svg style="width:14px;height:14px;margin-right:4px;vertical-align:text-bottom;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12V3"/><path d="M20 12h-8"/><path d="M18.36 5.64 12 12"/><path d="m5.64 18.36 6.36-6.36"/><path d="M5.64 5.64 12 12"/><path d="M12 12 5.64 5.64"/></svg>
-                Lüfter 2
-              </span>
-            </div>
-            <div class="btn-row">
-              <button id="fan2Off" type="button" class="primary">Aus</button>
-              <button id="fan2On" type="button" class="secondary">An (Test)</button>
-            </div>
-            <div style="text-align: center;">Drehzahl: <strong id="fan2Rpm">0</strong> RPM</div>
-
-            <hr style="opacity: 0.1; margin: 0.5rem 0;">
-            
-            <!-- Lüfter 3 (LED) -->
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <strong>Lüfter 3 (LED)</strong>
-              <!-- No Tacho Badge for Fan 3 -->
-            </div>
-            <div class="btn-row">
-              <button id="fan3Off" type="button" class="primary">Aus</button>
-              <button id="fan3On" type="button" class="secondary">An (Test)</button>
-            </div>
-            <div style="text-align: center;"><small>(Kein Tacho-Signal)</small></div>
-
-            <div class="checklist-box">
-              <strong>Checkliste:</strong>
-              <label><input type="checkbox" id="cb_fan" /> Lüfter 1 dreht sich</label>
-              <label><input type="checkbox" id="cb_fan2" /> Lüfter 2 dreht sich</label>
-              <label><input type="checkbox" id="cb_fan3" /> Lüfter 3 dreht sich</label>
-            </div>
+      <!-- SCHRITT 2: NAME -->
+      <div class="wizard-card" id="step2">
+        <div class="wizard-header">
+          <span class="step-tag">Schritt 2</span>
+          <h2>Gerätename</h2>
+        </div>
+        <div class="wizard-content">
+          <div class="instruction">
+            Vergib einen Namen für Deine Box (z.B. "Box1"). Keine Leerzeichen verwenden.
           </div>
-        </article>
-
-        <article>
-          <header>
-            <h3><span class="step-number">5</span> <span>Beleuchtung</span></h3>
-            <span class="badge" id="b_dac">
-              <svg style="width:14px;height:14px;margin-right:4px;vertical-align:text-bottom;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-              LED
-            </span>
-          </header>
-          <div class="content">
-            <div class="instruction">
-              Du kannst die LED an Klemme CH 1B testen, indem Du sie probeweise an- und ausschaltest. Vorsicht: Das Licht ist sehr hell!
-            </div>
-            <div class="btn-row">
-              <button id="ledOff" type="button" class="primary">Aus</button>
-              <button id="ledOn" type="button" class="secondary">An (Test)</button>
-            </div>
-            
-            <div class="checklist-box">
-              <strong>Checkliste:</strong>
-              <label><input type="checkbox" id="cb_led" /> LED lässt sich ein- und ausschalten</label>
-            </div>
+          <div class="btn-row">
+            <input id="deviceName" type="text" maxlength="15" placeholder="BoxName" style="margin:0; font-size: 0.9rem;" />
+            <button id="nameSave" style="margin:0; flex: 0 0 auto;">Speichern</button>
           </div>
-        </article>
+          <div id="nameState" class="status-pill">-</div>
+          <div class="checklist-box">
+            <label><input type="checkbox" id="cb_name" /> Name wurde vergeben</label>
+          </div>
+        </div>
+        <div class="wizard-footer">
+          <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
+          <button class="primary nav-btn" onclick="nextStep()" id="next2" disabled>Weiter</button>
+        </div>
       </div>
 
-      <!-- SCHRITT 6: ABSTAND (ToF) -->
-      <article>
-        <header>
-          <h3><span class="step-number">6</span> <span>Abstand (ToF)</span></h3>
-          <span class="badge" id="b_tof">
-            <svg style="width:14px;height:14px;margin-right:4px;vertical-align:text-bottom;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-            Sensor
-          </span>
-        </header>
-        <div class="content">
-          <div class="instruction">
-            Der Abstandssensor (Klemme CH 2A) misst die Distanz zur Pflanze. Bitte kalibriere den Sensor wie folgt:
-          </div>
-          
-          <label>
-            <input type="checkbox" id="cb_tof_1" /> 
-            1. Kalibrierwerkzeug (50mm) auf den Sensor setzen.
-          </label>
-          
-          <div style="text-align: center; margin: 0.6rem 0; white-space: nowrap;">
-            Abstand&nbsp;live:&nbsp;<strong id="tofLive">-</strong>&nbsp;mm
-          </div>
-          <div id="tofExisting" style="text-align: center; font-size: 0.85rem; opacity: 0.8; margin-top: -0.5rem; display: none;">
-            Bestehender Offset: <strong id="valTofOffExisting">-</strong> mm
-          </div>
-          
-          <button id="tofCal" type="button" class="primary" style="width: 100%;" disabled>2. Kalibrieren starten</button>
-          <div style="text-align: center; margin-top: -0.25rem;"><small id="tofMsg">–</small></div>
-
-          <label style="margin-top: 0.5rem;">
-            <input type="checkbox" id="cb_tof_2" disabled /> 
-            3. Kalibrierwerkzeug vom Sensor entfernen.
-          </label>
-
-          <div class="checklist-box">
-            <strong>Checkliste:</strong>
-            <label>
-              <input type="checkbox" id="cb_tof" /> 
-              Kalibrierung OK?
-            </label>
-          </div>
+      <!-- SCHRITT 3: ZEIT -->
+      <div class="wizard-card" id="step3">
+        <div class="wizard-header">
+          <span class="step-tag">Schritt 3</span>
+          <h2>Systemzeit</h2>
         </div>
-      </article>
-
-      <!-- SCHRITT 7: STEPPER -->
-      <article>
-        <header>
-          <h3><span class="step-number">7</span> <span>Höhenverstellung (LED-Plattform)</span></h3>
-          <span class="badge" id="b_step">
-            <svg style="width:14px;height:14px;margin-right:4px;vertical-align:text-bottom;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 10h14"/><path d="M5 14h14"/></svg>
-            Motor
-          </span>
-        </header>
-        <div class="content">
+        <div class="wizard-content">
           <div class="instruction">
-            Hier wird die LED-Plattform kalibriert. Sobald Du "Referenzfahrt starten" drückst, fährt die Plattform zuerst zum oberen Anschlag, dann zum unteren Anschlag und schließlich wieder nach oben in die Nullposition. So ermittelt das System automatisch den gesamten Fahrweg.
-            <br><strong>Hinweis:</strong> Sollte die Fahrt fälschlicherweise nach unten starten, ist wahrscheinlich die Polung des Motors an der Klemme "STEPPER (B2 B1 A1 A2)" vertauscht.
-          </div>
-          
-          <button id="stepHome" type="button" class="primary" style="width: 100%; padding: 1rem;">
-            Referenzfahrt starten (Kalibrierung)
-          </button>
-          <div id="stepExisting" style="text-align: center; font-size: 0.85rem; opacity: 0.8; margin-top: 0.2rem; display: none;">
-            Bestehender Fahrweg: <strong id="valStepMaxExisting">-</strong> mm
-          </div>
-          <div style="text-align: center; margin-top: 0.5rem;">
-            <small id="stepMsg" style="display: block; min-height: 1.2em;">–</small>
-            <div id="calibResult" style="font-size: 0.85rem; margin-top: 0.2rem; display: none;">
-              Physischer Fahrweg: <strong id="valMaxTravel">-</strong> mm
-            </div>
-          </div>
-
-          <hr style="opacity: 0.1;">
-
-          <div class="instruction">
-            Sobald die Referenzfahrt abgeschlossen ist, kannst Du die Plattform in 1-cm-Schritten testweise ab und auf bewegen.
+            Stelle die interne Uhr, damit die Tag/Nacht-Phasen Deiner Pflanzen korrekt gesteuert werden.
           </div>
           <div class="btn-row">
-            <button id="stepDown" type="button" class="primary" disabled>▼ 1 cm Abwärts</button>
-            <button id="stepUp" type="button" class="primary" disabled>▲ 1 cm Aufwärts</button>
+            <input id="rtcDt" type="datetime-local" style="font-size: 0.9rem;" />
+            <button id="rtcSet" style="flex: 0 0 auto;">Zeit setzen</button>
           </div>
-
+          <div id="rtcState" class="status-pill">-</div>
+          <div style="text-align: center; margin-top: 1rem;">
+            <span class="badge" id="b_rtc_top">RTC Status</span>
+          </div>
           <div class="checklist-box">
-            <strong>Checkliste:</strong>
-            <label><input type="checkbox" id="cb_step_home" /> Plattformkalibrierung OK?</label>
-            <label><input type="checkbox" id="cb_step_down" /> Abwärts-Taste funktioniert?</label>
-            <label><input type="checkbox" id="cb_step_up" /> Aufwärts-Taste funktioniert?</label>
+            <label><input type="checkbox" id="cb_rtc" /> Uhrzeit ist aktuell</label>
           </div>
         </div>
-      </article>
-
-      <!-- SCHRITT 8: ZUSTANDSERKENNUNG -->
-      <article>
-        <header>
-          <h3><span class="step-number">8</span> <span>Zustandserkennung</span></h3>
-        </header>
-        <div class="content">
-          <div class="instruction">Teste die Schalter an Klemme CON1 und Klemme CON2. Die Anzeige sollte reagieren, wenn Du die Tür öffnest oder den Schwimmer bewegst.</div>
-          
-          <div class="grid-2" style="gap: 1rem;">
-            <div>
-              <strong>Wasserpegel-Sensor (Klemme CON1)</strong>
-              <div style="margin: 0.5rem 0; font-size: 1.1em;">Status: <strong id="waterState" style="color: var(--accent);">Unbekannt</strong></div>
-            </div>
-            <div>
-              <strong>Tür-Kontakt (Klemme CON2)</strong>
-              <div style="margin: 0.5rem 0; font-size: 1.1em;">Status: <strong id="doorState" style="color: var(--accent);">Unbekannt</strong></div>
-            </div>
-          </div>
-          
-          <div class="checklist-box">
-            <strong>Checkliste:</strong>
-            <label><input type="checkbox" id="cb_water" /> Wasserpegel-Sensor funktioniert</label>
-            <label><input type="checkbox" id="cb_door" /> Tür-Erkennung funktioniert</label>
-          </div>
+        <div class="wizard-footer">
+          <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
+          <button class="primary nav-btn" onclick="nextStep()" id="next3" disabled>Weiter</button>
         </div>
-      </article>
+      </div>
 
-      <!-- SCHRITT 9: PUMPE (LUFT) -->
-      <article>
-        <header>
-          <h3><span class="step-number">9</span> <span>Pumpe (Luft)</span></h3>
-        </header>
-        <div class="content">
+      <!-- SCHRITT 4: KLIMA AUSSEN -->
+      <div class="wizard-card" id="step4">
+        <div class="wizard-header">
+          <span class="step-tag">Schritt 4</span>
+          <h2>Klima Außen</h2>
+        </div>
+        <div class="wizard-content">
           <div class="instruction">
-             Teste die Pumpe (Luft) an Klemme LOAD2 ob sie ein oder aus geht. Achte darauf dass die geeignete Spannung 5V oder 12V mit den Jumpern gesteckt ist. Achte auf das Hersetllerdatenblatt der Pumpe.
+            Prüfe den Außensensor (CH 2B). Hauche ihn kurz an, um eine Reaktion zu provozieren.
+          </div>
+          <div style="text-align: center; font-size: 1.5rem; padding: 1rem; font-weight: bold;" id="shtOut">-</div>
+          <div style="text-align: center;">
+            <span class="badge" id="b_sht_out">Sensor Verbindung</span>
+          </div>
+          <div class="checklist-box">
+            <label><input type="checkbox" id="cb_sht_out" /> Sensor liefert plausible Werte</label>
+          </div>
+        </div>
+        <div class="wizard-footer">
+          <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
+          <button class="primary nav-btn" onclick="nextStep()" id="next4" disabled>Weiter</button>
+        </div>
+      </div>
+
+      <!-- SCHRITT 5: KLIMA INNEN -->
+      <div class="wizard-card" id="step5">
+        <div class="wizard-header">
+          <span class="step-tag">Schritt 5</span>
+          <h2>Klima Innen</h2>
+        </div>
+        <div class="wizard-content">
+          <div class="instruction">
+            Prüfe den Innensensor (CH 1A). Er sollte im Schatten der Pflanzen positioniert sein.
+          </div>
+          <div style="text-align: center; font-size: 1.5rem; padding: 1rem; font-weight: bold;" id="shtIn">-</div>
+          <div style="text-align: center;">
+            <span class="badge" id="b_sht_in">Sensor Verbindung</span>
+          </div>
+          <div class="checklist-box">
+            <label><input type="checkbox" id="cb_sht" /> Sensor liefert plausible Werte</label>
+          </div>
+        </div>
+        <div class="wizard-footer">
+          <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
+          <button class="primary nav-btn" onclick="nextStep()" id="next5" disabled>Weiter</button>
+        </div>
+      </div>
+
+      <!-- SCHRITT 6: LÜFTER -->
+      <div class="wizard-card" id="step6">
+        <div class="wizard-header">
+          <span class="step-tag">Schritt 6</span>
+          <h2>Belüftungstest</h2>
+        </div>
+        <div class="wizard-content">
+          <div class="instruction">
+            Teste nacheinander alle drei Lüfter auf Funktion.
+          </div>
+          
+          <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 15px;">
+            <div style="text-align: center;">
+              <p style="margin-bottom: 0.5rem; font-size: 0.9rem;">Lüfter 1 (Abluft)</p>
+              <div class="btn-row" style="margin: 0;">
+                <button id="fanOff" class="secondary" style="font-size: 0.75rem;">AUS</button>
+                <button id="fanOn" class="secondary" style="font-size: 0.75rem;">AN</button>
+              </div>
+              <small style="display: block; margin-top: 4px;"><b><span id="fanRpm">0</span></b> RPM</small>
+            </div>
+            <div style="text-align: center;">
+              <p style="margin-bottom: 0.5rem; font-size: 0.9rem;">Lüfter 2 (Abluft)</p>
+              <div class="btn-row" style="margin: 0;">
+                <button id="fan2Off" class="secondary" style="font-size: 0.75rem;">AUS</button>
+                <button id="fan2On" class="secondary" style="font-size: 0.75rem;">AN</button>
+              </div>
+              <small style="display: block; margin-top: 4px;"><b><span id="fan2Rpm">0</span></b> RPM</small>
+            </div>
+          </div>
+          <hr style="margin: 1rem 0; opacity: 0.1;">
+          <div style="text-align: center;">
+            <p style="margin-bottom: 0.5rem; font-size: 0.9rem;">Lüfter 3 (LED-Umluft)</p>
+            <div class="btn-row" style="max-width: 200px; margin: 0 auto;">
+              <button id="fan3Off" class="secondary" style="font-size: 0.75rem;">AUS</button>
+              <button id="fan3On" class="secondary" style="font-size: 0.75rem;">AN</button>
+            </div>
+          </div>
+
+          <div class="checklist-box">
+            <label><input type="checkbox" id="cb_fan" /> Lüfter 1 OK</label>
+            <label><input type="checkbox" id="cb_fan2" /> Lüfter 2 OK</label>
+            <label><input type="checkbox" id="cb_fan3" /> Lüfter 3 OK</label>
+          </div>
+        </div>
+        <div class="wizard-footer">
+          <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
+          <button class="primary nav-btn" onclick="nextStep()" id="next6" disabled>Weiter</button>
+        </div>
+      </div>
+
+      <!-- SCHRITT 7: LICHT -->
+      <div class="wizard-card" id="step7">
+        <div class="wizard-header">
+          <span class="step-tag">Schritt 7</span>
+          <h2>Beleuchtung</h2>
+        </div>
+        <div class="wizard-content">
+          <div class="instruction">
+            Teste die LED. <b>Vorsicht:</b> Schau nicht direkt in das Licht!
           </div>
           <div class="btn-row">
-            <button id="pumpOff" type="button" class="primary">Aus</button>
-            <button id="pumpOn" type="button" class="secondary">An (Test)</button>
+            <button id="ledOff" class="secondary">Aus</button>
+            <button id="ledOn" class="secondary">An (10%)</button>
+          </div>
+          <div style="text-align: center; margin-top: 1rem;">
+            <span class="badge" id="b_dac">DAC Status</span>
           </div>
           <div class="checklist-box">
-            <strong>Checkliste:</strong>
-            <label><input type="checkbox" id="cb_pump" /> Pumpe (Luft) läuft an</label>
+            <label><input type="checkbox" id="cb_led" /> LED funktioniert einwandfrei</label>
           </div>
         </div>
-      </article>
+        <div class="wizard-footer">
+          <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
+          <button class="primary nav-btn" onclick="nextStep()" id="next7" disabled>Weiter</button>
+        </div>
+      </div>
 
-      <!-- SCHRITT 10: WLAN -->
-      <article>
-        <header>
-          <h3><span class="step-number">10</span> <span>WLAN Verbindung</span></h3>
-          <span class="badge" id="b_wifi">
-            <svg style="width:14px;height:14px;margin-right:4px;vertical-align:text-bottom;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13a10 10 0 0 1 14 0"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8a15 15 0 0 1 20 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
-            WLAN
-          </span>
-        </header>
-        <div class="content">
+      <!-- SCHRITT 8: ABSTAND (ToF) -->
+      <div class="wizard-card" id="step8">
+        <div class="wizard-header">
+          <span class="step-tag">Schritt 8</span>
+          <h2>Abstandssensor (ToF)</h2>
+        </div>
+        <div class="wizard-content">
           <div class="instruction">
-            Verbinde die Box mit Deinem Heimnetzwerk, damit Zeit-Updates und Fernzugriff funktionieren.
+            Kalibriere den Sensor (CH 2A). Setze das 50mm Werkzeug auf den Sensor.
           </div>
           
-          <div style="display:flex; gap:0.5rem; flex-wrap: wrap;">
-            <button id="btnScan" type="button" class="secondary" style="flex:1; min-width: 140px;">Netzwerke suchen</button>
-            <select id="wifiSSID" style="flex:2; min-width: 200px; padding: 0.6rem; border-radius: 6px; background: rgba(255,255,255,0.1); color: var(--text); border: 1px solid var(--border);">
-              <option value="" disabled selected>Wähle ein Netzwerk...</option>
+          <div style="text-align: center; margin-bottom: 1rem;">
+            <div style="font-size: 1.25rem;">Live: <b id="tofLive">-</b> mm</div>
+            <div id="tofExisting" style="font-size: 0.75rem; opacity: 0.6; display: none;">Offset: <span id="valTofOffExisting">-</span></div>
+          </div>
+
+          <label><input type="checkbox" id="cb_tof_1" /> 1. Werkzeug positioniert</label>
+          <button id="tofCal" class="primary" style="width: 100%;" disabled>2. Kalibrierung ausführen</button>
+          <div id="tofMsg" style="text-align: center; font-size: 0.75rem; margin-top: 0.5rem;">-</div>
+          <label style="margin-top: 0.75rem;"><input type="checkbox" id="cb_tof_2" disabled /> 3. Werkzeug entfernt</label>
+
+          <div class="checklist-box">
+            <label><input type="checkbox" id="cb_tof" /> Sensor ist kalibriert</label>
+          </div>
+        </div>
+        <div class="wizard-footer">
+          <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
+          <button class="primary nav-btn" onclick="nextStep()" id="next8" disabled>Weiter</button>
+        </div>
+      </div>
+
+      <!-- SCHRITT 9: STEPPER -->
+      <div class="wizard-card" id="step9">
+        <div class="wizard-header">
+          <span class="step-tag">Schritt 9</span>
+          <h2>Höhenverstellung</h2>
+        </div>
+        <div class="wizard-content">
+          <div class="instruction">
+            Die LED-Plattform kalibriert sich selbst. Sie fährt zum oberen und unteren Anschlag.
+          </div>
+          
+          <button id="stepHome" class="primary" style="width: 100%; padding: 0.75rem;">Referenzfahrt starten</button>
+          <div id="stepMsg" class="status-pill">-</div>
+          <div id="calibResult" style="text-align: center; font-size: 0.75rem; display: none;">Fahrweg: <b id="valMaxTravel">-</b> mm</div>
+
+          <hr style="margin: 1rem 0; opacity: 0.1;">
+          <p style="font-size: 0.85rem; margin-bottom: 0.5rem;">Test-Fahrt (1 cm Schritte):</p>
+          <div class="btn-row">
+            <button id="stepDown" disabled class="secondary">▼ Abwärts</button>
+            <button id="stepUp" disabled class="secondary">▲ Aufwärts</button>
+          </div>
+
+          <div class="checklist-box">
+            <label><input type="checkbox" id="cb_step_home" /> Referenzfahrt erfolgreich</label>
+            <label><input type="checkbox" id="cb_step_down" /> Abwärts-Test OK</label>
+            <label><input type="checkbox" id="cb_step_up" /> Aufwärts-Test OK</label>
+          </div>
+        </div>
+        <div class="wizard-footer">
+          <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
+          <button class="primary nav-btn" onclick="nextStep()" id="next9" disabled>Weiter</button>
+        </div>
+      </div>
+
+      <!-- SCHRITT 10: TÜR & WASSER -->
+      <div class="wizard-card" id="step10">
+        <div class="wizard-header" style="background: rgba(34, 197, 94, 0.05);">
+          <span class="step-tag">Schritt 10</span>
+          <h2>Sicherheit & Sensoren</h2>
+        </div>
+        <div class="wizard-content">
+          <div class="instruction">
+            Prüfe die Schalter für die Tür (CON2) und den Wasserpegel (CON1).
+          </div>
+          
+          <div style="display: grid; gap: 0.75rem;">
+            <div class="status-pill">Tür: <b id="doorState">Unbekannt</b></div>
+            <div class="status-pill">Wasser: <b id="waterState">Unbekannt</b></div>
+          </div>
+
+          <div class="checklist-box">
+            <label><input type="checkbox" id="cb_door" /> Tür-Kontakt reagiert</label>
+            <label><input type="checkbox" id="cb_water" /> Wasserpegel-Sensor OK</label>
+          </div>
+        </div>
+        <div class="wizard-footer">
+          <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
+          <button class="primary nav-btn" onclick="nextStep()" id="next10" disabled>Weiter</button>
+        </div>
+      </div>
+
+      <!-- SCHRITT 11: PUMPE -->
+      <div class="wizard-card" id="step11">
+        <div class="wizard-header">
+          <span class="step-tag">Schritt 11</span>
+          <h2>Pumpe (Luft)</h2>
+        </div>
+        <div class="wizard-content">
+          <div class="instruction">
+            Testlauf der Luftpumpe (LOAD2). Prüfe die Spannungseinstellung (Jumper 5V/12V).
+          </div>
+          <div class="btn-row">
+            <button id="pumpOff" class="secondary">Aus</button>
+            <button id="pumpOn" class="secondary">An (Test)</button>
+          </div>
+          <div class="checklist-box">
+            <label><input type="checkbox" id="cb_pump" /> Pumpe läuft an</label>
+          </div>
+        </div>
+        <div class="wizard-footer">
+          <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
+          <button class="primary nav-btn" onclick="nextStep()" id="next11" disabled>Weiter</button>
+        </div>
+      </div>
+
+      <!-- SCHRITT 12: WLAN -->
+      <div class="wizard-card" id="step12">
+        <div class="wizard-header">
+          <span class="step-tag">Schritt 12</span>
+          <h2>WLAN Verbindung</h2>
+        </div>
+        <div class="wizard-content">
+          <div class="instruction">
+            Verbinde LisaPro mit Deinem Heimnetzwerk. Ohne WLAN funktionieren keine Updates.
+          </div>
+
+          <div id="wifiStatusPill" class="status-pill" style="margin-bottom: 1rem; border: 1px solid var(--border);">
+            Netzwerk: <span id="wifiConnectionState">Prüfe...</span>
+          </div>
+          
+          <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+            <button id="btnScan" class="secondary" style="flex: 0 0 auto;">Netzwerke suchen</button>
+            <select id="wifiSSID" style="margin:0; font-size: 0.85rem;">
+              <option value="" id="wifiCurrentOption">Wähle ein Netzwerk...</option>
             </select>
           </div>
           
-          <div style="position: relative; margin-top: 0.5rem;">
-            <input type="password" id="wifiPass" placeholder="WLAN Passwort" style="width: 100%; padding: 0.6rem; padding-right: 2.5rem; background: rgba(255,255,255,0.05); border: 1px solid var(--border); color: var(--text); border-radius: 6px;" />
-            <button type="button" id="toggleWifiPass" style="position: absolute; right: 2px; top: 2px; bottom: 2px; background: transparent; border: none; color: var(--text-dim); cursor: pointer; font-size: 1.2rem;">👁</button>
-          </div>
+          <input type="password" id="wifiPass" placeholder="WLAN Passwort (leer lassen falls unverändert)" style="font-size: 0.85rem;" />
           
-          <div style="margin-top: 1rem;">
-            <label><input type="checkbox" id="cb_static_ip"> Statische IP verwenden</label>
-          </div>
-          
-          <div id="staticIPConfig" style="display:none; padding: 1rem; border-left: 2px solid var(--muted); background: rgba(0,0,0,0.2); margin-top: 0.5rem; border-radius: 0 8px 8px 0;">
-             <div style="display: grid; gap: 0.5rem;">
-               <label>IP Adresse <input type="text" id="ip_addr" placeholder="192.168.1.200" style="width:100%; padding:0.4rem;"></label>
-               <label>Subnetz <input type="text" id="ip_mask" placeholder="255.255.255.0" style="width:100%; padding:0.4rem;"></label>
-               <label>Gateway <input type="text" id="ip_gw" placeholder="192.168.1.1" style="width:100%; padding:0.4rem;"></label>
-               <label>DNS <input type="text" id="ip_dns" placeholder="1.1.1.1" style="width:100%; padding:0.4rem;"></label>
-             </div>
+          <label style="font-size: 0.75rem;"><input type="checkbox" id="cb_static_ip" onchange="toggleStaticIP(this.checked)" /> Statische IP nutzen</label>
+          <div id="staticIPConfig" style="display:none; padding: 10px; background: rgba(0,0,0,0.2); border-radius: 8px; margin-top: 5px;">
+            <div style="display: grid; gap: 5px;">
+              <input id="ip_addr" placeholder="IP (z.B. 192.168.1.50)" style="font-size: 0.8rem; margin:0;" />
+              <input id="ip_mask" placeholder="Mask (z.B. 255.255.255.0)" style="font-size: 0.8rem; margin:0;" />
+              <input id="ip_gw" placeholder="Gateway (z.B. 192.168.1.1)" style="font-size: 0.8rem; margin:0;" />
+              <input id="ip_dns" placeholder="DNS (z.B. 1.1.1.1)" style="font-size: 0.8rem; margin:0;" />
+            </div>
           </div>
 
-          <button id="btnSaveWifi" type="button" class="primary" style="margin-top: 1rem; width: 100%;">Verbindung speichern</button>
-          <small style="display:block; text-align:center; margin-top:0.5rem; opacity:0.7;">(Einstellungen werden gespeichert, Verbindung erfolgt nach Neustart)</small>
-          
+          <button id="btnSaveWifi" class="primary" style="width: 100%; margin-top: 0.75rem;">Speichern</button>
+
           <div class="checklist-box">
-            <strong>Checkliste:</strong>
-            <label><input type="checkbox" id="cb_wifi_done" /> WLAN Zugangsdaten gespeichert</label>
+            <label><input type="checkbox" id="cb_wifi_done" /> WLAN-Daten sind hinterlegt</label>
           </div>
         </div>
-      </article>
-
-      <!-- ABSCHLUSS -->
-      <article style="border-color: var(--ok);">
-        <header style="background: rgba(34, 197, 94, 0.1);">
-          <h3><span class="step-number" style="background: var(--ok); color: white; display:inline-flex; align-items:center; justify-content:center;"><svg style="width:16px;height:16px;stroke-width:3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> <span>Abschluss</span></h3>
-        </header>
-        <div class="content">
-          <p>
-             Hast Du alle Haken gesetzt? Dann ist Deine LisaPro bereit!
-             Mit dem Klick auf "Fertigstellen" wird das System neu gestartet und der Regelbetrieb beginnt.
-          </p>
-          <div class="btn-row">
-            <button id="btnAbort" type="button" class="secondary" style="display:none;">Zurück</button>
-            <button id="btnDone" type="button" class="success" disabled style="font-weight: 800;">
-              Fertigstellen & Neustart
-            </button>
-          </div>
+        <div class="wizard-footer">
+          <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
+          <button class="primary nav-btn" onclick="nextStep()" id="next12" disabled>Weiter</button>
         </div>
-      </article>
-      
-      <!-- Hidden module msg for debugging -->
-      <small id="modulesMsg" class="hidden"></small>
+      </div>
 
-      <footer class="site" style="padding: 0.9rem 1.1rem; background: var(--glass); border: 1px solid var(--border); border-radius: var(--radius); backdrop-filter: blur(3px); margin-bottom: 1.5rem;">
-        <small style="display:block">&copy; 2026 Martin Teske – Alle Rechte vorbehalten.</small>
-        <small style="display:block">
-          <strong>LuminaGrowX</strong> ist eine kostenlose Software von 
-          <a href="https://martinteske-blog.de" target="_blank">MartinTeske-Blog.de</a>, 
-          entwickelt für die <strong>LisaPro Growbox</strong>.
-          <br>
-          Die LisaPro Growbox ist exklusiv erhältlich bei 
-          <a href="https://mutualgarden.de" target="_blank">MutualGarden.de</a>.
-        </small>
-        <small style="display:block"><span id="apInfo" class="mono"></span></small>
-      </footer>
+      <!-- SCHRITT 13: ABSCHLUSS -->
+      <div class="wizard-card" id="step13">
+        <div class="wizard-header">
+          <span class="step-tag">Finale</span>
+          <h2>Fertigstellung</h2>
+        </div>
+        <div class="wizard-content" style="text-align: center;">
+          <div style="font-size: 3rem; color: var(--ok); margin-bottom: 1rem;">✓</div>
+          <h3>Alles bereit!</h3>
+          <p style="font-size: 0.9rem;">LisaPro ist nun vollständig konfiguriert und bereit für Deinen ersten Grow.</p>
+          <p style="font-size: 0.9rem;">Mit dem Klick auf den Button unten startet das System neu und beginnt mit der Regelung.</p>
+        </div>
+        <div class="wizard-footer">
+          <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
+          <button class="success nav-btn" id="btnDone" style="font-weight: 800;">Abschließen & Neustart</button>
+        </div>
+      </div>
+
     </main>
 
-    <dialog id="toast" class="modal">
-      <article style="margin: 0; min-width: 300px;">
-        <header><strong>Hinweis</strong></header>
-        <div class="content" style="padding: 1rem">
-          <div id="toastMsg">-</div>
-        </div>
-        <footer id="toastFooter" style="padding: 1rem; text-align: right;">
-          <button onclick="document.getElementById('toast').close()" class="primary">OK</button>
-        </footer>
+    <footer style="padding: 1rem; text-align: center; font-size: 0.7rem; opacity: 0.5;">
+      &copy; 2026 Martin Teske – LuminaGrowX LisaPro
+    </footer>
+
+    <dialog id="toast">
+      <article>
+        <header>Hinweis</header>
+        <p id="toastMsg" style="font-size: 0.9rem;"></p>
+        <footer><button onclick="document.getElementById('toast').close()" style="font-size: 0.8rem;">OK</button></footer>
       </article>
     </dialog>
 
     <script>
+      let currentStep = 1;
+      const totalSteps = 13;
+
+      function initProgress() {
+        const bar = document.getElementById("progressBar");
+        bar.innerHTML = "";
+        for (let i = 1; i <= totalSteps; i++) {
+          const dot = document.createElement("div");
+          dot.className = "progress-dot";
+          dot.id = "dot" + i;
+          bar.appendChild(dot);
+        }
+        updateWizard();
+      }
+
+      function updateWizard() {
+        document.querySelectorAll(".wizard-card").forEach(c => c.classList.remove("active"));
+        document.getElementById("step" + currentStep).classList.add("active");
+        
+        for (let i = 1; i <= totalSteps; i++) {
+          const dot = document.getElementById("dot" + i);
+          dot.className = "progress-dot";
+          if (i === currentStep) dot.classList.add("active");
+          else if (i < currentStep) dot.classList.add("done");
+        }
+        document.getElementById("curStepNum").textContent = currentStep;
+        validateCurrentStep();
+      }
+
+      function nextStep() { if (currentStep < totalSteps) { currentStep++; updateWizard(); } }
+      function prevStep() { if (currentStep > 1) { currentStep--; updateWizard(); } }
+
+      function validateCurrentStep() {
+        const nextBtn = document.getElementById("next" + currentStep);
+        if (!nextBtn) return;
+
+        let ok = false;
+        if (currentStep === 1) ok = document.getElementById("cb_cabinet").checked;
+        else if (currentStep === 2) ok = document.getElementById("cb_name").checked;
+        else if (currentStep === 3) ok = document.getElementById("cb_rtc").checked;
+        else if (currentStep === 4) ok = document.getElementById("cb_sht_out").checked;
+        else if (currentStep === 5) ok = document.getElementById("cb_sht").checked;
+        else if (currentStep === 6) ok = document.getElementById("cb_fan").checked && document.getElementById("cb_fan2").checked && document.getElementById("cb_fan3").checked;
+        else if (currentStep === 7) ok = document.getElementById("cb_led").checked;
+        else if (currentStep === 8) ok = document.getElementById("cb_tof").checked;
+        else if (currentStep === 9) ok = document.getElementById("cb_step_home").checked && document.getElementById("cb_step_down").checked && document.getElementById("cb_step_up").checked;
+        else if (currentStep === 10) ok = document.getElementById("cb_door").checked && document.getElementById("cb_water").checked;
+        else if (currentStep === 11) ok = document.getElementById("cb_pump").checked;
+        else if (currentStep === 12) ok = document.getElementById("cb_wifi_done").checked;
+
+        nextBtn.disabled = !ok;
+      }
+
+      document.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+        cb.addEventListener("change", validateCurrentStep);
+      });
+
       const $ = (id) => document.getElementById(id);
-      function showToast(msg, hideBtn = false) {
-        $("toastMsg").innerHTML = msg;
-        $("toastFooter").style.display = hideBtn ? "none" : "block";
-        $("toast").showModal();
-      }
+      function showToast(msg) { $("toastMsg").textContent = msg; $("toast").showModal(); }
+      
       async function fetchJSON(url, options) {
-        const r = await fetch(
-          url,
-          Object.assign(
-            { headers: { "Content-Type": "application/json" } },
-            options || {}
-          )
-        );
-        if (!r.ok)
-          throw new Error(
-            await r.text().catch(() => r.status + " " + r.statusText)
-          );
-        return await r.json().catch(() => ({}));
+        const r = await fetch(url, Object.assign({ headers: { "Content-Type": "application/json" } }, options || {}));
+        if (!r.ok) return { ok: false };
+        const j = await r.json().catch(() => ({}));
+        j.ok = true;
+        return j;
       }
 
-      function setBadge(elId, ok, hint) {
-        const el = $(elId);
-        if (!el) return;
-        el.classList.remove("ok", "err");
-        el.classList.add(ok ? "ok" : "err");
-        // Simplified tooltips
-        el.title = ok ? "OK" : hint || "Prüfung erforderlich";
+      function setBadge(elId, ok) {
+        const el = $(elId); if (!el) return;
+        el.classList.remove("ok", "err"); el.classList.add(ok ? "ok" : "err");
       }
 
-      let ws = null, wsTimer = null;
-      let stepHomed = false;
-      let stepHomingActive = false;
-      let stepDownEver = false;
-      let jogPending = false;
-      let cabinetUserChange = false;
-
-      function connectWS() {
-        try {
-          const proto = location.protocol === "https:" ? "wss" : "ws";
-          ws = new WebSocket(proto + "://" + location.host + "/ws");
-          ws.addEventListener("message", (ev) => {
-            try {
-              const j = JSON.parse(ev.data);
-              if (j && j.health && j.health.modules) {
-                const m = j.health.modules;
-                setBadge("b_sht_in", m.sht_in);
-                setBadge("b_sht_out", m.sht_out);
-                setBadge("b_tof", m.tof);
-                setBadge("b_dac", m.dac);
-                setBadge("b_rtc_top", m.rtc);
-                // Fan badge logic moved to refreshStatus (RPM based)
-              }
-            } catch (_) {}
-          });
-          ws.addEventListener("close", () => {
-            ws = null;
-            wsTimer = setTimeout(connectWS, 2000);
-          });
-          ws.addEventListener("error", () => {
-            try { ws && ws.close(); } catch (_) {}
-          });
-        } catch (_) {}
-      }
-
-      // UI Helpers
       function updateToggleBtns(offId, onId, isOn) {
-        const off = $(offId);
-        const on = $(onId);
+        const off = $(offId); const on = $(onId);
         if (off && on) {
           if (isOn) {
             on.classList.add("success"); on.classList.remove("secondary");
@@ -713,558 +672,230 @@
         }
       }
 
-      function updateWifiBtn() {
-        const ssid = $("wifiSSID").value;
-        const pass = $("wifiPass").value;
-        $("btnSaveWifi").disabled = !ssid || !pass;
-      }
-
-      function updateFanBadge(id, rpm, on) {
-        const el = $(id);
-        if (!el) return;
-        el.classList.remove("ok", "err");
-        if (on) {
-          if (rpm > 0) el.classList.add("ok");
-          else el.classList.add("err");
+      async function saveCabinet(val) {
+        cabinetUserChange = true;
+        const r = await fetchJSON("/api/app", { method: "POST", body: JSON.stringify({ cabinet: val }) });
+        if (r.ok) { 
+          $("cabinetState").textContent = "Gespeichert: " + val + "cm"; 
+          $("cabinetState").style.color = "var(--ok)";
+          $("cb_cabinet").checked = true;
+          validateCurrentStep();
         }
       }
 
-      function setStepMsg(txt, type) {
-        const el = $("stepMsg");
-        if (!el) return;
-        el.textContent = txt;
-        el.classList.remove("text-ok", "text-err");
-        if (type === "ok") el.classList.add("text-ok");
-        if (type === "err") el.classList.add("text-err");
+      let ws = null, stepHomingActive = false, cabinetUserChange = false;
+
+      function connectWS() {
+        const proto = location.protocol === "https:" ? "wss" : "ws";
+        ws = new WebSocket(proto + "://" + location.host + "/ws");
+        ws.onmessage = (ev) => {
+          try {
+            const j = JSON.parse(ev.data);
+            if (j.health && j.health.modules) {
+              const m = j.health.modules;
+              setBadge("b_sht_in", m.sht_in); setBadge("b_sht_out", m.sht_out);
+              setBadge("b_tof", m.tof); setBadge("b_dac", m.dac);
+              setBadge("b_rtc_top", m.rtc);
+            }
+          } catch (_) {}
+        };
+        ws.onclose = () => setTimeout(connectWS, 2000);
       }
 
       async function refreshStatus() {
-        let rtcOk = false;
-        // Setup specific status
-        try {
-          const st = await fetchJSON("/api/setup/status");
-          rtcOk = !!st.rtc_ok;
-          if (!rtcOk) $("rtcState").textContent = "Fehler: RTC fehlt";
-          
-          if (typeof st.tof_mm !== "undefined") {
-            const v = st.tof_mm;
-            $("tofLive").textContent = v >= 0 ? v : "Fehler";
-          }
-
-          // Cabinet height prefill
-          if (st.cabinet_height && !cabinetUserChange) {
-            const radios = document.getElementsByName("cabinet");
-            for (const r of radios) {
-              if (parseInt(r.value) === st.cabinet_height) {
-                r.checked = true;
-                $("cb_cabinet").checked = true;
-                $("cabinetState").textContent = "Status: Gespeichert (" + st.cabinet_height + " cm)";
-                break;
-              }
-            }
-          }
-
-          // Show existing ToF offset if any
-          if (st.tof_offset != null) {
-            $("valTofOffExisting").textContent = st.tof_offset;
-            $("tofExisting").style.display = "block";
-          }
-
-          // Show existing Stepper travel if any
-          if (st.stepper && st.stepper.max_travel_mm > 0) {
-            $("valStepMaxExisting").textContent = st.stepper.max_travel_mm.toFixed(1);
-            $("stepExisting").style.display = "block";
-          }
-
-          // Show existing WiFi in setup status
-          if (st.wifi_ssid && st.wifi_ssid.length > 0) {
-            const sel = $("wifiSSID");
-            let found = false;
-            for(let i=0; i<sel.options.length; i++) {
-              if(sel.options[i].value === st.wifi_ssid) { found = true; break; }
-            }
-            if(!found) {
-              const opt = document.createElement("option");
-              opt.value = st.wifi_ssid;
-              opt.textContent = st.wifi_ssid + " (Gespeichert)";
-              sel.appendChild(opt);
-            }
-            if(!sel.value) {
-              sel.value = st.wifi_ssid;
-              // If we pre-fill SSID, check if we have a password saved
-              try {
-                const info = await fetchJSON("/api/info");
-                if (info && info.network && info.network.pass === "********") {
-                   if (!$("wifiPass").value) $("wifiPass").value = "********";
-                }
-              } catch(e) {}
-              updateWifiBtn();
-            }
-          }
-          
-          // "Zurück" button logic:
-          const btnBack = $("btnAbort");
-          if (btnBack) {
-             const canGoBack = !!st.initial_setup_done;
-             btnBack.dataset.configured = canGoBack ? "true" : "false";
-             btnBack.style.display = canGoBack ? "block" : "none";
-          }
-        } catch (e) {}
-
-        // Global status (live values)
         try {
           const live = await fetchJSON("/api/status");
-          
-          // Name prefill & status
-          if (live && live.device_name) {
-            if (!$("deviceName").value) $("deviceName").value = live.device_name;
-            $("nameState").textContent = "Status: Gespeichert (" + live.device_name + ")";
-            $("nameState").style.color = "#fff";
-          } else if (live && live.ap && live.ap.ssid && !$("deviceName").value) {
-            // Default: LisaPro-XXXX (from AP SSID LisaPro-Setup-XXXX)
-            const apSsid = live.ap.ssid;
-            const macPart = apSsid.split("-").pop();
-            if (macPart) $("deviceName").value = "LisaPro-" + macPart;
-          }
-
-          // WiFi Badge
-          const wifiBadge = $("b_wifi");
-          if (live.wifi_connected) {
-            wifiBadge.textContent = "WLAN: " + (live.ssid || "-") + " (Verbunden)";
-            wifiBadge.classList.add("ok"); wifiBadge.classList.remove("err");
-          } else {
-            wifiBadge.textContent = "WLAN: Nicht verbunden";
-            wifiBadge.classList.remove("ok"); wifiBadge.classList.add("err");
-          }
+          const st = await fetchJSON("/api/setup/status");
 
           // SHT
-          const tIn = live && live.temp_c, hIn = live && live.humi_rh;
-          const tOut = live && live.temp_out_c, hOut = live && live.humi_out_rh;
-          
-          if ($("shtIn")) {
-            $("shtIn").innerHTML = `<div>${Number.isFinite(tIn) ? tIn.toFixed(1) + "°C" : "-"}</div>` + 
-                                   `<div style="font-size:0.9em; opacity:0.8; font-weight:normal;">${Number.isFinite(hIn) ? hIn.toFixed(0) + "% rH" : "-"}</div>`;
-          }
-          if ($("shtOut")) {
-            $("shtOut").innerHTML = `<div>${Number.isFinite(tOut) ? tOut.toFixed(1) + "°C" : "-"}</div>` + 
-                                    `<div style="font-size:0.9em; opacity:0.8; font-weight:normal;">${Number.isFinite(hOut) ? hOut.toFixed(0) + "% rH" : "-"}</div>`;
-          }
+          if (live.temp_c) $("shtIn").textContent = live.temp_c.toFixed(1) + "°C / " + live.humi_rh.toFixed(0) + "%";
+          if (live.temp_out_c) $("shtOut").textContent = live.temp_out_c.toFixed(1) + "°C / " + live.humi_out_rh.toFixed(0) + "%";
 
           // Fans
-          // Fan 1
-          const valFan1 = (live && live.fan_rpm !== undefined) ? live.fan_rpm : 0;
-          const fanRpm = parseInt(valFan1) || 0;
-          const fanOn = (live && !!live.fan_on); 
-          
-          updateToggleBtns("fanOff", "fanOn", fanOn);
-          $("fanRpm").textContent = fanRpm;
-          updateFanBadge("b_fan", fanRpm, fanOn);
-          
-          // Fan 2
-          const valFan2 = (live && live.fan2_rpm !== undefined) ? live.fan2_rpm : 0;
-          const fan2Rpm = parseInt(valFan2) || 0;
-          const fan2On = (live && !!live.fan2_on);
-          
-          updateToggleBtns("fan2Off", "fan2On", fan2On);
-          $("fan2Rpm").textContent = fan2Rpm;
-          updateFanBadge("b_fan2", fan2Rpm, fan2On);
-
-          // Fan 3
-          const fan3On = (live && !!live.fan3_on);
-          updateToggleBtns("fan3Off", "fan3On", fan3On);
-
-          // LED
+          if (typeof live.fan_rpm !== "undefined") $("fanRpm").textContent = live.fan_rpm;
+          if (typeof live.fan2_rpm !== "undefined") $("fan2Rpm").textContent = live.fan2_rpm;
+          updateToggleBtns("fanOff", "fanOn", !!live.fan_on);
+          updateToggleBtns("fan2Off", "fan2On", !!live.fan2_on);
+          updateToggleBtns("fan3Off", "fan3On", !!live.fan3_on);
           updateToggleBtns("ledOff", "ledOn", !!live.light_on);
-
-          // Pump
           updateToggleBtns("pumpOff", "pumpOn", !!live.pump_on);
 
-          if (live.ap && live.ap.ssid && live.ap.ip) { $("apInfo").textContent = "AP: " + live.ap.ssid + " @ " + live.ap.ip; }
+          // RTC
+          if (live.ntp_time) $("rtcState").textContent = live.ntp_time;
 
-          // RTC Prefill if empty
-          if (live && live.ntp_time) {
-             if (rtcOk) $("rtcState").textContent = live.ntp_time;
-             if (!$("rtcDt").value) {
-                const m = live.ntp_time.match(/(\d{1,2})[\.\-](\d{1,2})[\.\-](\d{2,4})\s+(\d{1,2})[\:\-](\d{1,2})[\:\-](\d{1,2})/);
-                if (m) {
-                  let y = Number(m[3]); if(y<100) y+=2000;
-                  const iso = y+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[1]).padStart(2,'0')+'T'+String(m[4]).padStart(2,'0')+':'+String(m[5]).padStart(2,'0');
-                  $("rtcDt").value = iso;
+          // Stepper/ToF
+          if (typeof st.tof_mm !== "undefined") $("tofLive").textContent = st.tof_mm >= 0 ? st.tof_mm : "Fehler";
+          if (st.stepper && st.stepper.max_travel_mm > 0) {
+              $("valMaxTravel").textContent = st.stepper.max_travel_mm.toFixed(1);
+              $("calibResult").style.display = "block";
+              $("cb_step_home").checked = true;
+          }
+          
+          // Door/Water
+          const ds = await fetchJSON("/api/door/status");
+          $("doorState").textContent = ds.door_closed ? "Geschlossen" : "Offen";
+          $("doorState").style.color = ds.door_closed ? "var(--ok)" : "var(--accent)";
+          $("waterState").textContent = ds.water_closed ? "OK" : "Alarm!";
+          $("waterState").style.color = ds.water_closed ? "var(--ok)" : "var(--accent)";
+
+          // WiFi Status indicator
+          const connState = $("wifiConnectionState");
+          if (live.wifi_connected) {
+            connState.textContent = "Verbunden mit " + (live.ssid || "WLAN");
+            connState.style.color = "var(--ok)";
+            $("wifiStatusPill").style.borderColor = "var(--ok)";
+          } else if (live.ap && live.ap.active) {
+            connState.textContent = "Access Point aktiv (" + live.ap.ssid + ")";
+            connState.style.color = "var(--warn)";
+            $("wifiStatusPill").style.borderColor = "var(--warn)";
+          } else {
+            connState.textContent = "Nicht verbunden";
+            connState.style.color = "var(--accent)";
+            $("wifiStatusPill").style.borderColor = "var(--accent)";
+          }
+
+          // SSID Prefill
+          if (st.wifi_ssid && !$("wifiSSID").value) {
+             const sel = $("wifiSSID");
+             const opt = $("wifiCurrentOption");
+             opt.textContent = st.wifi_ssid + " (Gespeichert)";
+             opt.value = st.wifi_ssid;
+             sel.value = st.wifi_ssid;
+          }
+
+          // Name/Cabinet Auto-Validation
+          if (live.device_name && !$("deviceName").value) $("deviceName").value = live.device_name;
+          if (live.device_name && live.device_name !== "LisaPro") {
+             $("nameState").textContent = "Gespeichert: " + live.device_name;
+             $("cb_name").checked = true;
+          }
+
+          if (st.cabinet_height && st.cabinet_height > 0 && !cabinetUserChange) {
+             const rad = document.getElementsByName("cabinet");
+             for(let r of rad) {
+                if(parseInt(r.value) === st.cabinet_height) {
+                    r.checked = true;
+                    $("cb_cabinet").checked = true;
+                    $("cabinetState").textContent = "Gespeichert: " + st.cabinet_height + "cm";
+                    $("cabinetState").style.color = "var(--ok)";
                 }
              }
           }
-        } catch (e) {}
+          
+          if (st.rtc_ok) $("cb_rtc").checked = true;
+          if (live.wifi_connected || (st.wifi_ssid && st.wifi_ssid.length > 0)) $("cb_wifi_done").checked = true;
+
+          validateCurrentStep();
+        } catch(e) {}
       }
 
-      function fmtDT(dt) {
-        const dd = String(dt.getDate()).padStart(2, "0");
-        const mm = String(dt.getMonth() + 1).padStart(2, "0");
-        const yyyy = dt.getFullYear();
-        const HH = String(dt.getHours()).padStart(2, "0");
-        const MM = String(dt.getMinutes()).padStart(2, "0");
-        const SS = String(dt.getSeconds()).padStart(2, "0");
-        return `${dd}-${mm}-${yyyy} ${HH}-${MM}-${SS}`;
-      }
-
-      // --- EVENT LISTENERS ---
-
-      // SCHRITT 0: GEHÄUSE
-      document.getElementsByName("cabinet").forEach(r => {
-        r.addEventListener("change", () => { 
-          cabinetUserChange = true; 
-          $("cabinetState").textContent = "Status: Geändert (nicht gespeichert)";
-          $("cabinetState").style.color = "var(--warn)";
-        });
-      });
-
-      $("cabinetSave").addEventListener("click", async () => {
-        const radios = document.getElementsByName("cabinet");
-        let val = 80;
-        for (const r of radios) { if (r.checked) val = parseInt(r.value); }
-        
-        try {
-          const r = await fetchJSON("/api/app", { method: "POST", body: JSON.stringify({ cabinet: val }) });
-          if (r.ok) { 
-            cabinetUserChange = false;
-            $("cb_cabinet").checked = true; 
-            $("cabinetState").textContent = "Status: Gespeichert (" + val + " cm)";
-            $("cabinetState").style.color = "";
-            showToast("Gehäusegröße gespeichert"); 
-          } 
-          else showToast("Fehler beim Speichern");
-          updateDoneEnabled();
-        } catch (e) { showToast("Fehler: " + e.message); }
-      });
-
-      // 1. NAME
-      $("nameSave").addEventListener("click", async () => {
+      $("nameSave").onclick = async () => {
         const name = $("deviceName").value.trim();
-        if (!name) return showToast("Bitte einen Namen eingeben");
-        if (name.includes(" ")) return showToast("Der Name darf keine Leerzeichen enthalten");
-        
-        try {
-          const r = await fetchJSON("/api/app", { method: "POST", body: JSON.stringify({ name }) });
-          if (r.ok) { 
-            $("cb_name").checked = true; 
-            $("nameState").textContent = "Status: Gespeichert (" + name + ")";
-            $("nameState").style.color = "#fff";
-            showToast("Gerätename gespeichert"); 
-          } 
-          else showToast("Fehler beim Speichern");
-          updateDoneEnabled();
-        } catch (e) { showToast("Fehler: " + e.message); }
-      });
+        const r = await fetchJSON("/api/app", { method: "POST", body: JSON.stringify({ name }) });
+        if (r.ok) { $("nameState").textContent = "Gespeichert: " + name; $("cb_name").checked = true; validateCurrentStep(); }
+      };
 
-      // 2. RTC
-      $("rtcSet").addEventListener("click", async () => {
-        const v = $("rtcDt").value;
-        if (!v) return showToast("Bitte Datum wählen");
-        try {
-          const r = await fetchJSON("/api/rtc/set", { method: "POST", body: JSON.stringify({ time: fmtDT(new Date(v)) }) });
-          if (r.ok) { $("cb_rtc").checked = true; showToast("Zeit gespeichert"); } 
-          else showToast("Fehler beim Speichern");
-          updateDoneEnabled();
-        } catch (e) { showToast("Fehler: " + e.message); }
-      });
+      $("rtcSet").onclick = async () => {
+        const v = $("rtcDt").value; if(!v) return;
+        const dt = new Date(v);
+        const f = (n) => String(n).padStart(2, '0');
+        const ts = `${f(dt.getDate())}-${f(dt.getMonth()+1)}-${dt.getFullYear()} ${f(dt.getHours())}:${f(dt.getMinutes())}:00`;
+        const r = await fetchJSON("/api/rtc/set", { method: "POST", body: JSON.stringify({ time: ts }) });
+        if (r.ok) { $("cb_rtc").checked = true; validateCurrentStep(); }
+      };
 
-      // 4. Fans & 5. LED & 9. Pump
-      const simpleToggle = (id, api, on) => $(id).addEventListener("click", () => 
-        fetch(api, { method: "POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({on}) })
-      );
-      simpleToggle("fanOff", "/api/fan", false);
-      simpleToggle("fanOn", "/api/fan", true);
-      simpleToggle("fan2Off", "/api/fan2", false);
-      simpleToggle("fan2On", "/api/fan2", true);
-      simpleToggle("fan3Off", "/api/fan3", false);
-      simpleToggle("fan3On", "/api/fan3", true);
-      simpleToggle("ledOff", "/api/dac", false);
-      simpleToggle("ledOn", "/api/dac", true);
-      simpleToggle("pumpOff", "/api/pump", false);
-      simpleToggle("pumpOn", "/api/pump", true);
+      const bind = (id, url, on) => $(id).onclick = () => fetch(url, { method:"POST", body: JSON.stringify({on}), headers:{"Content-Type":"application/json"} });
+      bind("fanOff", "/api/fan", false); bind("fanOn", "/api/fan", true);
+      bind("fan2Off", "/api/fan2", false); bind("fan2On", "/api/fan2", true);
+      bind("fan3Off", "/api/fan3", false); bind("fan3On", "/api/fan3", true);
+      bind("ledOff", "/api/dac", false); bind("ledOn", "/api/dac", true);
+      bind("pumpOff", "/api/pump", false); bind("pumpOn", "/api/pump", true);
 
-      // 6. Stepper
-      $("stepHome").addEventListener("click", async () => {
-        const btn = $("stepHome");
-        btn.disabled = true; 
-        btn.classList.add("success"); btn.classList.remove("primary");
-        btn.textContent = "Fährt nach oben...";
-        
-        stepHomed = false; stepDownEver = false; stepHomingActive = true;
-        try {
-          const r = await fetchJSON("/api/stepper/home", { method: "POST" });
-          if (r.ok) setStepMsg("Kalibrierung läuft...", "");
-          else setStepMsg("Fehler beim Starten", "err");
-        } catch (e) {
-          setStepMsg("Info: " + e.message, "");
-        }
-      });
-
-      $("stepUp").addEventListener("click", async () => {
-        const b = $("stepUp");
-        b.textContent="Fährt..."; b.classList.add("success"); b.dataset.moving="up"; b.disabled=true;
-        jogPending = true;
-        try {
-          await fetchJSON("/api/stepper/jog", { method: "POST", body: JSON.stringify({ dir: "up", mm: 10 }) });
-          setStepMsg("Fährt hoch...", "");
-        } catch (e) {
-          setStepMsg("Fehler: " + e.message, "err");
-          b.textContent="▲ 1 cm Aufwärts"; b.classList.remove("success"); delete b.dataset.moving; b.disabled=false;
-        } finally {
-          setTimeout(() => { jogPending = false; }, 400);
-        }
-      });
-
-      $("stepDown").addEventListener("click", async () => {
-        const b = $("stepDown");
-        b.textContent="Fährt..."; b.classList.add("success"); b.dataset.moving="down"; b.disabled=true;
-        jogPending = true;
-        try {
-          await fetchJSON("/api/stepper/jog", { method: "POST", body: JSON.stringify({ dir: "down", mm: 10 }) });
-          setStepMsg("Fährt runter...", "");
-        } catch (e) {
-          setStepMsg("Fehler: " + e.message, "err");
-          b.textContent="▼ 1 cm Abwärts"; b.classList.remove("success"); delete b.dataset.moving; b.disabled=false;
-        } finally {
-          setTimeout(() => { jogPending = false; }, 400);
-        }
-      });
+      $("stepHome").onclick = async () => {
+        stepHomingActive = true; $("stepMsg").textContent = "Referenzfahrt läuft...";
+        await fetchJSON("/api/stepper/home", { method:"POST" });
+      };
+      $("stepUp").onclick = () => fetch("/api/stepper/jog", { method:"POST", body: JSON.stringify({dir:"up", mm:10}), headers:{"Content-Type":"application/json"} });
+      $("stepDown").onclick = () => fetch("/api/stepper/jog", { method:"POST", body: JSON.stringify({dir:"down", mm:10}), headers:{"Content-Type":"application/json"} });
 
       async function pollStepper() {
-        try {
-          const s = await fetchJSON("/api/stepper/status");
-          if (s && s.ok) {
-            const bad = !!s.diag;
-            const uartOk = !!s.uart_ok;
-            setBadge("b_step", !bad && uartOk, bad ? "Motor klemmt (DIAG)" : (uartOk ? "OK" : "Kabel prüfen"));
-
-            const btnH = $("stepHome");
-            if (!uartOk) {
-               // UART Error State
-               btnH.disabled = true;
-               btnH.classList.remove("primary", "success");
-               btnH.style.borderColor = "var(--err)";
-               btnH.style.color = "var(--err)";
-               btnH.textContent = "Fehler: Keine Verbindung zum Controller";
-               setStepMsg("TMC2209 nicht gefunden. Kabel/Strom prüfen!", "err");
-               // Disable jog buttons too
-               $("stepUp").disabled = true;
-               $("stepDown").disabled = true;
-               return; 
-            } else {
-               // UART OK - restore style if not currently homing/moving
-               if (btnH.textContent.startsWith("Fehler")) {
-                  btnH.style.borderColor = "";
-                  btnH.style.color = "";
-                  btnH.classList.add("primary");
-                  btnH.textContent = "Referenzfahrt starten (Kalibrierung)";
-                  btnH.disabled = false;
-                  setStepMsg("-", "");
-               }
-            }
-
-            if (s.homing && !stepHomingActive) {
-              stepHomingActive = true; stepHomed = false; stepDownEver = false;
-            }
-
-            if (stepHomingActive) {
-               const btnH = $("stepHome");
-               btnH.disabled = true;
-               btnH.classList.add("success"); btnH.classList.remove("primary");
-               
-               // Calibration stages:
-               // 1. Up to top (pos approaches 0 from unknown)
-               // 2. Down to bottom (pos increases)
-               // 3. Up to top (pos approaches 0)
-               if (s.pos_mm > 0.5) {
-                  // If we are significantly away from 0 and moving, we are likely in stage 2 or 3
-                  // We can't know stage 2 vs 3 easily without tracking direction, 
-                  // but we can at least show movement.
-                  if (s.moving) {
-                      // Note: pos_mm is 0 at the top.
-                      // Stage 2 (down): pos increases. Stage 3 (up): pos decreases to 0.
-                      // Since we don't have the direction here, we use a general "Kalibrierung läuft..."
-                      // unless we want to keep track of prev pos.
-                      btnH.textContent = "Kalibrierung läuft...";
-                  }
-               } else {
-                  btnH.textContent = "Fährt nach oben...";
-               }
-            }
-
-            if (stepHomingActive && !s.homing && s.lastDone) {
-              stepHomingActive = false; stepHomed = true;
-              // Reset Home Button
-              const btnH = $("stepHome");
-              btnH.classList.add("primary"); btnH.classList.remove("success");
-              btnH.textContent = "Referenzfahrt wiederholen";
-              btnH.disabled = false;
-              setStepMsg("Kalibrierung OK", "ok");
-              
-              if (s.max_travel_mm) {
-                  $("valMaxTravel").textContent = s.max_travel_mm.toFixed(1);
-                  $("calibResult").style.display = "block";
-              }
-            }
-
-            // Jog Logic
-            const canJog = stepHomed && s.lastDone && !s.homing && !s.moving;
-            const btnUp = $("stepUp");
-            const btnDown = $("stepDown");
-
-            if (btnUp) {
-               if (!btnUp.dataset.moving) {
-                   btnUp.disabled = !canJog || !stepDownEver;
-                   if (!s.moving) btnUp.classList.add("primary");
-               }
-               if (!s.moving && btnUp.dataset.moving && !jogPending) {
-                  btnUp.textContent = "▲ 1 cm Aufwärts";
-                  btnUp.classList.remove("success");
-                  btnUp.classList.add("primary");
-                  delete btnUp.dataset.moving;
-                  setStepMsg("OK", "ok");
-               }
-            }
-            if (btnDown) {
-               if (!btnDown.dataset.moving) {
-                   btnDown.disabled = !canJog;
-                   if (!s.moving) btnDown.classList.add("primary");
-               }
-               if (!s.moving && btnDown.dataset.moving && !jogPending) {
-                  btnDown.textContent = "▼ 1 cm Abwärts";
-                  btnDown.classList.remove("success");
-                  btnDown.classList.add("primary");
-                  if (btnDown.dataset.moving === "down") stepDownEver = true;
-                  delete btnDown.dataset.moving;
-                  setStepMsg("OK", "ok");
-               }
-            }
-            
-            // Always show max travel if it's already calibrated (e.g. on page refresh)
-            if (s.max_travel_mm && !stepHomingActive) {
-                $("valMaxTravel").textContent = s.max_travel_mm.toFixed(1);
-                $("calibResult").style.display = "block";
-            }
+        const s = await fetchJSON("/api/stepper/status");
+        if (s.ok) {
+          const bad = !!s.diag; const uart = !!s.uart_ok;
+          setBadge("b_step", !bad && uart);
+          if (stepHomingActive && !s.homing && s.lastDone) {
+            stepHomingActive = false; $("stepMsg").textContent = "Bereit";
+            $("stepUp").disabled = false; $("stepDown").disabled = false;
+            if (s.max_travel_mm) { $("valMaxTravel").textContent = s.max_travel_mm.toFixed(1); $("calibResult").style.display="block"; }
           }
-        } catch (_) {}
-      }
-
-      // 7. ToF & Door
-      $("cb_tof_1").addEventListener("change", (e) => {
-        $("tofCal").disabled = !e.target.checked;
-      });
-
-      $("tofCal").addEventListener("click", async () => {
-        try {
-          const r = await fetchJSON("/api/tof/calibrate", { method: "POST", body: "{}" });
-          if (r.ok) {
-             $("tofMsg").textContent = "OK (Erkannt: " + r.measured + "mm)";
-             $("cb_tof_2").disabled = false;
-          } else {
-             $("tofMsg").textContent = "Fehler (Sensor verdeckt?)";
-          }
-        } catch (e) { $("tofMsg").textContent = "Fehler"; }
-      });
-
-      async function pollDoor() {
-        try {
-          const d = await fetchJSON("/api/door/status");
-          
-          const ds = $("doorState");
-          ds.textContent = d.door_closed ? "Geschlossen" : "Offen";
-          ds.style.color = d.door_closed ? "var(--ok)" : "var(--accent)";
-
-          const ws = $("waterState");
-          ws.textContent = d.water_closed ? "Geschlossen (OK)" : "Offen (Alarm)";
-          ws.style.color = d.water_closed ? "var(--ok)" : "var(--accent)";
-        } catch (_) {}
-      }
-
-      // 8. Wi-Fi
-      $("wifiSSID").addEventListener("change", updateWifiBtn);
-      $("wifiPass").addEventListener("input", updateWifiBtn);
-
-      $("cb_static_ip").addEventListener("change", (e) => {
-        $("staticIPConfig").style.display = e.target.checked ? "block" : "none";
-      });
-      
-      $("toggleWifiPass").addEventListener("click", () => {
-        const inp = $("wifiPass");
-        if (inp.type === "password") {
-          inp.type = "text";
-          $("toggleWifiPass").style.color = "var(--ok)";
-        } else {
-          inp.type = "password";
-          $("toggleWifiPass").style.color = "var(--text-dim)";
         }
-      });
+      }
 
-      $("btnScan").addEventListener("click", async () => {
+      $("tofCal").onclick = async () => {
+        const r = await fetchJSON("/api/tof/calibrate", { method: "POST", body: "{}" });
+        if (r.ok) { $("tofMsg").textContent = "Erfolgreich (" + r.measured + "mm)"; $("cb_tof_2").disabled = false; }
+      };
+      $("cb_tof_1").onchange = (e) => $("tofCal").disabled = !e.target.checked;
+
+      function toggleStaticIP(show) {
+        $("staticIPConfig").style.display = show ? "block" : "none";
+      }
+
+      $("btnScan").onclick = async () => {
         const btn = $("btnScan");
-        const sel = $("wifiSSID");
-        btn.disabled = true; btn.textContent = "Suche...";
-        sel.innerHTML = '<option disabled selected>Suche läuft...</option>';
+        btn.setAttribute("aria-busy", "true");
+        btn.disabled = true;
+        $("wifiSSID").innerHTML = "<option>Suche läuft...</option>";
+        
         try {
-          // Poll for results (handling async scan)
           let nets = null;
-          for (let i = 0; i < 20; i++) {
-             const r = await fetch("/api/wifi/scan");
-             if (r.status === 200) {
-               nets = await r.json();
-               break;
-             } else if (r.status === 202) {
-               await new Promise(res => setTimeout(res, 1000));
-               continue;
-             } else {
-               throw new Error("Scan Status: " + r.status);
-             }
+          for (let i = 0; i < 25; i++) {
+            const r = await fetch("/api/wifi/scan");
+            if (r.status === 200) {
+              nets = await r.json();
+              break;
+            } else if (r.status === 202) {
+              await new Promise(res => setTimeout(res, 1000));
+              continue;
+            } else {
+              throw new Error("HTTP " + r.status);
+            }
           }
-          if (!nets) throw new Error("Zeitüberschreitung beim Scan");
-
-          sel.innerHTML = '<option value="" disabled selected>Netzwerk wählen...</option>';
+          
           if (Array.isArray(nets)) {
-            // Sort by signal strength
-            nets.sort((a,b) => b.rssi - a.rssi);
-            // Deduplicate by SSID
+            $("wifiSSID").innerHTML = '<option disabled selected>Netzwerk wählen...</option>';
             const seen = new Set();
-            nets.forEach(n => {
+            nets.sort((a,b) => b.rssi - a.rssi).forEach(n => {
               if (n.ssid && !seen.has(n.ssid)) {
                 seen.add(n.ssid);
-                const opt = document.createElement("option");
-                opt.value = n.ssid;
-                opt.textContent = `${n.ssid} (${n.rssi}dBm) ${n.secure?"🔒":""}`;
-                sel.appendChild(opt);
+                const o = document.createElement("option"); 
+                o.value = n.ssid; 
+                o.textContent = n.ssid + " (" + n.rssi + "dBm)";
+                $("wifiSSID").appendChild(o);
               }
             });
-            if (seen.size === 0) {
-               const opt = document.createElement("option");
-               opt.text = "Keine Netzwerke gefunden";
-               sel.appendChild(opt);
-            }
+            if (seen.size === 0) $("wifiSSID").innerHTML = '<option disabled selected>Keine Netzwerke gefunden</option>';
+          } else {
+            $("wifiSSID").innerHTML = '<option disabled selected>Zeitüberschreitung oder Fehler</option>';
           }
         } catch (e) {
-          sel.innerHTML = '<option disabled>Fehler bei Suche</option>';
-          showToast("Scan Fehler: " + e.message);
+          console.error("Scan error:", e);
+          $("wifiSSID").innerHTML = '<option disabled selected>Fehler beim Suchen</option>';
         } finally {
-          btn.disabled = false; btn.textContent = "Netzwerke suchen";
+          btn.setAttribute("aria-busy", "false");
+          btn.disabled = false;
         }
-      });
+      };
 
-      $("btnSaveWifi").addEventListener("click", async () => {
-        const ssid = $("wifiSSID").value;
-        let pass = $("wifiPass").value;
+      $("btnSaveWifi").onclick = async () => {
         const useStatic = $("cb_static_ip").checked;
-        
-        if (!ssid) return showToast("Bitte ein Netzwerk auswählen");
-        if (pass === "********") pass = null; // Don't overwrite if it's the mask
-        
-        const payload = {
-          ssid: ssid,
-          use_static: useStatic,
-          static: {},
-          reboot: false, // Erst am Ende
-          connect_now: false // Nicht sofort verbinden, nur speichern
+        const payload = { 
+          ssid: $("wifiSSID").value, 
+          pass: $("wifiPass").value, 
+          use_static: useStatic, 
+          reboot: false, 
+          connect_now: false 
         };
-        if (pass !== null) payload.pass = pass;
         
         if (useStatic) {
           payload.static = {
@@ -1275,99 +906,29 @@
           };
         }
 
-        const btn = $("btnSaveWifi");
-        btn.disabled = true; btn.textContent = "Speichere...";
+        const r = await fetch("/api/network", { 
+          method: "POST", 
+          headers: {"Content-Type":"application/json"}, 
+          body: JSON.stringify(payload) 
+        });
+        if (r.ok) { $("cb_wifi_done").checked = true; validateCurrentStep(); showToast("WLAN gespeichert"); }
+      };
+
+      $("btnDone").onclick = async () => {
+        let host = "LisaPro.local";
+        const info = await fetchJSON("/api/info");
+        if (info.network && info.network.hostname) host = info.network.hostname + ".local";
         
-        try {
-          const r = await fetch("/api/network", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
-          });
-          if (r.ok) {
-            $("cb_wifi_done").checked = true;
-            updateDoneEnabled();
-            btn.classList.add("success");
-            btn.textContent = "Gespeichert ✓";
-          } else {
-            showToast("Fehler beim Speichern");
-            btn.textContent = "Verbindung speichern";
-          }
-        } catch (e) {
-          showToast("Fehler: " + e.message);
-          btn.textContent = "Verbindung speichern";
-        } finally {
-          btn.disabled = false;
+        if ((await fetch("/api/setup/done", { method: "POST" })).ok) {
+          showToast("Einrichtung abgeschlossen! Das System startet neu...");
+          setTimeout(() => window.location.href = "http://" + host, 8000);
         }
-      });
+      };
 
-      // Global Check
-      function updateDoneEnabled() {
-        const need = [
-          "cb_name", "cb_rtc", "cb_sht", "cb_sht_out", "cb_fan", "cb_fan2", "cb_fan3",
-          "cb_led", "cb_step_home", "cb_step_down", "cb_step_up", 
-          "cb_tof", "cb_door", "cb_water", "cb_pump", "cb_wifi_done"
-        ];
-        const all = need.every((id) => $(id) && $(id).checked);
-        $("btnDone").disabled = !all;
-      }
-      // Add Listeners to all checkboxes
-      document.querySelectorAll('input[type="checkbox"]').forEach(el => el.addEventListener("change", updateDoneEnabled));
-
-      // Finish
-      $("btnDone").addEventListener("click", async () => {
-        try {
-          // Get configured hostname first
-          let host = "LisaPro.local";
-          try {
-            const info = await fetchJSON("/api/info");
-            if (info && info.network && info.network.hostname) {
-              host = info.network.hostname + ".local";
-            }
-          } catch(e) {}
-
-          const r = await fetch("/api/setup/done", { method: "POST" });
-          if (r.ok) {
-            showToast(
-              `<strong>Einrichtung abgeschlossen!</strong><br><br>` +
-              `Das System startet jetzt neu und verbindet sich mit Deinem WLAN.<br><br>` +
-              `Du wirst normalerweise automatisch weitergeleitet. Falls nicht, klicke hier:<br>` +
-              `<a href="http://${host}" style="color:var(--ok); font-weight:bold; text-decoration:underline;">http://${host}</a>`,
-              true
-            );
-            setTimeout(() => {
-               window.location.href = `http://${host}`;
-            }, 8000);
-          } else showToast("Fehler beim Abschließen");
-        } catch (e) { showToast("Fehler: " + e.message); }
-      });
-
-      $("btnAbort").addEventListener("click", async () => {
-        const btn = $("btnAbort");
-        const isConfigured = btn.dataset.configured === "true";
-        
-        if (isConfigured) {
-           // Behavior: Back to Settings (Abort re-setup)
-           try {
-             await fetch("/api/setup/done?reboot=false", { method: "POST" });
-             window.location.href = "/settings";
-           } catch(e) {
-             showToast("Fehler: " + e.message);
-           }
-        } else {
-           // Fallback / Old behavior (Just stay on page, pause setup)
-           // Should technically not be reachable if button is hidden
-           fetch("/api/setup/abort", { method: "POST" });
-           showToast("Einrichtung pausiert.");
-        }
-      });
-
+      initProgress();
       connectWS();
-      refreshStatus();
       setInterval(refreshStatus, 1000);
-      setInterval(pollDoor, 800);
-      setInterval(pollStepper, 300); // Fast poll for stepper
-      updateDoneEnabled();
+      setInterval(pollStepper, 500);
     </script>
   </body>
 </html>
