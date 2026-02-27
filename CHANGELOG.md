@@ -6,7 +6,7 @@ Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 ### Update-System & Internet-Stabilität
 *   **Update-UI Synchronisierung:** Manuelle Update-Prüfungen aktualisieren nun sofort das Status-Badge auf der Startseite und die MQTT-Entitäten in Home Assistant.
 *   **Robuste Internet-Prüfung:** Die Erkennung der Internetverbindung wurde unempfindlicher gegenüber sporadischen Paketverlusten gemacht (3-fache Bestätigung vor Statuswechsel zu Offline).
-*   **Timeout-Optimierung:** 3s Timeout für Internet-Probes verhindert Systemverzögerungen bei schlechter Verbindung.
+*   **Konnektivitäts-Optimierung:** Erhöhung des Timeouts auf **5 Sekunden** sowie Einführung einer Fallback-URL (`gstatic.com`), um Fehlalarme bei DNS-Verzögerungen oder Server-Latenzen zu vermeiden.
 *   **Live-Update Hostname:** Namensänderungen des Geräts werden nun sofort für mDNS und den internen Hostnamen übernommen, ohne dass ein Neustart erforderlich ist.
 
 ### Inbetriebnahme-Assistent (Setup)

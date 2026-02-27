@@ -209,13 +209,31 @@ bool NetCtrl::probeInternet() {
     return false;
   }
   
-  HTTPClient http;
-  http.setTimeout(3000); // 3 Sekunden Timeout für den Check
-  bool ok = false;
-  if (http.begin("http://clients3.google.com/generate_204")) {
-    int code = http.GET();
-    ok = (code == 204 || code == 200);
-    http.end();
+  auto checkUrl = [](const char* url) -> int {
+    WiFiClient client;
+    HTTPClient http;
+    http.setTimeout(5000); // 5 Sekunden Timeout
+    int code = -1;
+    if (http.begin(client, url)) {
+      code = http.GET();
+      http.end();
+    }
+    return code;
+  };
+
+  // Primärer Check via Google
+  int code = checkUrl("http://clients3.google.com/generate_204");
+  bool ok = (code == 204 || code == 200);
+
+  // Fallback, falls der erste Check fehlschlägt
+  if (!ok) {
+    int code2 = checkUrl("http://connectivitycheck.gstatic.com/generate_204");
+    if (code2 == 204 || code2 == 200) {
+      ok = true;
+    } else {
+      // Nur loggen, wenn beide fehlgeschlagen sind
+      Serial.printf("[NET] Internet probe failed (Primary: %d, Fallback: %d)\n", code, code2);
+    }
   }
 
   if (ok) {
@@ -227,7 +245,7 @@ bool NetCtrl::probeInternet() {
     if (consecutiveInternetFailures_ >= 3) {
       internetOK_ = false;
     }
-    Serial.printf("[NET] Internet probe failed (%d/3)\n", consecutiveInternetFailures_);
+    Serial.printf("[NET] Internet probe status (%d/3)\n", consecutiveInternetFailures_);
   }
 
   return internetOK_;
