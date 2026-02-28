@@ -9,6 +9,7 @@
 #include <Arduino.h>
 #include "vpd_calc.h"
 #include "plant_ctrl.h"
+#include "debug_config.h"
 // #include "env_ctrl.h" // war: nur für DayMode/PhaseModeSettings; ersetzt durch plant_ctrl
 
 namespace lumina

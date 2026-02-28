@@ -1,4 +1,5 @@
 #include "fan_ctrl.h"
+#include "../../include/debug_config.h"
 
 void IRAM_ATTR FanCtrl::isr(void* arg) {
   FanCtrl* instance = static_cast<FanCtrl*>(arg);
@@ -22,9 +23,13 @@ void FanCtrl::begin(const Config& cfg) {
     lastRpmCalcMs_ = millis();
     pulseCount_ = 0;
     lastPulseCount_ = 0;
-    Serial.printf("[FAN] Init Tacho on Pin %d, Channel %d\n", cfg_.tachoPin, cfg_.ledcChannel);
+    if (lumina::debug::ENABLE_FAN_DEBUG) {
+      Serial.printf("[FAN] Init Tacho on Pin %d, Channel %d\n", cfg_.tachoPin, cfg_.ledcChannel);
+    }
   } else {
-    Serial.printf("[FAN] Init PWM on Pin %d (no Tacho), Channel %d\n", cfg_.pwmPin, cfg_.ledcChannel);
+    if (lumina::debug::ENABLE_FAN_DEBUG) {
+      Serial.printf("[FAN] Init PWM on Pin %d (no Tacho), Channel %d\n", cfg_.pwmPin, cfg_.ledcChannel);
+    }
   }
 
   // Start mit 0 %
@@ -98,9 +103,11 @@ int FanCtrl::getRPM() {
     }
     
     // Debug output for Tacho
-    if (currentRpm_ > 0 || count > 0) {
-       Serial.printf("[FAN] Tacho Pin %d: %u pulses in %lu ms -> %d RPM\n", 
-                     cfg_.tachoPin, count, dt, currentRpm_);
+    if (lumina::debug::ENABLE_FAN_DEBUG) {
+      if (currentRpm_ > 0 || count > 0) {
+        Serial.printf("[FAN] Tacho Pin %d: %u pulses in %lu ms -> %d RPM\n", 
+                      cfg_.tachoPin, count, dt, currentRpm_);
+      }
     }
 
     lastRpmCalcMs_ = now;

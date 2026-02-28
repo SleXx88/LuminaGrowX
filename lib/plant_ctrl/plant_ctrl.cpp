@@ -796,12 +796,13 @@ bool PlantCtrl::update() {
     static uint32_t dbgLastMs = 0;
     if (now - dbgLastMs >= 3000) {
       dbgLastMs = now;
-      Serial.printf("[CTRL] Silent:%d Fan:%.1f Max:%.1f Pump:%d DoorPaused:%d\n", 
-        (int)silentActive_, fanOut_, fanMaxEff, (int)(digitalRead(lumina::pins::PUMP_EN)==HIGH),
-        (int)(!lastDoorClosed_ && doorActions_.pauseControl));
+      if (lumina::debug::ENABLE_CTRL_DEBUG) {
+        Serial.printf("[CTRL] Silent:%d Fan:%.1f Max:%.1f Pump:%d DoorPaused:%d\n",
+          (int)silentActive_, fanOut_, fanMaxEff, (int)(digitalRead(lumina::pins::PUMP_EN)==HIGH),
+          (int)(!lastDoorClosed_ && doorActions_.pauseControl));
+      }
     }
   }
-
   distanceTick_(now);
   return true;
 }
