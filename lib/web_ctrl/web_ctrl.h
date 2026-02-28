@@ -91,6 +91,10 @@ private:
   String makeInfoJson_();
   static String urlEncode_(const String& s);
   String makeSetupStatusJson_();
+
+  void addModulesStatusToJson_(JsonVariant doc);
+  void addTofDataToJson_(JsonVariant doc);
+  void addStepperStatusToJson_(JsonVariant doc);
   
   // Update helpers (TAR-based package with optional firmware.bin and www/* assets)
   bool handlePackageUploadBegin_();
@@ -187,7 +191,6 @@ private:
   bool updateCheckJobRunning_ = false;
   bool latestKnownHasUpdate_ = false;
   String latestKnownTag_;
-  uint32_t lastUpdateCheckYMD_ = 0; // YYYYMMDD of last successful/attempted check
   uint32_t lastUpdateCheckMs_ = 0;  // Millis of last check
     bool firstUpdateCheckDone_ = false;
   static void updateCheckTaskTrampoline_(void* arg);

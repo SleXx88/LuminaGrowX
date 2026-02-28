@@ -1356,10 +1356,7 @@ void WebCtrl::sendFile_(AsyncWebServerRequest* req, const char* path, const char
   req->send(LittleFS, path, mime);
 }
 
-String WebCtrl::makeSetupStatusJson_() {
-  JsonDocument doc;
-  doc["setup_done"] = setup_flag::is_done();
-  doc["rtc_ok"] = rtc_ ? rtc_->isConnected() : false;
+void WebCtrl::addModulesStatusToJson_(JsonVariant doc) {
   const auto& hs = health::state();
   JsonObject mods = doc["modules"].to<JsonObject>();
   mods["i2c0"] = hs.mod.i2c0_ok;
@@ -1371,24 +1368,24 @@ String WebCtrl::makeSetupStatusJson_() {
   mods["rtc"] = hs.mod.rtc_ok;
   mods["tof"] = hs.mod.tof_ok;
   mods["fs"] = hs.mod.fs_ok;
-  if (tof_ && tof_->isOk()) {
-    int mm = tof_->readAvgMm(5);
-    if (mm >= 0) {
-      doc["tof_mm"] = mm;
-      doc["led_dist_mm"] = mm + lumina::plant::TOF_LED_OFFSET_MM;
+}
+
+void WebCtrl::addTofDataToJson_(JsonVariant doc) {
+  doc["tof_offset"] = tof_cfg_.offset_mm;
+  doc["tof_led_offset"] = lumina::plant::TOF_LED_OFFSET_MM;
+  if (ctrl_) {
+    int raw = ctrl_->lastTofMm();
+    if (raw >= 0) {
+      doc["tof_mm"] = raw;
+      doc["led_dist_mm"] = raw + lumina::plant::TOF_LED_OFFSET_MM;
+    } else {
+      doc["tof_mm"] = nullptr;
+      doc["led_dist_mm"] = nullptr;
     }
-    doc["tof_offset"] = (int)tof_->getOffsetMm();
-    doc["tof_led_offset"] = lumina::plant::TOF_LED_OFFSET_MM;
   }
-  if (fan_) {
-    doc["fan_rpm"] = fan_->getRPM();
-  }
-  if (fan2_) {
-    doc["fan2_rpm"] = fan2_->getRPM();
-  }
-  if (fan3_) {
-    doc["fan3_rpm"] = fan3_->getRPM();
-  }
+}
+
+void WebCtrl::addStepperStatusToJson_(JsonVariant doc) {
   if (step_) {
     auto st = step_->status();
     JsonObject s = doc["stepper"].to<JsonObject>();
@@ -1399,6 +1396,22 @@ String WebCtrl::makeSetupStatusJson_() {
     s["uart_ok"] = st.uart_ok;
     s["max_travel_mm"] = stepper_cfg_.max_travel_mm;
   }
+}
+
+String WebCtrl::makeSetupStatusJson_() {
+  JsonDocument doc;
+  doc["setup_done"] = setup_flag::is_done();
+  doc["rtc_ok"] = rtc_ ? rtc_->isConnected() : false;
+  
+  addModulesStatusToJson_(doc);
+  addTofDataToJson_(doc);
+
+  if (fan_)  doc["fan_rpm"] = fan_->getRPM();
+  if (fan2_) doc["fan2_rpm"] = fan2_->getRPM();
+  if (fan3_) doc["fan3_rpm"] = fan3_->getRPM();
+  
+  addStepperStatusToJson_(doc);
+
   if (net_) {
     doc["wifi_ssid"] = net_->cfg().ssid;
   }
@@ -1499,9 +1512,10 @@ String WebCtrl::makeStatusJson_() {
     float to = NAN, rho = NAN; if (shtOut_->read(to, rho)) { if (isnan(tOut)) tOut = to; if (isnan(rhOut)) rhOut = rho; }
   }
   auto round1 = [](float x){ return isnan(x)? NAN : (float)roundf(x*10.f)/10.f; };
+  auto round2 = [](float x){ return isnan(x)? NAN : (float)roundf(x*100.f)/100.f; };
   doc["temp_c"] = round1(tIn);
   doc["humi_rh"] = round1(rhIn);
-  doc["vpd_kpa"] = round1((float)vpd);
+  doc["vpd_kpa"] = round2((float)vpd);
   doc["temp_out_c"] = round1(tOut);
   doc["humi_out_rh"] = round1(rhOut);
 
@@ -1562,16 +1576,7 @@ String WebCtrl::makeStatusJson_() {
   bool doorOpen = ctrl_ ? ctrl_->isDoorOpen() : false;
   doc["door_open"] = doorOpen;
 
-  if (step_) {
-    auto st = step_->status();
-    JsonObject s = doc["stepper"].to<JsonObject>();
-    s["pos_mm"] = st.position_mm;
-    s["moving"] = st.isMoving;
-    s["homing"] = st.isHoming;
-    s["lastDone"] = st.lastOpDone;
-    s["uart_ok"] = st.uart_ok;
-    s["max_travel_mm"] = stepper_cfg_.max_travel_mm;
-  }
+  addStepperStatusToJson_(doc);
 
   JsonObject healthObj = doc["health"].to<JsonObject>();
   const auto& hs = health::state();
@@ -1579,29 +1584,9 @@ String WebCtrl::makeStatusJson_() {
   healthObj["state"] = anyErr ? "error" : "ok";
   healthObj["message"] = hs.message;
   healthObj["control_paused"] = hs.control_paused;
-  JsonObject mods = healthObj["modules"].to<JsonObject>();
-  mods["i2c0"] = hs.mod.i2c0_ok;
-  mods["i2c1"] = hs.mod.i2c1_ok;
-  mods["sht_in"] = hs.mod.sht_in_ok;
-  mods["sht_out"] = hs.mod.sht_out_ok;
-  mods["dac"] = hs.mod.dac_ok;
-  mods["fan"] = hs.mod.fan_ok;
-  mods["rtc"] = hs.mod.rtc_ok;
-  mods["tof"] = hs.mod.tof_ok;
-  mods["fs"] = hs.mod.fs_ok;
+  addModulesStatusToJson_(healthObj);
 
-  doc["tof_offset"] = tof_cfg_.offset_mm;
-  doc["tof_led_offset"] = lumina::plant::TOF_LED_OFFSET_MM;
-  if (ctrl_) {
-    int raw = ctrl_->lastTofMm();
-    if (raw >= 0) {
-      doc["tof_mm"] = raw;
-      doc["led_dist_mm"] = raw + lumina::plant::TOF_LED_OFFSET_MM;
-    } else {
-      doc["tof_mm"] = nullptr;
-      doc["led_dist_mm"] = nullptr;
-    }
-  }
+  addTofDataToJson_(doc);
 
   // Grow block
   JsonObject g = doc["grow"].to<JsonObject>();
@@ -1735,18 +1720,7 @@ String WebCtrl::makeInfoJson_() {
   float chipTemp = temperatureRead();
   doc["esp_temp"] = isnan(chipTemp) ? 0.0f : (float)roundf(chipTemp * 10.0f) / 10.0f;
 
-  doc["tof_offset"] = tof_cfg_.offset_mm;
-  doc["tof_led_offset"] = lumina::plant::TOF_LED_OFFSET_MM;
-  if (ctrl_) {
-    int raw = ctrl_->lastTofMm();
-    if (raw >= 0) {
-      doc["tof_mm"] = raw;
-      doc["led_dist_mm"] = raw + lumina::plant::TOF_LED_OFFSET_MM;
-    } else {
-      doc["tof_mm"] = nullptr;
-      doc["led_dist_mm"] = nullptr;
-    }
-  }
+  addTofDataToJson_(doc);
   
   String out; serializeJson(doc, out); return out;
 }
@@ -2028,8 +2002,6 @@ void WebCtrl::updateCheckTaskRun_() {
   } else {
     Serial.println("[WEB] Update check FAILED (Network or GitHub API issue)");
   }
-  // stamp day to avoid repeated checks until next day window
-  time_t now = time(nullptr); if (now>0) { struct tm tmL; localtime_r(&now, &tmL); lastUpdateCheckYMD_ = (uint32_t)((tmL.tm_year+1900)*10000 + (tmL.tm_mon+1)*100 + tmL.tm_mday); }
   updateCheckJobRunning_ = false;
 }
 

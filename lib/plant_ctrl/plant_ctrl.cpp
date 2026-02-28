@@ -58,7 +58,6 @@ void PlantCtrl::begin(SHT41Ctrl& sensorIndoor,
   // LED auf Basiswert setzen
   ledOut_ = profiPhases_[idxStage(stage_)].ledStart;
   if (led_) { led_->setPercent(ledOut_); ledApplied_ = ledOut_; }
-  initialApproachDone_ = false;
   doorTriggeredApproach_ = false;
 }
 
@@ -366,15 +365,20 @@ bool PlantCtrl::update() {
     return true; 
   }
 
+  // 2) VPD (innen) & Taupunkte berechnen (Zentral für alle Modi)
+  vpdIn_ = computeVpd(tIn_, rhIn_);
+  dpIn_  = computeDewPoint(tIn_, rhIn_);
+  dpOut_ = computeDewPoint(tOut_, rhOut_);
+  if (isnan(vpdFilt_)) {
+    vpdFilt_ = vpdIn_;
+  } else if (emaAlpha_ <= 0.0f || emaAlpha_ >= 1.0f) {
+    vpdFilt_ = vpdIn_;
+  } else {
+    vpdFilt_ = emaAlpha_ * vpdIn_ + (1.0f - emaAlpha_) * vpdFilt_;
+  }
+
   // Wenn weder Grow noch Trocknung aktiv: Alle Hardware deaktivieren (außer Tür-Overrides)
   if (!growActive_ && !dryingMode_) {
-    vpdIn_ = computeVpd(tIn_, rhIn_);
-    dpIn_  = computeDewPoint(tIn_, rhIn_);
-    dpOut_ = computeDewPoint(tOut_, rhOut_);
-    if (isnan(vpdFilt_)) vpdFilt_ = vpdIn_;
-    else if (emaAlpha_ > 0.0f && emaAlpha_ < 1.0f) vpdFilt_ = emaAlpha_ * vpdIn_ + (1.0f - emaAlpha_) * vpdFilt_;
-    else vpdFilt_ = vpdIn_;
-
     // Zielwerte im Standby
     float targetLed = 0.0f;
     if (!lastDoorClosed_ && doorActions_.lightOn) {
@@ -411,13 +415,6 @@ bool PlantCtrl::update() {
 
   // Trocknungsmodus: Einfache Regelung für 45-55% RH, LED 0%, min. 20% Lüfter
   if (dryingMode_) {
-    vpdIn_ = computeVpd(tIn_, rhIn_);
-    dpIn_  = computeDewPoint(tIn_, rhIn_);
-    dpOut_ = computeDewPoint(tOut_, rhOut_);
-    if (isnan(vpdFilt_)) vpdFilt_ = vpdIn_;
-    else if (emaAlpha_ > 0.0f && emaAlpha_ < 1.0f) vpdFilt_ = emaAlpha_ * vpdIn_ + (1.0f - emaAlpha_) * vpdFilt_;
-    else vpdFilt_ = vpdIn_;
-
     ledOut_ = lumina::drying::LED_PERCENT;
     led_->setPercent(ledOut_);
     ledApplied_ = ledOut_;
@@ -447,19 +444,7 @@ bool PlantCtrl::update() {
     return true;
   }
 
-  // 2) VPD (innen) & Taupunkte
-  vpdIn_ = computeVpd(tIn_, rhIn_);
-  dpIn_  = computeDewPoint(tIn_, rhIn_);
-  dpOut_ = computeDewPoint(tOut_, rhOut_);
-  if (isnan(vpdFilt_)) {
-    vpdFilt_ = vpdIn_;
-  } else if (emaAlpha_ <= 0.0f || emaAlpha_ >= 1.0f) {
-    vpdFilt_ = vpdIn_;
-  } else {
-    vpdFilt_ = emaAlpha_ * vpdIn_ + (1.0f - emaAlpha_) * vpdFilt_;
-  }
-
-  // 3) Tür-/Transienten-Erkennung
+  // 3) Tür-/Transienten-Erkennung (nur im Grow-Modus relevant)
   detectDoorOrTransient(tIn_, rhIn_, now);
 
   // 4) Parameter-Berechnung (Profi-Modus oder Dynamisch)
@@ -1050,7 +1035,6 @@ void PlantCtrl::distanceTick_(uint32_t now) {
 
 void PlantCtrl::runStartupApproachBlocking() {
   if (!step_ || !tof_ || !growActive_ || !step_->status().uart_ok) { 
-    initialApproachDone_ = true; 
     return; 
   }
 
@@ -1064,7 +1048,6 @@ void PlantCtrl::runStartupApproachBlocking() {
     v = tof_->readRawMm();
     if (millis() - startWait > 5000) {
       Serial.println(F("[ERROR] Startup-Annäherung abgebrochen: Kein ToF-Fix (5s)"));
-      initialApproachDone_ = true;
       tof_->disable();
       return;
     }
@@ -1118,7 +1101,6 @@ void PlantCtrl::runStartupApproachBlocking() {
     delay(5);
   }
 
-  initialApproachDone_ = true;
   tof_->disable();
   Serial.println(F("[CTRL] Startup-Annäherung beendet. ToF AUS."));
   

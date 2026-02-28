@@ -154,15 +154,13 @@
           grid-template-columns: 1fr 1fr !important;
           grid-template-areas: 
             "grow live"
-            "dry live"
-            "footer live" !important;
+            "dry live" !important;
           align-items: start;
           gap: 1rem !important;
         }
         #artGrow { grid-area: grow; }
         #artDry { grid-area: dry; }
-        #artLive { grid-area: live; }
-        #mainFooter { grid-area: footer; }
+        #artLive { grid-area: live; grid-row: span 2; }
 
         button, [role="button"], .button { 
           font-size: 0.85rem !important; 
@@ -584,10 +582,7 @@
                   <div style="font-size: 1rem; font-weight: 700;" class="mono" id="stFan3Pct">-</div>
                 </div>
                 <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                  <div style="display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.2rem;">
-                    <span class="dot" id="dotSilent"></span>
-                    <div style="font-size: 0.65rem; color: var(--text-dim);">Silent-Modus</div>
-                  </div>
+                  <div style="font-size: 0.65rem; color: var(--text-dim);">Silent-Modus</div>
                   <div style="font-size: 0.9rem; font-weight: 700;" class="mono" id="stSilentState">AUS</div>
                 </div>
                 <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
@@ -636,28 +631,90 @@
           </div>
         </article>
 
-        <div id="mainFooter" style="display: flex; flex-direction: column; gap: 1rem;">
-          <div style="display: flex; gap: 0.5rem; padding: 0;">
-            <a href="/settings" class="button" role="button">Einstellungen</a>
-            <a href="/info" class="button" role="button">Info</a>
-            <a href="/update" class="button" role="button">Update</a>
-          </div>
-
-          <footer class="site" style="padding: 0.9rem 1.1rem; background: var(--glass); border: 1px solid var(--border); border-radius: var(--radius); backdrop-filter: blur(3px);">
-            <small style="display:block">&copy; 2026 Martin Teske – Alle Rechte vorbehalten.</small>
-            <small style="display:block">
-              <strong>LuminaGrowX</strong> ist eine kostenlose Software von 
-              <a href="https://martinteske-blog.de" target="_blank">MartinTeske-Blog.de</a>, 
-              entwickelt für die <strong>LisaPro Growbox</strong>.
-              <br>
-              Die LisaPro Growbox ist exklusiv erhältlich bei 
-              <a href="https://mutualgarden.de" target="_blank">MutualGarden.de</a>.
-            </small>
-            <small style="display:block"><span id="apInfo" class="mono"></span></small>
-          </footer>
-        </div>
       </div> <!-- Ende von Grid Area wrapper -->
+
+      <div id="mainFooter" style="display: flex; flex-direction: column; gap: 1rem;">
+        <div style="display: flex; gap: 0.5rem; padding: 0;">
+          <a href="/settings" class="button" role="button">Einstellungen</a>
+          <a href="/info" class="button" role="button">Info</a>
+          <a href="/update" class="button" role="button">Update</a>
+        </div>
+
+        <footer class="site" style="padding: 0.9rem 1.1rem; background: var(--glass); border: 1px solid var(--border); border-radius: var(--radius); backdrop-filter: blur(3px);">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
+            <div>
+              <small style="display:block">&copy; 2026 Martin Teske – Alle Rechte vorbehalten.</small>
+              <small style="display:block">
+                <strong>LuminaGrowX</strong> ist eine kostenlose Software von 
+                <a href="https://martinteske-blog.de" target="_blank">MartinTeske-Blog.de</a>, 
+                entwickelt für die <strong>LisaPro Growbox</strong>.
+              </small>
+            </div>
+            <div style="text-align: right;">
+              <small style="display:block"><a href="#" onclick="event.preventDefault(); $('dlgLegal').showModal();">Lizenzen & Rechtliches</a></small>
+              <small style="display:block"><span id="apInfo" class="mono"></span></small>
+            </div>
+          </div>
+        </footer>
+      </div>
     </main>
+
+    <!-- Modal: Lizenzen & Rechtliches -->
+    <dialog id="dlgLegal">
+      <article style="max-width: 600px;">
+        <header>
+          <h3>Lizenzen & Rechtliches</h3>
+        </header>
+        <div style="max-height: 60vh; overflow-y: auto; padding: 1rem; font-size: 0.85rem;">
+          <section style="margin-bottom: 1.5rem;">
+            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">1. Software-Lizenz (LuminaGrowX)</h4>
+            <p>
+              Diese Software ist geistiges Eigentum von <strong>Martin Teske</strong>. Dem Nutzer wird ein nicht-exklusives Recht eingeräumt, die Software ausschließlich für den Betrieb der <strong>LisaPro Growbox</strong> im privaten Rahmen zu nutzen.
+            </p>
+            <p>
+              <strong>Wichtiger Hinweis:</strong> Die Software ist proprietär (Closed Source). Eine Offenlegung, Herausgabe oder Einsichtnahme in den Quellcode ist ausgeschlossen und erfolgt ausdrücklich auch nicht auf Anfrage. Jegliche Dekompilierung, Modifikation oder gewerbliche Weiterverbreitung ist untersagt.
+            </p>
+          </section>
+
+          <section style="margin-bottom: 1.5rem;">
+            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">2. Hinweis zum Produkt (DIY-Bausatz)</h4>
+            <p>
+              Bei der Growbox "LisaPro" handelt es sich um einen technischen Bausatz. Die LisaPro Growbox ist ein produkt von <strong>MutualGarden.de</strong>. Da der Zusammenbau, die Verkabelung und die Inbetriebnahme durch den Kunden (Endnutzer) erfolgt, liegt die Verantwortung für die elektrische Sicherheit und die bauliche Integrität vollständig beim ausführenden Nutzer.
+            </p>
+          </section>
+
+          <section style="margin-bottom: 1.5rem;">
+            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">3. Haftungsausschluss</h4>
+            <div style="background: rgba(0,0,0,0.2); padding: 0.75rem; border-radius: 12px; border-left: 3px solid var(--accent);">
+              <strong>WICHTIG:</strong> Die Nutzung dieser Software erfolgt auf eigene Gefahr ("as is"). Der Software-Entwickler (Martin Teske) sowie der Kooperationspartner (MutualGarden) übernehmen keinerlei Haftung für:
+              <ul style="margin-top: 0.5rem; margin-bottom: 0;">
+                <li>Schäden durch unsachgemäßen Zusammenbau des Bausatzes.</li>
+                <li>Sach- oder Folgeschäden (z. B. Brände, Wasserschäden, elektrische Defekte), die durch Fehlfunktionen der Hardware resultieren könnten.</li>
+                <li>Ernteausfälle oder das Absterben von Pflanzen.</li>
+              </ul>
+            </div>
+          </section>
+
+          <section style="margin-bottom: 1.5rem;">
+            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">4. Urheberrecht & Marken</h4>
+            <p>
+              Das Urheberrecht an der Steuerungs-Software liegt bei Martin Teske. Sämtliche Rechte am Gehäuse-Design sowie der Marke "LisaPro" liegen exklusiv bei <a href="https://mutualgarden.de" target="_blank">MutualGarden.de</a>.
+            </p>
+          </section>
+
+          <section>
+            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">Kontakt</h4>
+            <p>
+              Bei Fragen zur Software nutzen Sie bitte das Kontaktformular unter:<br>
+              <a href="https://martinteske-blog.de/kontakt/" target="_blank">martinteske-blog.de/kontakt/</a>
+            </p>
+          </section>
+        </div>
+        <footer style="display:flex; justify-content:flex-end; padding: .75rem 1rem;">
+          <button onclick="$('dlgLegal').close()">Schließen</button>
+        </footer>
+      </article>
+    </dialog>
 
     <script>
       const $ = (id) => document.getElementById(id);
@@ -680,6 +737,7 @@
       const live = { ws: null, timer: null, lastStatus: null };
       
       function format1(n) { return n == null || isNaN(n) ? "-" : (+n).toFixed(1); }
+      function format2(n) { return n == null || isNaN(n) ? "-" : (+n).toFixed(2); }
       function format0(n) { return n == null || isNaN(n) ? "-" : Math.round(+n).toString(); }
       function formatUptime(sec) {
         if (sec == null || isNaN(sec)) return "-";
@@ -973,7 +1031,7 @@
         $("stUp").textContent = formatUptime(s.uptime_s || s.uptime);
         if ($("ntpTop")) $("ntpTop").textContent = s.ntp_time || "--";
         $("stT").textContent = format1(s.temp_c); $("stH").textContent = format1(s.humi_rh); 
-        $("stVpd").textContent = format1(s.vpd_kpa); $("stDew").textContent = format1(s.dew_c);
+        $("stVpd").textContent = format2(s.vpd_kpa); $("stDew").textContent = format1(s.dew_c);
         if ($("stTOut")) $("stTOut").textContent = format1(s.temp_out_c); if ($("stHOut")) $("stHOut").textContent = format1(s.humi_out_rh);
         if ($("fwTop")) $("fwTop").textContent = (s.fw || '-');
         const fwUpd = $("fwTopUpd"); if (fwUpd) { if (s.update && s.update.has_update) { fwUpd.style.display = ''; fwUpd.textContent = 'Neu: ' + s.update.latest; } else fwUpd.style.display = 'none'; }
@@ -1081,5 +1139,62 @@
         loadPhases();
       })();
     </script>
+
+    <!-- Modal: Lizenzen & Rechtliches -->
+    <dialog id="dlgLegal">
+      <article style="max-width: 600px;">
+        <header>
+          <h3>Lizenzen & Rechtliches</h3>
+        </header>
+        <div style="max-height: 60vh; overflow-y: auto; padding: 1rem; font-size: 0.85rem;">
+          <section style="margin-bottom: 1.5rem;">
+            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">1. Software-Lizenz (LuminaGrowX)</h4>
+            <p>
+              Diese Software ist geistiges Eigentum von <strong>Martin Teske</strong>. Dem Nutzer wird ein nicht-exklusives Recht eingeräumt, die Software ausschließlich für den Betrieb der <strong>LisaPro Growbox</strong> im privaten Rahmen zu nutzen.
+            </p>
+            <p>
+              <strong>Wichtiger Hinweis:</strong> Die Software ist proprietär (Closed Source). Eine Offenlegung, Herausgabe oder Einsichtnahme in den Quellcode ist ausgeschlossen und erfolgt ausdrücklich auch nicht auf Anfrage. Jegliche Dekompilierung, Modifikation oder gewerbliche Weiterverbreitung ist untersagt.
+            </p>
+          </section>
+
+          <section style="margin-bottom: 1.5rem;">
+            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">2. Hinweis zum Produkt (DIY-Bausatz)</h4>
+            <p>
+              Bei der Growbox "LisaPro" handelt es sich um einen technischen Bausatz. Die LisaPro Growbox ist ein Produkt von <strong>MutualGarden.de</strong>. Da der Zusammenbau, die Verkabelung und die Inbetriebnahme durch den Kunden (Endnutzer) erfolgt, liegt die Verantwortung für die elektrische Sicherheit und die bauliche Integrität vollständig beim ausführenden Nutzer.
+            </p>
+          </section>
+
+          <section style="margin-bottom: 1.5rem;">
+            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">3. Haftungsausschluss</h4>
+            <div style="background: rgba(0,0,0,0.2); padding: 0.75rem; border-radius: 12px; border-left: 3px solid var(--accent);">
+              <strong>WICHTIG:</strong> Die Nutzung dieser Software erfolgt auf eigene Gefahr ("as is"). Der Software-Entwickler (Martin Teske) sowie der Kooperationspartner (MutualGarden) übernehmen keinerlei Haftung für:
+              <ul style="margin-top: 0.5rem; margin-bottom: 0;">
+                <li>Schäden durch unsachgemäßen Zusammenbau des Bausatzes.</li>
+                <li>Sach- oder Folgeschäden (z. B. Brände, Wasserschäden, elektrische Defekte), die durch Fehlfunktionen der Hardware resultieren könnten.</li>
+                <li>Ernteausfälle oder das Absterben von Pflanzen.</li>
+              </ul>
+            </div>
+          </section>
+
+          <section style="margin-bottom: 1.5rem;">
+            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">4. Urheberrecht & Marken</h4>
+            <p>
+              Das Urheberrecht an der Steuerungs-Software liegt bei Martin Teske. Sämtliche Rechte am Gehäuse-Design sowie der Marke "LisaPro" liegen exklusiv bei <a href="https://mutualgarden.de" target="_blank">MutualGarden.de</a>.
+            </p>
+          </section>
+
+          <section>
+            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">Kontakt</h4>
+            <p>
+              Bei Fragen zur Software nutzen Sie bitte das Kontaktformular unter:<br>
+              <a href="https://martinteske-blog.de/kontakt/" target="_blank">martinteske-blog.de/kontakt/</a>
+            </p>
+          </section>
+        </div>
+        <footer style="display:flex; justify-content:flex-end; padding: .75rem 1rem;">
+          <button onclick="$('dlgLegal').close()">Schließen</button>
+        </footer>
+      </article>
+    </dialog>
   </body>
 </html>

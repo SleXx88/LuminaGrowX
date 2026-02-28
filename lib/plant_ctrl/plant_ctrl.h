@@ -95,7 +95,6 @@ public:
   // Phase/Modus
   void setStage(vpd_calc::GrowthStage stage);
   vpd_calc::GrowthStage getStage() const { return stage_; }
-  void setMode(DayMode mode);
 
   // Profi-Modus Einstellungen (NVS)
   void setPhaseSettings(vpd_calc::GrowthStage st, const PhaseModeSettings& s);
@@ -215,16 +214,6 @@ private:
       default: return 0;
     }
   }
-  static int idxMode(DayMode m) {
-    switch (m) {
-      case DayMode::Day:         return 0;
-      case DayMode::Night:       return 1;
-      case DayMode::NightSilent: return 2;
-      default: return 0;
-    }
-  }
-
-  // PhaseModeSettings& cur() { return settings_[idxStage(stage_)][idxMode(mode_)]; } // Entfernt da Profi-Modus anders strukturiert
 
   static float clamp01(float p) { if (p<0) return 0; if (p>100) return 100; return p; }
   static float clamp(float x, float a, float b) { return x<a? a : (x>b? b : x); }
@@ -234,6 +223,7 @@ private:
   void detectDoorOrTransient(float t_now, float rh_now, uint32_t now_ms);
   void updateFanSignFromDewpoints();
   void updateDoorState_(uint32_t now);
+  void setMode(DayMode mode);
 
   // Abstand/ToF/Stepper
   void distanceTick_(uint32_t now);
@@ -311,7 +301,6 @@ private:
   uint32_t holdUntilMs_ = 0;
 
   // Abstand / ToF / Stepper Laufzeit
-  bool     initialApproachDone_ = false;
   uint32_t lastTofReadMs_ = 0;
   uint32_t lastValidTofMs_ = 0; // Zeitstempel der letzten gültigen Messung (>= 0)
   uint32_t lastBackgroundTofMs_ = 0; // Zeitstempel der letzten periodischen Hintergrundmessung

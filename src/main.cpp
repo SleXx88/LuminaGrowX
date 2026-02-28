@@ -34,8 +34,6 @@
 using namespace vpd_calc;
 using namespace plant_ctrl;
 
-static GrowthStage CURRENT_STAGE = GrowthStage::Flowering;
-
 // Pins aus zentraler Config
 constexpr uint8_t FAN_PWM_PIN = lumina::pins::FAN_PWM;
 constexpr int I2C_SDA_1 = lumina::pins::I2C1_SDA;
@@ -79,34 +77,6 @@ static inline bool approxEq(float a, float b, float eps = 0.02f) {
   return fabsf(a - b) <= eps;
 }
 
-static void waitUntilStill(StepperCtrl& s, unsigned long stable_ms = 250, unsigned long timeout_ms = 60000) {
-  const float eps = 0.01f;
-  unsigned long t0 = millis();
-  float lastPos = s.getPositionMm();
-  unsigned long stableSince = millis();
-  for (;;) {
-    s.tick();
-    float p = s.getPositionMm();
-    if (fabsf(p - lastPos) <= eps) {
-      if (millis() - stableSince >= stable_ms) break;
-    } else {
-      stableSince = millis();
-      lastPos = p;
-    }
-    if (millis() - t0 > timeout_ms) {
-      Serial.println(F("[TEST] Timeout beim Warten auf Stillstand!"));
-      break;
-    }
-    delay(1);
-  }
-}
-
-static void printPos(StepperCtrl& s, const char* tag) {
-  Serial.printf("[POS] %s: %.2f mm\n", tag, s.getPositionMm());
-}
-
-// Versucht einen blockierten I2C-Bus zu befreien, indem SCL manuell getaktet wird.
-// Hilft, wenn ein Slave (z.B. VL53L0X) SDA auf LOW hält.
 static void recoverI2C(int sdaPin, int sclPin) {
   pinMode(sdaPin, INPUT_PULLUP);
   pinMode(sclPin, INPUT_PULLUP);
@@ -478,27 +448,24 @@ void loop()
       Serial.print(" | RTC:");
       Serial.print(rtcStr);
 
-      float tC_in = NAN, tC_out = NAN, rh_in = NAN, rh_out = NAN;
-      if (sht_in.read(tC_in, rh_in) && sht_out.read(tC_out, rh_out)) {
-        Serial.print(F(" | [INDOOR] Temp: "));
-        Serial.print(tC_in, 1);
-        Serial.print(F(" C, RH: "));
-        Serial.print(rh_in, 1);
-        Serial.print(F(" %, Taupunkt: "));
-        Serial.print(computeDewPoint(static_cast<double>(tC_in), static_cast<double>(rh_in)), 1);
-        Serial.print(F(" C, VPD: "));
-        Serial.print(computeVpd(static_cast<double>(tC_in), static_cast<double>(rh_in)), 3);
-        Serial.print(F(" kPa"));
+      Serial.print(F(" | [INDOOR] Temp: "));
+      Serial.print(controller.currentTemp(), 1);
+      Serial.print(F(" C, RH: "));
+      Serial.print(controller.currentRh(), 1);
+      Serial.print(F(" %, Taupunkt: "));
+      Serial.print(controller.dewPointIn(), 1);
+      Serial.print(F(" C, VPD: "));
+      Serial.print(controller.currentVpd(), 3);
+      Serial.print(F(" kPa"));
 
-        Serial.print(F(" | [OUTDOOR] Temp: "));
-        Serial.print(tC_out, 1);
-        Serial.print(F(" C, RH: "));
-        Serial.print(rh_out, 1);
-        Serial.print(F(" % | LED: "));
-        Serial.print(controller.currentLedPercentEffective(), 1);
-        Serial.print(F(" % | Fan: "));
-        Serial.println(controller.currentFanPercent(), 1);
-      }
+      Serial.print(F(" | [OUTDOOR] Temp: "));
+      Serial.print(controller.currentTempOut(), 1);
+      Serial.print(F(" C, RH: "));
+      Serial.print(controller.currentRhOut(), 1);
+      Serial.print(F(" % | LED: "));
+      Serial.print(controller.currentLedPercentEffective(), 1);
+      Serial.print(F(" % | Fan: "));
+      Serial.println(controller.currentFanPercent(), 1);
     } else {
       Serial.println(F("Reglung unterbrochen"));
     }
