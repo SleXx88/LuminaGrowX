@@ -65,22 +65,30 @@
       .brand-word { color: #ffffff; font-weight: 800; }
       .brand-pro { color: var(--accent); font-weight: 800; font-size: 0.55em; line-height: 1; vertical-align: super; position: relative; top: -0.25em; }
       header.hero p.subtitle { margin: 0.25rem 0 0; opacity: 0.85; color: var(--text-dim); }
+      
       button, [role="button"], .button { 
         background: rgba(20, 20, 22, 0.42); 
         color: var(--text); 
         border: 1px solid var(--border); 
         font-weight: 700; 
+        font-size: 1rem;
+        line-height: 1.2;
         padding: 0.55rem 0.9rem; 
         border-radius: var(--radius) !important;
-        text-decoration: none;
+        text-decoration: none !important;
         display: inline-flex;
         align-items: center;
+        justify-content: center;
         gap: 0.5rem;
+        transition: all 0.2s;
       }
+      button:hover, [role="button"]:hover, .button:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+      
       .dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #9ca3af; display: inline-block; }
       .dot.ok { background: var(--ok); }
       .dot.warn { background: var(--warn); }
       .dot.err { background: var(--err); }
+      
       .tech-card {
         padding: 0.75rem;
         background: var(--muted);
@@ -310,13 +318,11 @@
           </div>
 
         </div>
-        <footer style="display: flex; gap: 0.5rem; padding: 1rem;">
-          <a href="/" class="button" role="button">
-            <svg style="width:18px;height:18px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-            Zurück
-          </a>
-        </footer>
       </article>
+
+      <div style="display: flex; gap: 1rem; justify-content: center; margin-bottom: 1.5rem;">
+        <a href="/" class="button" style="min-width: 120px;">Zurück</a>
+      </div>
 
       <footer class="site" style="padding: 0.9rem 1.1rem; background: var(--glass); border: 1px solid var(--border); border-radius: var(--radius); backdrop-filter: blur(3px); margin-top: auto; margin-bottom: 1rem;">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
