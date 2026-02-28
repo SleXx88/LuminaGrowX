@@ -1373,8 +1373,12 @@ String WebCtrl::makeSetupStatusJson_() {
   mods["fs"] = hs.mod.fs_ok;
   if (tof_ && tof_->isOk()) {
     int mm = tof_->readAvgMm(5);
-    doc["tof_mm"] = mm;
+    if (mm >= 0) {
+      doc["tof_mm"] = mm;
+      doc["led_dist_mm"] = mm + lumina::plant::TOF_LED_OFFSET_MM;
+    }
     doc["tof_offset"] = (int)tof_->getOffsetMm();
+    doc["tof_led_offset"] = lumina::plant::TOF_LED_OFFSET_MM;
   }
   if (fan_) {
     doc["fan_rpm"] = fan_->getRPM();
@@ -1587,8 +1591,16 @@ String WebCtrl::makeStatusJson_() {
   mods["fs"] = hs.mod.fs_ok;
 
   doc["tof_offset"] = tof_cfg_.offset_mm;
+  doc["tof_led_offset"] = lumina::plant::TOF_LED_OFFSET_MM;
   if (ctrl_) {
-    doc["tof_mm"] = ctrl_->lastTofMm();
+    int raw = ctrl_->lastTofMm();
+    if (raw >= 0) {
+      doc["tof_mm"] = raw;
+      doc["led_dist_mm"] = raw + lumina::plant::TOF_LED_OFFSET_MM;
+    } else {
+      doc["tof_mm"] = nullptr;
+      doc["led_dist_mm"] = nullptr;
+    }
   }
 
   // Grow block
@@ -1724,8 +1736,16 @@ String WebCtrl::makeInfoJson_() {
   doc["esp_temp"] = isnan(chipTemp) ? 0.0f : (float)roundf(chipTemp * 10.0f) / 10.0f;
 
   doc["tof_offset"] = tof_cfg_.offset_mm;
+  doc["tof_led_offset"] = lumina::plant::TOF_LED_OFFSET_MM;
   if (ctrl_) {
-    doc["tof_mm"] = ctrl_->lastTofMm();
+    int raw = ctrl_->lastTofMm();
+    if (raw >= 0) {
+      doc["tof_mm"] = raw;
+      doc["led_dist_mm"] = raw + lumina::plant::TOF_LED_OFFSET_MM;
+    } else {
+      doc["tof_mm"] = nullptr;
+      doc["led_dist_mm"] = nullptr;
+    }
   }
   
   String out; serializeJson(doc, out); return out;

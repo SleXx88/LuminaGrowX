@@ -61,11 +61,14 @@ bool ToFCtrl::begin(TwoWire &wire, uint8_t i2cAddr, int8_t xshutPin) {
   _w = &wire;
   _addr = i2cAddr;
   _xshut = xshutPin;
-  // Falls XSHUT definiert ist, aktiviere den Sensor
+  // Falls XSHUT definiert ist, aktiviere den Sensor mit einem Hardware-Reset
   if (_xshut >= 0) {
+    if (_debug) Serial.printf("[ToF] Startup-Reset via XSHUT (Pin %d)...\n", _xshut);
     pinMode(_xshut, OUTPUT);
+    digitalWrite(_xshut, LOW);
+    delay(20); // Reset-Zeit
     digitalWrite(_xshut, HIGH);
-    delay(3);
+    delay(50); // Längere Boot-Zeit abwarten nach Power-Up
   }
   _ok = initSensor(false);
   return _ok;

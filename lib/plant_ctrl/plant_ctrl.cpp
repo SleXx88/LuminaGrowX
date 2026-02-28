@@ -53,6 +53,7 @@ void PlantCtrl::begin(SHT41Ctrl& sensorIndoor,
   }
 
   lastMs_    = millis();
+  lastBackgroundTofMs_ = lastMs_; 
   lastFanOut_ = fanOut_ = profiPhases_[idxStage(stage_)].fanExhaustMin;
   // LED auf Basiswert setzen
   ledOut_ = profiPhases_[idxStage(stage_)].ledStart;
@@ -404,6 +405,7 @@ bool PlantCtrl::update() {
       if (pPin >= 0) digitalWrite(pPin, LOW);
     }
 
+    distanceTick_(now);
     return true;
   }
 
@@ -440,6 +442,8 @@ bool PlantCtrl::update() {
     fan_->setPercent(fanOut_);
     if (fan2_) fan2_->setPercent(fanOut_);
     if (fan3_) fan3_->setPercent(0.0f); // LED Lüfter aus bei Trocknung
+    
+    distanceTick_(now);
     return true;
   }
 
@@ -939,20 +943,22 @@ void PlantCtrl::distanceTick_(uint32_t now) {
 
   // --- PERIODISCHE HINTERGRUND-MESSUNG (für UI) ---
   if (!adjustActive_ && !step_->status().isMoving) {
-    if (now - lastBackgroundTofMs_ >= 60000) { // alle 60s
+    // Wenn Tür zu: alle 30s messen für UI. Wenn Tür offen: alle 60s (Sicherheit).
+    uint32_t bgInterval = lastDoorClosed_ ? 30000 : 60000;
+    if (now - lastBackgroundTofMs_ >= bgInterval) { 
       lastBackgroundTofMs_ = now;
-      tof_->enable();
+      // Wichtig: Da der Sensor im Standby aus war, müssen wir reinit() rufen,
+      // damit die Konfiguration (Long Range etc.) wieder geladen wird.
+      tof_->reinit(); 
+      delay(500); // Sensor Zeit zum Booten geben (500ms wie im Setup)
       int v = tof_->readRawMm();
       if (v >= 0) {
         lastTofMm_ = v;
         lastValidTofMs_ = now;
+        Serial.printf("[CTRL] Standby-ToF Messung: %d mm\n", v);
+      } else {
+        Serial.println(F("[CTRL] Standby-ToF Messung fehlgeschlagen"));
       }
-      tof_->disable();
-      // Serial.printf("[CTRL] Hintergrund-ToF: %d mm\n", v);
-    }
-    
-    // Sicherstellen dass ToF aus ist, wenn nicht aktiv
-    if (tof_->isOk()) {
       tof_->disable();
     }
     return;

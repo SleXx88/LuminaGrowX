@@ -91,6 +91,10 @@
       }
       .tech-label { font-size: 0.7rem; color: var(--text-dim); }
       .tech-val { font-size: 1rem; font-weight: 600; color: var(--text); }
+      .tech-val.ok { color: var(--ok); }
+      .tech-val.warn { color: var(--warn); }
+      .tech-val.err { color: var(--err); }
+      
       .section-title {
         font-size: 0.75rem; 
         font-weight: 600; 
@@ -134,7 +138,7 @@
         <header><h2>System-Status</h2></header>
         <div class="content" style="padding: 1rem; display: grid; gap: 1.5rem;">
           
-          <!-- Sensoren -->
+          <!-- Sensoren & Klima -->
           <div>
             <div class="section-title">
               <svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>
@@ -161,28 +165,38 @@
                 <div class="tech-label">VPD / Taupunkt</div>
                 <div class="tech-val mono"><span id="valVpd">-</span> / <span id="valDew">-</span></div>
               </div>
+            </div>
+          </div>
+
+          <!-- ToF Sensor -->
+          <div>
+            <div class="section-title" style="color: #10b981;">
+              <svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h20"/><path d="M12 2v20"/><path d="m4.93 4.93 14.14 14.14"/><path d="m4.93 19.07 14.14-14.14"/></svg>
+              <span>ToF Sensor (Abstand)</span>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem;">
+              <div class="tech-card">
+                <div class="tech-label">LED-Abstand (Effektiv)</div>
+                <div class="tech-val mono" id="valLedDist">- mm</div>
+              </div>
               <div class="tech-card">
                 <div class="tech-label">ToF Abstand (Roh)</div>
                 <div class="tech-val mono" id="valTof">- mm</div>
               </div>
+              <div class="tech-card">
+                <div class="tech-label">ToF Offset</div>
+                <div class="tech-val mono" id="valTofOff">- mm</div>
+              </div>
             </div>
           </div>
 
-          <!-- Stepper & LED -->
+          <!-- Mechanik (Z-Achse) -->
           <div>
             <div class="section-title" style="color: #60a5fa;">
-              <svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 10h14"/><path d="M5 14h14"/></svg>
-              <span>Aktorik & Mechanik</span>
+              <svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+              <span>Mechanik (Z-Achse)</span>
             </div>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem;">
-              <div class="tech-card">
-                <div class="tech-label">LED Dimmer</div>
-                <div class="tech-val mono" id="valLed">- %</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Lüfter Speed (1/2/3)</div>
-                <div class="tech-val mono" id="valFans">- / - / -</div>
-              </div>
               <div class="tech-card">
                 <div class="tech-label">Stepper Position</div>
                 <div class="tech-val mono" id="valStepPos">- mm</div>
@@ -195,13 +209,49 @@
                 <div class="tech-label">Stepper Status</div>
                 <div class="tech-val" id="valStepStatus">-</div>
               </div>
+            </div>
+          </div>
+
+          <!-- Lüfter-System -->
+          <div>
+            <div class="section-title" style="color: #fb923c;">
+              <svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5Z"/><path d="M12 12c0 2.76 2.24 5 5 5s5-2.24 5-5-2.24-5-5-5-5 2.24-5 5Z"/><path d="M12 12c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5Z"/><path d="M12 12c0-2.76-2.24-5-5-5s-5 2.24-5 5 2.24 5 5 5 5-2.24 5-5Z"/></svg>
+              <span>Lüfter-System</span>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem;">
               <div class="tech-card">
-                <div class="tech-label">ToF Offset</div>
-                <div class="tech-val mono" id="valTofOff">- mm</div>
+                <div class="tech-label">Lüfter 1 (Abluft)</div>
+                <div class="tech-val mono" id="valFan1">-</div>
               </div>
               <div class="tech-card">
-                <div class="tech-label">Gehäuse-Höhe</div>
-                <div class="tech-val mono" id="valCabinet">- cm</div>
+                <div class="tech-label">Lüfter 2 (Abluft 2)</div>
+                <div class="tech-val mono" id="valFan2">-</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Lüfter 3 (Umluft)</div>
+                <div class="tech-val mono" id="valFan3">-</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Aktoren & Gehäuse -->
+          <div>
+            <div class="section-title" style="color: #a78bfa;">
+              <svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 10h14"/><path d="M5 14h14"/></svg>
+              <span>Aktoren & Gehäuse-Status</span>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem;">
+              <div class="tech-card">
+                <div class="tech-label">LED Dimmer</div>
+                <div class="tech-val mono" id="valLed">- %</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Tür-Status</div>
+                <div class="tech-val" id="valDoor">-</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Pumpe (Luft)</div>
+                <div class="tech-val mono" id="valPump">-</div>
               </div>
             </div>
           </div>
@@ -224,6 +274,10 @@
               <div class="tech-card">
                 <div class="tech-label">Signalstärke (RSSI)</div>
                 <div class="tech-val mono" id="valRssi">- dBm</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Gehäuse-Höhe</div>
+                <div class="tech-val mono" id="valCabinet">- cm</div>
               </div>
               <div class="tech-card">
                 <div class="tech-label">Uptime</div>
@@ -268,7 +322,7 @@
         <header><h3>Lizenzen & Rechtliches</h3></header>
         <div class="content">
           <p style="font-size: 0.85rem; opacity: 0.9;">
-            LuminaGrowX ist <strong>kostenlose Software</strong> für private Zwecke. Die Nutzung erfolgt auf eigene Gefahr.
+            LuminaGrowX is <strong>kostenlose Software</strong> für private Zwecke. Die Nutzung erfolgt auf eigene Gefahr.
           </p>
           <div style="background: rgba(0,0,0,0.2); padding: 0.75rem; border-radius: 12px; font-size: 0.8rem; border-left: 3px solid var(--accent);">
             <strong>Haftungsausschluss:</strong> Der Entwickler übernimmt keine Haftung für Sachschäden (z. B. durch Fehlsteuerung der Hardware, Brände oder Wasserschäden), die durch die Nutzung dieser Software entstehen könnten.
@@ -323,10 +377,16 @@
         
         $("valLed").textContent = (s.light_pct != null ? s.light_pct.toFixed(1) : "0.0") + " % (" + (s.light_on ? "AN" : "AUS") + ")";
         
-        const f1 = (s.fan_pct || 0).toFixed(0) + " % (" + (s.fan_rpm || 0) + " RPM)";
-        const f2 = (s.fan2_pct || 0).toFixed(0) + " % (" + (s.fan2_rpm || 0) + " RPM)";
-        const f3 = (s.fan3_pct || 0).toFixed(0) + " %";
-        $("valFans").textContent = f1 + " / " + f2 + " / " + f3;
+        // Lüfter-Kacheln
+        $("valFan1").textContent = (s.fan_pct || 0).toFixed(0) + " % (" + (s.fan_rpm || 0) + " RPM)";
+        $("valFan2").textContent = (s.fan2_pct || 0).toFixed(0) + " % (" + (s.fan2_rpm || 0) + " RPM)";
+        $("valFan3").textContent = (s.fan3_pct || 0).toFixed(0) + " %" + (s.fan3_rpm != null ? " (" + s.fan3_rpm + " RPM)" : "");
+
+        // Tür & Pumpe
+        $("valDoor").textContent = s.door_open ? "OFFEN" : "Geschlossen";
+        $("valDoor").className = "tech-val " + (s.door_open ? "warn" : "ok");
+        $("valPump").textContent = s.pump_on ? "AN" : "AUS";
+        $("valPump").className = "tech-val " + (s.pump_on ? "ok" : "");
         
         $("valIp").textContent = s.ip || "-";
         $("valSsid").textContent = s.ssid || (s.wifi_connected ? "Verbunden" : "Nicht verbunden");
@@ -336,6 +396,7 @@
         $("valFw").textContent = s.fw || "-";
         $("valBuild").textContent = s.build || "-";
 
+        if (s.led_dist_mm != null) $("valLedDist").textContent = s.led_dist_mm + " mm";
         if (s.tof_mm != null) $("valTof").textContent = s.tof_mm + " mm";
         if (s.tof_offset != null) $("valTofOff").textContent = s.tof_offset + " mm";
 
@@ -343,15 +404,17 @@
 
         if (s.ap && s.ap.ssid && s.ap.ip) { $("apInfo").textContent = "AP: " + s.ap.ssid + " @ " + s.ap.ip; }
 
-        // ToF & Stepper (some data might need /api/setup/status if missing from /api/status)
+        // Stepper Status
         if (s.stepper) {
            $("valStepPos").textContent = s.stepper.pos_mm != null ? s.stepper.pos_mm.toFixed(1) + " mm" : "-";
            $("valStepMax").textContent = s.stepper.max_travel_mm != null ? s.stepper.max_travel_mm.toFixed(1) + " mm" : "-";
            let st = "Bereit";
-           if (s.stepper.homing) st = "Homing...";
-           else if (s.stepper.moving) st = "Fährt...";
-           if (!s.stepper.uart_ok) st += " (UART Fehler!)";
+           let stClass = "ok";
+           if (s.stepper.homing) { st = "Homing..."; stClass = "warn"; }
+           else if (s.stepper.moving) { st = "Fährt..."; stClass = "warn"; }
+           if (!s.stepper.uart_ok) { st += " (UART Fehler!)"; stClass = "err"; }
            $("valStepStatus").textContent = st;
+           $("valStepStatus").className = "tech-val " + stClass;
         }
 
         // Health Modules
@@ -388,34 +451,13 @@
         }
       }
 
-      async function fetchExtra() {
-        try {
-          const r = await fetch("/api/setup/status");
-          if (r.ok) {
-            const extra = await r.json();
-            if (extra.tof_mm != null) $("valTof").textContent = extra.tof_mm + " mm";
-            if (extra.tof_offset != null) $("valTofOff").textContent = extra.tof_offset + " mm";
-            if (extra.stepper && !liveStatusHasStepper) {
-               $("valStepPos").textContent = extra.stepper.pos_mm.toFixed(1) + " mm";
-               $("valStepMax").textContent = extra.stepper.max_travel_mm.toFixed(1) + " mm";
-               let st = extra.stepper.homing ? "Homing..." : (extra.stepper.moving ? "Fährt..." : "Bereit");
-               if (!extra.stepper.uart_ok) st += " (UART Error)";
-               $("valStepStatus").textContent = st;
-            }
-          }
-        } catch(e) {}
-      }
-
-      let liveStatusHasStepper = false;
       async function refresh() {
         try {
           const r = await fetch("/api/status");
           if (r.ok) {
             const s = await r.json();
-            if (s.stepper) liveStatusHasStepper = true;
             updateUI(s);
           }
-          await fetchExtra();
         } catch(e) {}
       }
 

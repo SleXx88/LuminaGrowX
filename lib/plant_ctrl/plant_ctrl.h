@@ -199,7 +199,8 @@ public:
     double dewPointIn()  const { return dpIn_; }
     double dewPointOut() const { return dpOut_; }
   
-    int    lastTofMm()   const { return lastTofMm_; }
+    void setInitialTofMm(int mm) { lastTofMm_ = mm; lastValidTofMs_ = millis(); }
+    int lastTofMm() const { return lastTofMm_; }
   
     int8_t fanVpdSign()  const { return fanSign_; }
 

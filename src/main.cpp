@@ -217,7 +217,20 @@ void setup()
   // ToF aktivieren und starten mit XSHUT Pin
   bool ok = tof.begin(Wire1, 0x29, lumina::pins::TOF_XSHUT);
   tof.setDebug(true); // Debugging für ToF-Sensor aktivieren
-  Serial.println(ok ? F("[ToF] Init OK") : F("[ToF] Init FAILED"));
+  if (ok) {
+    Serial.println(F("[ToF] Init OK, warte auf Stabilisierung..."));
+    delay(500); // Sensor Zeit geben (Bootup-Time)
+    int initialDist = tof.readRawMm();
+    if (initialDist >= 0) {
+      Serial.printf("[ToF] Initial-Distanz: %d mm\n", initialDist);
+      // Den Wert direkt an den Controller übergeben, damit das UI sofort Daten hat
+      controller.setInitialTofMm(initialDist);
+    } else {
+      Serial.printf("[ToF] Sofort-Messung noch nicht bereit/Out-of-Range: %d\n", initialDist);
+    }
+  } else {
+    Serial.println(F("[ToF] Init FAILED"));
+  }
   health::set_tof(ok, ok ? String("") : F("ToF Init fehlgeschlagen"));
 
   // SHT41 initialisieren

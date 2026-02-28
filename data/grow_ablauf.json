@@ -15,8 +15,8 @@
     "sunsetMin": 20,
     "vpdMin": 0.4,
     "vpdMax": 0.8,
-    "fanExhaustMin": 20,
-    "fanExhaustMax": 60
+    "fanExhaustMin": 10,
+    "fanExhaustMax": 40
   },
   {
     "phase": "Vegetative",
