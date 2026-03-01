@@ -221,7 +221,7 @@
         </div>
         <div class="wizard-content">
           <div class="instruction">
-            Vergib einen Namen für Deine Box (z.B. "Box1"). Keine Leerzeichen verwenden.
+            Vergib einen Namen für Deine Box (z.B. "LisaPro"). Verwende bitte keine Leerzeichen.
           </div>
           <div class="btn-row">
             <input id="deviceName" type="text" maxlength="15" placeholder="BoxName" style="margin:0; font-size: 0.9rem;" />
@@ -274,7 +274,7 @@
         </div>
         <div class="wizard-content">
           <div class="instruction">
-            Prüfe den Außensensor (CH 2B). Hauche ihn kurz an, um eine Reaktion zu provozieren.
+            Prüfe den Außensensor (Klemme CH 2B). Hauche ihn kurz an, um eine Reaktion zu provozieren.
           </div>
           <div style="text-align: center; font-size: 1.5rem; padding: 1rem; font-weight: bold;" id="shtOut">-</div>
           <div style="text-align: center;">
@@ -298,7 +298,7 @@
         </div>
         <div class="wizard-content">
           <div class="instruction">
-            Prüfe den Innensensor (CH 1A). Er sollte im Schatten der Pflanzen positioniert sein.
+            Prüfe den Innensensor (Klemme CH 1A). Hauche ihn kurz an, um eine Reaktion zu provozieren.
           </div>
           <div style="text-align: center; font-size: 1.5rem; padding: 1rem; font-weight: bold;" id="shtIn">-</div>
           <div style="text-align: center;">
@@ -322,7 +322,7 @@
         </div>
         <div class="wizard-content">
           <div class="instruction">
-            Teste nacheinander alle drei Lüfter auf Funktion.
+            Teste nacheinander alle drei Lüfter auf Funktion. Du solltest die Luftbewegung spüren können. Lüfter 1 (Klemme FAN1) und 2 (Klemme FAN2) sind für die Abluft, Lüfter 3 (Klemme LOAD1) steuert die LED-Umluft.
           </div>
           
           <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 15px;">
@@ -399,7 +399,7 @@
         </div>
         <div class="wizard-content">
           <div class="instruction">
-            Kalibriere den Sensor (CH 2A). Setze das 50mm Werkzeug auf den Sensor.
+            Kalibriere den Sensor (Klemme CH 2A). Setze das 50mm Kalibrierungs-Werkzeug auf den Sensor.
           </div>
           
           <div style="text-align: center; margin-bottom: 1rem;">
@@ -407,10 +407,10 @@
             <div id="tofExisting" style="font-size: 0.75rem; opacity: 0.6; display: none;">Offset: <span id="valTofOffExisting">-</span></div>
           </div>
 
-          <label><input type="checkbox" id="cb_tof_1" /> 1. Werkzeug positioniert</label>
+          <label><input type="checkbox" id="cb_tof_1" /> 1. Ist das Kalibrierungs-Werkzeug aufgesteckt?</label>
           <button id="tofCal" class="primary" style="width: 100%;" disabled>2. Kalibrierung ausführen</button>
           <div id="tofMsg" style="text-align: center; font-size: 0.75rem; margin-top: 0.5rem;">-</div>
-          <label style="margin-top: 0.75rem;"><input type="checkbox" id="cb_tof_2" disabled /> 3. Werkzeug entfernt</label>
+          <label style="margin-top: 0.75rem;"><input type="checkbox" id="cb_tof_2" disabled /> 3. Jetzt Kalibrierungs-Werkzeug entfernen!</label>
 
           <div class="checklist-box">
             <label><input type="checkbox" id="cb_tof" /> Sensor ist kalibriert</label>
@@ -430,7 +430,7 @@
         </div>
         <div class="wizard-content">
           <div class="instruction">
-            Die LED-Plattform kalibriert sich selbst. Sie fährt zum oberen und unteren Anschlag.
+            Die LED-Plattform kalibriert sich selbst. Sie fährt zuerst zum oberen Anschlag, dann zum unteren Anschlag und abschließend nach oben zur Nullposition. Nach Abschluss der Referenzfahrt kannst Du mit den Test-Buttons die Funktion prüfen.
           </div>
           
           <button id="stepHome" class="primary" style="width: 100%; padding: 0.75rem;">Referenzfahrt starten</button>
@@ -464,7 +464,7 @@
         </div>
         <div class="wizard-content">
           <div class="instruction">
-            Prüfe die Schalter für die Tür (CON2) und den Wasserpegel (CON1).
+            Prüfe die Schalter für die Tür (CON2) und den Wasserpegelschalter (CON1).
           </div>
           
           <div style="display: grid; gap: 0.75rem;">
@@ -474,7 +474,7 @@
 
           <div class="checklist-box">
             <label><input type="checkbox" id="cb_door" /> Tür-Kontakt reagiert</label>
-            <label><input type="checkbox" id="cb_water" /> Wasserpegel-Sensor OK</label>
+            <label><input type="checkbox" id="cb_water" /> Wasserpegelschalter reagiert</label>
           </div>
         </div>
         <div class="wizard-footer">
@@ -491,7 +491,7 @@
         </div>
         <div class="wizard-content">
           <div class="instruction">
-            Testlauf der Luftpumpe (LOAD2). Prüfe die Spannungseinstellung (Jumper 5V/12V).
+            Führe einen Testlauf der Luftpumpe (LOAD2) durch. Achte darauf, die Jumper für die korrekte Betriebsspannung (5V oder 12V) entsprechend zu setzen.
           </div>
           <div class="btn-row">
             <button id="pumpOff" class="secondary">Aus</button>
@@ -515,7 +515,7 @@
         </div>
         <div class="wizard-content">
           <div class="instruction">
-            Verbinde LisaPro mit Deinem Heimnetzwerk. Ohne WLAN funktionieren keine Updates.
+            Verbinde LisaPro mit Deinem Heimnetzwerk per WLAN. Ohne WLAN und Internet funktionieren keine OTA-Updates.
           </div>
 
           <div id="wifiStatusPill" class="status-pill" style="margin-bottom: 1rem; border: 1px solid var(--border);">
@@ -563,7 +563,7 @@
           <div style="font-size: 3rem; color: var(--ok); margin-bottom: 1rem;">✓</div>
           <h3>Alles bereit!</h3>
           <p style="font-size: 0.9rem;">LisaPro ist nun vollständig konfiguriert und bereit für Deinen ersten Grow.</p>
-          <p style="font-size: 0.9rem;">Mit dem Klick auf den Button unten startet das System neu und beginnt mit der Regelung.</p>
+          <p style="font-size: 0.9rem;">Mit dem Klick auf "Abschließen & Neustart" startet das System neu und du wirst automatisch auf die Hauptseite weitergeleitet. Sollte dies nicht passieren, gelangs du über http://lisapro.local/ automatisch auf die Hauptseite.</p>
         </div>
         <div class="wizard-footer">
           <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
