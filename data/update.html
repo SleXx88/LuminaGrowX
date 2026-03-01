@@ -179,6 +179,16 @@
               <button id="btnRunRemote" class="primary" style="flex: 1; min-width: 180px; display:none;">Jetzt online updaten</button>
             </div>
 
+            <!-- Progress & Log -->
+            <div id="progressArea" style="display:none;" class="progress-container">
+              <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
+                <small id="phaseLabel" class="dim" style="font-weight: 700; color: var(--accent);">Bereit</small>
+                <small id="progText" class="mono">-</small>
+              </div>
+              <progress id="prog" max="100" value="0"></progress>
+              <pre id="log"></pre>
+            </div>
+
             <!-- Update Info (Hidden by default) -->
             <div id="updateInfo" style="display:none; padding: 1rem; background: rgba(34, 197, 94, 0.08); border: 1px solid var(--ok); border-radius: 12px;">
               <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -200,18 +210,6 @@
                 <div id="currentChangelogText" class="changelog-box">Lade lokales Changelog...</div>
               </div>
             </details>
-
-            <hr />
-
-            <!-- Progress & Log -->
-            <div id="progressArea" style="display:none;" class="progress-container">
-              <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
-                <small id="phaseLabel" class="dim" style="font-weight: 700; color: var(--accent);">Bereit</small>
-                <small id="progText" class="mono">-</small>
-              </div>
-              <progress id="prog" max="100" value="0"></progress>
-              <pre id="log"></pre>
-            </div>
 
             <!-- Manual Upload -->
             <details>

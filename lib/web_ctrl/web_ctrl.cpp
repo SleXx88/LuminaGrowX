@@ -630,7 +630,7 @@ void WebCtrl::loop() {
       lastUpdateCheckMs_ = now;
       updateCheckJobRunning_ = true;
       Serial.println(F("[WEB] Starte Hintergrund-Update-Check..."));
-      xTaskCreatePinnedToCore(&WebCtrl::updateCheckTaskTrampoline_, "upd_check", 6144, this, 1, nullptr, 0);
+      xTaskCreatePinnedToCore(&WebCtrl::updateCheckTaskTrampoline_, "upd_check", 8192, this, 1, nullptr, 0);
     }
   }
 }
@@ -2044,9 +2044,15 @@ bool WebCtrl::downloadToFile_(const String& url, const char* path) {
   for (int hop = 0; hop < 5; ++hop) {
     if (!http.begin(client, current)) { updateErr_ = "http begin failed"; return false; }
     
-    // Auth nur mitschicken, wenn wir noch auf GitHub-Domain sind
-    if (current.indexOf("github.com") >= 0 && strlen(lumina::secrets::GITHUB_TOKEN) > 10) {
-      http.addHeader("Authorization", "Bearer " + String(lumina::secrets::GITHUB_TOKEN));
+    // Auth und Accept nur mitschicken, wenn wir auf GitHub-Domain sind
+    if (current.indexOf("github.com") >= 0) {
+      if (strlen(lumina::secrets::GITHUB_TOKEN) > 10) {
+        http.addHeader("Authorization", "Bearer " + String(lumina::secrets::GITHUB_TOKEN));
+      }
+      // Für API-Asset-Downloads ist dieser Header zwingend für private Repos
+      if (current.indexOf("api.github.com") >= 0) {
+        http.addHeader("Accept", "application/octet-stream");
+      }
     }
     
     http.setUserAgent("LuminaGrowX");
@@ -2057,7 +2063,7 @@ bool WebCtrl::downloadToFile_(const String& url, const char* path) {
       http.end();
       if (!loc.length()) { updateErr_ = "redirect without location"; return false; }
       current = loc;
-      continue; // nÃ¤chsten Hop versuchen
+      continue; // nächsten Hop versuchen
     }
     if (code != 200) { updateErr_ = String("http code ")+String(code); http.end(); return false; }
 
@@ -2264,8 +2270,21 @@ bool WebCtrl::ghLatestTarUrl_(String& outUrl, String& outLatestTag, String& outC
     if (!err) {
       outLatestTag = String((const char*)doc["tag_name"]);
       outChangelog = String((const char*)doc["body"]);
-      // Construct stable latest-download URL with fixed asset name
-      outUrl = String("https://github.com/") + owner + "/" + repo + "/releases/latest/download/" + asset;
+      
+      // Suche das Asset in der Liste
+      JsonArray assets = doc["assets"].as<JsonArray>();
+      for (JsonVariant v : assets) {
+        String name = String((const char*)v["name"]);
+        if (name == asset) {
+          outUrl = String((const char*)v["url"]); // Dies ist die API-URL (api.github.com/repos/.../assets/...)
+          break;
+        }
+      }
+      
+      // Fallback auf die statische URL, falls Asset nicht gefunden wurde (für öffentliche Repos oft ausreichend)
+      if (outUrl.length() == 0) {
+        outUrl = String("https://github.com/") + owner + "/" + repo + "/releases/latest/download/" + asset;
+      }
     }
   }
   http.end();
