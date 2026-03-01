@@ -103,15 +103,21 @@
         background: rgba(255, 255, 255, 0.03);
         border: 1px solid var(--border);
         border-radius: 12px;
-        padding: 0.75rem;
+        padding: 1rem;
         font-size: 0.85rem;
-        max-height: 250px;
+        max-height: 350px;
         overflow: auto;
         margin-top: 0.5rem;
-        white-space: pre-wrap;
         color: var(--text-dim);
-        line-height: 1.4;
+        line-height: 1.6;
       }
+      .changelog-box h2 { font-size: 1.1rem; margin: 1.2rem 0 0.5rem; color: var(--text); border-bottom: 1px solid var(--border); padding-bottom: 0.2rem; }
+      .changelog-box h3 { font-size: 1rem; margin: 1rem 0 0.4rem; color: var(--accent); }
+      .changelog-box h4 { font-size: 0.9rem; margin: 0.8rem 0 0.3rem; color: var(--text); font-weight: 700; }
+      .changelog-box ul { padding-left: 1.2rem; margin-bottom: 1rem; list-style-type: disc; }
+      .changelog-box li { margin-bottom: 0.25rem; }
+      .changelog-box strong { color: var(--text); }
+      .changelog-box p { margin-bottom: 0.75rem; }
 
       details {
         background: rgba(255, 255, 255, 0.02);
@@ -328,6 +334,21 @@
         return match ? match[1].trim() : text;
       }
 
+      function mdToHtml(md) {
+        if (!md) return '';
+        let html = md
+          .replace(/^## (.*$)/gm, '<h2>$1</h2>')
+          .replace(/^### (.*$)/gm, '<h3>$1</h3>')
+          .replace(/^#### (.*$)/gm, '<h4>$1</h4>')
+          .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+          .replace(/^\* (.*$)/gm, '<li>$1</li>')
+          .replace(/^- (.*$)/gm, '<li>$1</li>');
+        
+        html = html.replace(/(<li>.*<\/li>)/gs, '<ul>$1</ul>');
+        html = html.replace(/\n\n/g, '</p><p>');
+        return html;
+      }
+
       async function init() {
         try {
           const r = await fetch('/api/status');
@@ -346,13 +367,13 @@
             expectedFw = j.update.latest;
             
             fetch('/api/update/check').then(res => res.json()).then(cj => {
-              if (cj.changelog) $('newChangelogText').textContent = cj.changelog;
+              if (cj.changelog) $('newChangelogText').innerHTML = mdToHtml(cj.changelog);
               else $('newChangelogText').textContent = 'Keine Details verfügbar.';
             }).catch(() => {});
           }
           
           fetch('/CHANGELOG.md').then(res => res.text()).then(text => {
-            $('currentChangelogText').textContent = extractVersionNotes(text, currentFwVer);
+            $('currentChangelogText').innerHTML = mdToHtml(extractVersionNotes(text, currentFwVer));
           }).catch(() => {
             $('currentChangelogText').textContent = "Lokales Changelog nicht gefunden.";
           });
@@ -375,25 +396,17 @@
         fetch('/api/update/progress').then(r => r.json()).then(j => {
           $('progressArea').style.display = 'block';
           phaseLabel.textContent = phaseText(j.phase);
-          
           if (j.msg) addLog(j.msg);
-          
           let pct = -1, txt = '-';
           if (j.download && j.download.pct >= 0) { pct = j.download.pct; txt = `${j.download.sofar} / ${j.download.total} Bytes`; }
           if (j.apply && j.apply.pct >= 0) { pct = Math.max(pct, j.apply.pct); txt = `Anwenden: ${j.apply.pct}%`; }
-          
           if (pct >= 0) { prog.value = pct; progText.textContent = txt; }
-          
           if (!j.running) {
             if (j.ok) {
               addLog('Update erfolgreich abgeschlossen.');
               if (j.fwUpdated) { addLog('Gerät startet neu...'); waitForReboot(expectedFw); }
-            } else if (j.error) {
-              addLog('Fehler: ' + j.error);
-            }
-          } else {
-            setTimeout(pollProgress, 500);
-          }
+            } else if (j.error) { addLog('Fehler: ' + j.error); }
+          } else { setTimeout(pollProgress, 500); }
         }).catch(() => setTimeout(pollProgress, 1000));
       }
 
@@ -405,9 +418,7 @@
             if (j.build !== preBuild || (j.uptime_s && j.uptime_s < 30) || attempts > 5) {
               location.href = '/';
             } else { setTimeout(ping, 2000); }
-          }).catch(() => {
-            setTimeout(ping, 2000);
-          });
+          }).catch(() => { setTimeout(ping, 2000); });
         };
         setTimeout(ping, 5000);
       }
@@ -421,7 +432,7 @@
             $('updateInfo').style.display = 'block';
             $('btnRunRemote').style.display = 'inline-block';
             $('latestVerBadge').textContent = j.latest;
-            $('newChangelogText').textContent = j.changelog || 'Keine Details verfügbar.';
+            $('newChangelogText').innerHTML = mdToHtml(j.changelog) || 'Keine Details verfügbar.';
             expectedFw = j.latest;
             addLog(`Update auf ${j.latest} verfügbar.`);
           } else {
@@ -449,7 +460,6 @@
         const fd = new FormData(); fd.append('package', f);
         addLog('Manuelles Update gestartet...');
         $('progressArea').style.display = 'block';
-        
         const xhr = new XMLHttpRequest();
         xhr.open('POST', '/api/update/upload');
         xhr.upload.onprogress = (ev) => {
