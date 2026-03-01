@@ -2,7 +2,7 @@
 
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
-## [V1.0.8.1] - 2026-02-27
+## [V1.0.9] - 2026-03-01
 ### Update-System & Internet-Stabilität
 *   **Update-UI Synchronisierung:** Manuelle Update-Prüfungen aktualisieren nun sofort das Status-Badge auf der Startseite und die MQTT-Entitäten in Home Assistant.
 *   **Robuste Internet-Prüfung:** Die Erkennung der Internetverbindung wurde unempfindlicher gegenüber sporadischen Paketverlusten gemacht (3-fache Bestätigung vor Statuswechsel zu Offline).
