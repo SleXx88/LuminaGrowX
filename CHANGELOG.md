@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
+## [V1.1.0] - 2026-03-05
+### Besseres Bediengefühl & Stabilere Einstellungen
+*   **Abstands-Fix:** Wenn du im Profi-Modus den Abstand deiner Lampe einstellst, merkt sich die Box den Wert jetzt sofort. Vorher ist er manchmal wieder auf 100mm zurückgesprungen – das ist nun behoben.
+*   **Kein Datenverlust mehr:** Alle Änderungen an LED-Leistung, Abstand oder Klima-Werten werden jetzt in dem Moment gespeichert, in dem du sie eintippst. So gehen keine Einstellungen mehr verloren, wenn sich die Anzeige im Hintergrund aktualisiert.
+*   **Präzisere Steuerung:** Du kannst deine Zielwerte jetzt noch genauer einstellen (z.B. für die Luftfeuchtigkeit/VPD) und die Lampen bei Bedarf auch komplett auf 0% dimmen.
+*   **Sicheres Speichern:** Auch die Licht-Zeiten und die Pumpe werden nun zuverlässiger übernommen, damit deine Phasen-Planung immer exakt so läuft, wie du es eingestellt hast.
+
 ## [V1.0.9] - 2026-03-01
 ### Update-System & Internet-Stabilität
 *   **Update-UI Synchronisierung:** Manuelle Update-Prüfungen aktualisieren nun sofort das Status-Badge auf der Startseite und die MQTT-Entitäten in Home Assistant.

@@ -846,8 +846,9 @@
         const p = phaseData.find(x => x.id === id);
         if (!p) return;
 
-        let val = parseInt(el.value) || 1;
-        const min = parseInt(el.min), max = parseInt(el.max);
+        let val = parseFloat(el.value);
+        if (isNaN(val)) val = 0;
+        const min = parseFloat(el.min), max = parseFloat(el.max);
         
         if (!isNaN(min) && val < min) val = min;
         if (!isNaN(max) && val > max) val = max;
@@ -855,19 +856,16 @@
 
         if (el.id === "phDayEnd") {
           p.settings.dayEnd = val;
-          // Kaskadierung vorwärts: Alle nachfolgenden Phasen prüfen/schieben
           for (let i = id + 1; i < 3; i++) {
             const current = phaseData.find(x => x.id === i - 1);
             const next = phaseData.find(x => x.id === i);
             if (!next) break;
             next.settings.dayStart = current.settings.dayEnd + 1;
-            if (next.settings.dayEnd <= next.settings.dayStart) {
-              next.settings.dayEnd = next.settings.dayStart + 1;
-            }
+            if (next.settings.dayEnd <= next.settings.dayStart) next.settings.dayEnd = next.settings.dayStart + 1;
           }
         } else if (el.id === "phDayStart") {
           p.settings.dayStart = val;
-          // Kaskadierung rückwärts: Alle vorherigen Phasen prüfen/schieben
+          if (val < 1) { val = 1; el.value = 1; p.settings.dayStart = 1; }
           for (let i = id - 1; i >= 0; i--) {
             const current = phaseData.find(x => x.id === i + 1);
             const prev = phaseData.find(x => x.id === i);
@@ -875,17 +873,21 @@
             prev.settings.dayEnd = current.settings.dayStart - 1;
             if (prev.settings.dayStart >= prev.settings.dayEnd) {
               prev.settings.dayStart = prev.settings.dayEnd - 1;
-              if (prev.settings.dayStart < 1) {
-                // Notbremse: Falls wir bei Tag 1 ankommen, müssen wir die Kette nach vorne korrigieren
-                prev.settings.dayStart = 1;
-                prev.settings.dayEnd = 2;
-                current.settings.dayStart = 3;
-              }
+              if (prev.settings.dayStart < 1) { prev.settings.dayStart = 1; prev.settings.dayEnd = 2; current.settings.dayStart = 3; }
             }
           }
+        } else {
+          // Alle anderen ph*-Felder in phaseData spiegeln
+          const map = {
+            "phLedStart": "ledStart", "phLedEnd": "ledEnd",
+            "phDistStart": "distStart", "phDistEnd": "distEnd",
+            "phLightHours": "lightHours", "phSunriseMin": "sunriseMin", "phSunsetMin": "sunsetMin",
+            "phVpdMin": "vpdMin", "phVpdMax": "vpdMax",
+            "phFanExhMin": "fanExhaustMin", "phFanExhMax": "fanExhaustMax"
+          };
+          if (map[el.id]) p.settings[map[el.id]] = val;
         }
         
-        // UI auffrischen
         renderPhase();
       }
 
@@ -980,7 +982,7 @@
         const mqttEl = $("mqttIcon"); if (mqttEl) { if (!mqttEl.innerHTML) mqttEl.innerHTML = icons.mqtt; mqttEl.classList.remove("ok", "warn", "err"); if (s.mqtt) { if (s.mqtt.connected) mqttEl.classList.add("ok"); else if (s.mqtt.enabled) mqttEl.classList.add("err"); else mqttEl.classList.add("warn"); } }
 
         if (s.grow) {
-          $("growTitle").textContent = s.grow.started ? ("Tag #" + s.grow.day + " - " + (s.grow.phase || "")) : "Noch nicht gestartet";
+          $("growTitle").textContent = s.grow.started ? ("Tag " + s.grow.day + " - " + (s.grow.phase || "")) : "Noch nicht gestartet";
           if (s.grow.started) {
             $("seedInputContainer").classList.add("hidden");
             if (s.seed) $("growTitle").innerHTML += `<div style="font-size: 0.9rem; opacity: 0.8; font-weight: normal; margin-top: 0.2rem;">Sorte: <strong>${s.seed}</strong></div>`;
@@ -1109,8 +1111,17 @@
       $("phLightHours").addEventListener("input", updateLightOffDisplay);
       $("growCurrentDayInp").addEventListener("input", () => { growDayUserChange = true; });
 
-      ["phDayStart","phDayEnd","phDistStart","phDistEnd"].forEach(id => {
+      ["phDayStart","phDayEnd","phDistStart","phDistEnd","phLedStart","phLedEnd","phVpdMin","phVpdMax","phFanExhMin","phFanExhMax","phLightHours","phSunriseMin","phSunsetMin"].forEach(id => {
         $(id).addEventListener("change", (e) => enforceLimits(e.target));
+      });
+
+      $("phOn").addEventListener("change", (e) => {
+        const p = phaseData.find(x => x.id === parseInt($("phaseSel").value));
+        if (p) p.schedule.on = e.target.value;
+      });
+      $("phPump").addEventListener("change", (e) => {
+        const p = phaseData.find(x => x.id === parseInt($("phaseSel").value));
+        if (p) p.schedule.pump = e.target.checked;
       });
       
       $("silentEnabled").addEventListener("change", (e) => $("silentContent").classList.toggle("hidden", !e.target.checked));
