@@ -249,16 +249,16 @@ namespace lumina
     // Konservative Parameter für träge Systeme (kleine Box, hohe Totzeit)
     // Kleine Box (160L) mit passivem Einlass reagiert langsam -> niedrige Verstärkung nötig
     constexpr Params PARAMS{
-        /*Kp*/ 18.0f,              // Erhöht für direktere Reaktion (war 12.0)
-        /*Ki*/ 0.100f,             // Erhöht für schnelleres Nachregeln (war 0.050)
-        /*deadband_kPa*/ 0.05f,    // Verkleinert für höhere Präzision (war 0.12)
-        /*rate_limit_pct_s*/ 4.0f, // Erhöht für schnellere Reaktion (war 1.5)
-        /*ema_alpha*/ 0.30f,       // Weniger Glättung für schnellere Reaktion (war 0.25)
+        /*Kp*/ 35.0f,              // Erhöht für kräftigeren ersten Schubs (war 18.0)
+        /*Ki*/ 0.400f,             // Deutlich erhöht für schnelleres Nachregeln bei Stagnation (war 0.100)
+        /*deadband_kPa*/ 0.08f,    // Etwas vergrößert für mehr Ruhe im Zielbereich (war 0.05)
+        /*rate_limit_pct_s*/ 4.0f, // Beibehalten (4% pro Sekunde ist ein guter Kompromiss)
+        /*ema_alpha*/ 0.20f,       // Stärkere Filterung für mehr Trägheit (war 0.30)
 
         /*outside_block*/ true,         // Lüfter blockieren wenn außen feuchter
         /*dp_hyst_C*/ 0.5f,             // Hysterese für Taupunktvergleich
 
-        /*rh_high_thr*/ 85.0f,          // Schwelle für Feuchte-Override
+        /*rh_high_thr*/ 82.0f,          // Früherer Notfall-Boost bei hoher Feuchtigkeit (war 85.0)
         /*dew_gap_min_C*/ 1.5f,         // Mindestabstand Temp-Taupunkt innen
         /*allow_silent_ov*/ true,       // NightSilent darf lauter werden
         /*humid_boost_pct*/ 30.0f,      // Zusatz-Lüfterleistung bei Override (war 20.0)
