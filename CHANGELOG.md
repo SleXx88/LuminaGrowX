@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
 ## [V1.1.0] - 2026-03-05
+### Performance & Regelungs-Optimierung
+*   **Keine Einbrüche mehr:** Der periodische Abfall der Lüfterleistung auf 35% wurde behoben. Die Steuerung pausiert nun nur noch bei echten Phasenwechseln, nicht mehr bei der minütlichen Hintergrund-Synchronisation.
+*   **Kraftvollere Regelung:** Das Limit für den "Schwung" (Integral-Anteil) des Reglers wurde massiv erhöht (von 25% auf 85%). Der Lüfter kann nun den vollen Bereich bis 100% ausnutzen, um Zielwerte schnell zu erreichen.
+*   **Schnellere Krisen-Reaktion:** Bei extrem hoher Luftfeuchtigkeit reagiert das System nun doppelt so stark. Der Lüfter schaltet sofort auf maximale Leistung, um Schimmelbildung effektiv zu verhindern.
+*   **Flüssigerer Loop:** Alle blockierenden Vorgänge (Abstandsmessung und Internet-Prüfung) wurden in den Hintergrund verlagert. Die Regelung läuft nun absolut verzögerungsfrei.
+*   **Zügigere Annäherung:** Die LED fährt nun deutlich schneller zur Pflanze herab und bremst sanft ab, sobald sie sich dem Ziel nähert.
+*   **Temperatur-Leitplanke:** Die automatische Drosselung des Lüfters bei niedrigen Temperaturen kann nun bei Bedarf deaktiviert werden, um maximale Entfeuchtung zu priorisieren.
+
 ### Besseres Bediengefühl & Stabilere Einstellungen
 *   **Abstands-Fix:** Wenn du im Profi-Modus den Abstand deiner Lampe einstellst, merkt sich die Box den Wert jetzt sofort. Vorher ist er manchmal wieder auf 100mm zurückgesprungen – das ist nun behoben.
 *   **Kein Datenverlust mehr:** Alle Änderungen an LED-Leistung, Abstand oder Klima-Werten werden jetzt in dem Moment gespeichert, in dem du sie eintippst. So gehen keine Einstellungen mehr verloren, wenn sich die Anzeige im Hintergrund aktualisiert.

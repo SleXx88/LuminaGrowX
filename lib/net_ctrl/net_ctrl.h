@@ -56,8 +56,9 @@ public:
   bool loadConfig(NetworkConfig& out);
   bool saveConfig(const NetworkConfig& cfg);
 
-  // Internet probe (204 endpoint)
+  // Internet probe (204 endpoint) - Now non-blocking via background task
   bool probeInternet();
+  bool isProbeRunning() const { return probeRunning_; }
 
   // Status accessors
   const NetworkConfig& cfg() const { return cfg_; }
@@ -76,12 +77,17 @@ private:
   void ntpInit();
   void trySetRTCOnce_();
 
+  // Background probe task
+  static void probeTask_(void* arg);
+  void runProbe_();
+
 private:
   NetworkConfig cfg_;
   String apSSID_;
   bool   apActive_ = false;
   bool   mdnsOk_ = false;
   bool   internetOK_ = false;
+  bool   probeRunning_ = false;
   int    consecutiveInternetFailures_ = 0;
   RTC_Ctrl* rtc_ = nullptr;
   bool rtcSetOnce_ = false;

@@ -36,7 +36,7 @@ bool NetCtrl::saveConfig(const NetworkConfig& c) {
   prefs.putString("dns", c.dns);
   prefs.end();
   
-  // Live-Update des Hostnamens, falls geÃ¤ndert
+  // Live-Update des Hostnamens, falls geändert
   if (c.hostname.length() > 0 && c.hostname != mdnsName_) {
     setHostname(c.hostname.c_str());
   }
@@ -103,7 +103,6 @@ void NetCtrl::trySetRTCOnce_() {
   time(&now);
   if (now < 1700000000) return; // not set yet
   // ensure RTC is initialized and connected
-  // best-effort: only proceed if RTC was begun and is connected
   if (!rtc_->isConnected()) return;
   // format local time as "DD-MM-YYYY HH-MM-SS"
   struct tm tmL;
@@ -126,30 +125,23 @@ void NetCtrl::begin(bool forceAP, const char* mdnsName, RTC_Ctrl* rtc, bool keep
   NetworkConfig tmp;
   loadConfig(tmp);
 
-  // Verhindere ungewolltes Auto-Connect mit alten, persistenten STA-Credentials
-  // (sonst wuerde der AP sofort wieder gestoppt, wenn STA automatisch verbindet)
   WiFi.persistent(false);
   WiFi.setAutoConnect(false);
   WiFi.setAutoReconnect(true);
-  // Stelle sicher, dass kein altes Autokonfig-Connect aktiv ist
   WiFi.disconnect(false, true);
 
   WiFi.mode(WIFI_AP_STA);
   delay(50);
-  // Sicherstellen, dass kein auto-gestarteter AP vom Core aktiv bleibt
   WiFi.softAPdisconnect(true);
   delay(20);
-  // Maximale Sendeleistung und kein Leichtschlaf, damit AP stabil sichtbar ist
   WiFi.setTxPower(WIFI_POWER_19_5dBm);
   WiFi.setSleep(false);
 
-  // AP SSID: LisaPro-Setup-<last4 mac>
   String mac = WiFi.macAddress();
   mac.replace(":", "");
   mac = mac.substring(mac.length() - 4);
   apSSID_ = String("LisaPro-Setup-") + mac;
 
-  // Hostname für DHCP (Fritzbox) und mDNS: Priorität auf gespeicherte Config, sonst Default Name + MAC
   if (cfg_.hostname.length() > 0) {
     mdnsName_ = cfg_.hostname;
   } else {
@@ -158,9 +150,7 @@ void NetCtrl::begin(bool forceAP, const char* mdnsName, RTC_Ctrl* rtc, bool keep
   }
   WiFi.setHostname(mdnsName_.c_str());
 
-  // Statische AP-IP sicherstellen (Standard 192.168.4.1)
   WiFi.softAPConfig(IPAddress(192,168,4,1), IPAddress(192,168,4,1), IPAddress(255,255,255,0));
-  // Offener AP ohne Passwort, sichtbare SSID, Kanal 1
   WiFi.softAP(apSSID_.c_str(), "", 1, 0);
   apActive_ = true;
   Serial.printf("[NET] AP gestartet (offen): SSID=%s, IP=%s\n", apSSID_.c_str(), WiFi.softAPIP().toString().c_str());
@@ -182,13 +172,11 @@ void NetCtrl::begin(bool forceAP, const char* mdnsName, RTC_Ctrl* rtc, bool keep
     }
   }
 
-  // STA-Verbindung herstellen (falls konfiguriert); AP bei Erfolg deaktivieren
   if (WiFi.isConnected() && !forceAP && cfg_.ssid.length() > 0) {
     if (mdnsName_.length() > 0 && MDNS.begin(mdnsName_.c_str())) {
       MDNS.addService("http", "tcp", 80);
       mdnsOk_ = true;
     }
-    // Deaktiviere den Access Point, sobald STA verbunden ist - AUSSER wir sind im Setup/keepAP
     if (!keepAP) {
       WiFi.softAPdisconnect(true);
       apActive_ = false;
@@ -198,21 +186,38 @@ void NetCtrl::begin(bool forceAP, const char* mdnsName, RTC_Ctrl* rtc, bool keep
     }
   }
 
-  internetOK_ = probeInternet();
+  // Initialer Probe (dieser ist bei Boot einmalig blockierend, aber das ist ok)
+  probeInternet();
   trySetRTCOnce_();
 }
 
 bool NetCtrl::probeInternet() {
+  if (probeRunning_) return internetOK_; // Task läuft bereits
+
   if (!WiFi.isConnected()) {
-    consecutiveInternetFailures_ = 10; // Sofort als offline markieren
+    consecutiveInternetFailures_ = 10;
     internetOK_ = false;
     return false;
   }
-  
+
+  // Starte asynchronen Task
+  probeRunning_ = true;
+  xTaskCreatePinnedToCore(&NetCtrl::probeTask_, "net_probe", 4096, this, 1, nullptr, 0);
+  return internetOK_;
+}
+
+void NetCtrl::probeTask_(void* arg) {
+  NetCtrl* self = static_cast<NetCtrl*>(arg);
+  self->runProbe_();
+  self->probeRunning_ = false;
+  vTaskDelete(nullptr);
+}
+
+void NetCtrl::runProbe_() {
   auto checkUrl = [](const char* url) -> int {
     WiFiClient client;
     HTTPClient http;
-    http.setTimeout(5000); // 5 Sekunden Timeout
+    http.setTimeout(3000); // 3 Sekunden Timeout für Hintergrund-Probe
     int code = -1;
     if (http.begin(client, url)) {
       code = http.GET();
@@ -221,19 +226,12 @@ bool NetCtrl::probeInternet() {
     return code;
   };
 
-  // Primärer Check via Google
   int code = checkUrl("http://clients3.google.com/generate_204");
   bool ok = (code == 204 || code == 200);
 
-  // Fallback, falls der erste Check fehlschlägt
   if (!ok) {
     int code2 = checkUrl("http://connectivitycheck.gstatic.com/generate_204");
-    if (code2 == 204 || code2 == 200) {
-      ok = true;
-    } else {
-      // Nur loggen, wenn beide fehlgeschlagen sind
-      Serial.printf("[NET] Internet probe failed (Primary: %d, Fallback: %d)\n", code, code2);
-    }
+    if (code2 == 204 || code2 == 200) ok = true;
   }
 
   if (ok) {
@@ -241,38 +239,25 @@ bool NetCtrl::probeInternet() {
     internetOK_ = true;
   } else {
     consecutiveInternetFailures_++;
-    // Erst nach 3 aufeinanderfolgenden Fehlern als offline markieren
-    if (consecutiveInternetFailures_ >= 3) {
-      internetOK_ = false;
-    }
+    if (consecutiveInternetFailures_ >= 3) internetOK_ = false;
     Serial.printf("[NET] Internet probe status (%d/3)\n", consecutiveInternetFailures_);
   }
-
-  return internetOK_;
 }
 
 void NetCtrl::startAP() {
   if (apActive_) return;
-  
-  // Sicherstellen, dass wir im AP+STA Modus sind
   WiFi.mode(WIFI_AP_STA);
-  
   String mac = WiFi.macAddress();
   mac.replace(":", "");
   mac = mac.substring(mac.length() - 4);
   apSSID_ = String("LisaPro-Setup-") + mac;
-
-  // Statische AP-IP sicherstellen (Standard 192.168.4.1)
   WiFi.softAPConfig(IPAddress(192,168,4,1), IPAddress(192,168,4,1), IPAddress(255,255,255,0));
-  // Offener AP ohne Passwort, sichtbare SSID, Kanal 1
   WiFi.softAP(apSSID_.c_str(), "", 1, 0);
-  
   apActive_ = true;
   Serial.printf("[NET] AP manuell gestartet: SSID=%s, IP=%s\n", apSSID_.c_str(), WiFi.softAPIP().toString().c_str());
 }
 
 bool NetCtrl::reconnectSTA(bool closeAPOnSuccess, uint32_t timeoutMs) {
-  // try connecting to STA with current cfg_
   if (cfg_.ssid.length() == 0) return false;
   if (cfg_.useStatic) {
     IPAddress lip, lgw, lms, ldn;
@@ -294,7 +279,7 @@ bool NetCtrl::reconnectSTA(bool closeAPOnSuccess, uint32_t timeoutMs) {
       mdnsOk_ = true;
     }
     if (closeAPOnSuccess) { WiFi.softAPdisconnect(true); apActive_ = false; }
-    internetOK_ = probeInternet();
+    probeInternet();
     trySetRTCOnce_();
     return true;
   }
@@ -304,7 +289,6 @@ bool NetCtrl::reconnectSTA(bool closeAPOnSuccess, uint32_t timeoutMs) {
 NetCtrl::ResetEvent NetCtrl::tick() {
   if (resetPin_ < 0) return ResetEvent::NONE;
 
-  // Auto-Close Logik für AP (falls über Button gestartet)
   if (apAutoCloseAt_ > 0 && millis() >= apAutoCloseAt_) {
     if (apActive_) {
       Serial.println(F("[NET] AP-Zeitlimit (1 Min) abgelaufen -> Schließe AP."));
@@ -313,10 +297,8 @@ NetCtrl::ResetEvent NetCtrl::tick() {
     apAutoCloseAt_ = 0;
   }
   
-  // Wir lesen den Pin. Falls activeHigh, ist HIGH = aktiv, sonst LOW = aktiv.
   bool level = digitalRead(resetPin_);
   bool isActive = resetActiveHigh_ ? level : !level;
-
   ResetEvent event = ResetEvent::NONE;
 
   if (isActive) {
@@ -326,21 +308,16 @@ NetCtrl::ResetEvent NetCtrl::tick() {
       factoryTriggeredThisPress_ = false;
     } else {
       uint32_t holdTime = millis() - resetPinPressStart_;
-
-      // 10 Sekunden: Factory Reset
       if (holdTime >= factoryResetHoldMs_ && !factoryTriggeredThisPress_) {
         Serial.println(F("[NET] Reset-Button 10s gehalten -> Starte Factory Reset!"));
         factoryTriggeredThisPress_ = true;
         event = ResetEvent::FACTORY_RESET;
       }
-      // 5 Sekunden: AP Reset
       else if (holdTime >= resetHoldMs_ && !apTriggeredThisPress_ && !factoryTriggeredThisPress_) {
         if (!apActive_) {
           Serial.println(F("[NET] Reset-Button 5s gehalten -> AP für 1 Minute aktiv."));
           startAP();
-          apAutoCloseAt_ = millis() + 60000; // 60 Sekunden Timer
-        } else {
-          Serial.println(F("[NET] Reset-Button 5s gehalten -> AP ist bereits aktiv."));
+          apAutoCloseAt_ = millis() + 60000;
         }
         apTriggeredThisPress_ = true;
         event = ResetEvent::AP_RESET;
@@ -351,6 +328,5 @@ NetCtrl::ResetEvent NetCtrl::tick() {
     apTriggeredThisPress_ = false;
     factoryTriggeredThisPress_ = false;
   }
-
   return event;
 }

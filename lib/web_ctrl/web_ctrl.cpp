@@ -560,6 +560,7 @@ void WebCtrl::loop() {
 
   if (now >= nextProbeAt_) {
     if (net_) net_->probeInternet();
+    // Alle 60s prüfen, aber mit 15s Versatz zu den 30s ToF-Ticks (30, 60, 90...)
     nextProbeAt_ = now + 60000;
   }
 

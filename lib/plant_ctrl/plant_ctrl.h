@@ -161,6 +161,10 @@ public:
   void setDoorActions(const DoorActionSettings& s) { doorActions_ = s; }
   DoorActionSettings getDoorActions() const { return doorActions_; }
 
+  // Temperatur-Leitplanke (Lüfter-Deckelung bei Untertemperatur)
+  void setTempRailing(bool enable) { enableTempRailing_ = enable; }
+  bool isTempRailingEnabled() const { return enableTempRailing_; }
+
   // Dynamische Grow-Einstellungen (aus grow_ablauf.json)
   void setDynamicGrowSettings(float ledPercent, float vpdMin, float vpdMax, float distanceMm, uint8_t lightHours,
                               float fExhMin, float fExhMax, float fCirc,
@@ -321,6 +325,7 @@ private:
   // Schimmelprävention / Per-Phase-Grenzen
   float rhCap_[3]         = {80.0f, 65.0f, 50.0f};
   float rhCapHyst_[3]     = {3.0f,  3.0f,  2.0f};
+  float rhCapHystLow_[3]  = {1.5f,  1.5f,  1.0f}; // Untere Hysterese
   float dpGapMin_[3]      = {2.0f,  5.0f,  7.0f};
   float minTempPhase_[3]  = {20.0f, 20.5f, 20.0f};
   float minTempFanMaxScale_ = 0.6f;  // Deckel-Faktor für FanMax bei Untertemperatur
@@ -333,6 +338,8 @@ private:
   // Globaler Silent-Modus
   GlobalSilentSettings silent_ = {false, {22,0}, {6,0}, 20.0f, 40.0f, 30.0f, false};
   bool silentActive_ = false;
+
+  bool enableTempRailing_ = false; // Flag für Temperatur-Leitplanke
 
   // Globale Umluft
   float globalFanCirc_ = 50.0f;
