@@ -706,16 +706,19 @@ void WebCtrl::setupRoutes_() {
              JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
              bool ok=false; bool on = doc["on"].as<bool>();
              if (dac_) {
+               float onVal = 100.0f;
+               // Im Setup-Modus auf 10% begrenzen
+               if (!setup_flag::is_done()) onVal = 10.0f;
+
                if (grow_.started) {
-                 dac_->setPercent(on ? 100.0f : 0.0f);
+                 dac_->setPercent(on ? onVal : 0.0f);
                } else {
-                 targetDacPct_ = on ? 100.0f : 0.0f;
+                 targetDacPct_ = on ? onVal : 0.0f;
                  // Initialize current if it's the first time
                  if (lastDacFadeMs_ == 0) currentDacPct_ = dac_->getPercent();
                }
                ok = true;
-             }
-             JsonDocument resp; resp["ok"]=ok; String out; serializeJson(resp, out); req->send(ok?200:500, "application/json", out);
+             }             JsonDocument resp; resp["ok"]=ok; String out; serializeJson(resp, out); req->send(ok?200:500, "application/json", out);
            });
   http_.on("/api/fan", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
            [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){

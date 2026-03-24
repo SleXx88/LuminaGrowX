@@ -2,7 +2,7 @@
 
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
-## [V1.1.0] - 2026-03-05
+## [V1.1.0] - 2026-03-24
 ### Performance & Regelungs-Optimierung
 *   **Keine Einbrüche mehr:** Der periodische Abfall der Lüfterleistung auf 35% wurde behoben. Die Steuerung pausiert nun nur noch bei echten Phasenwechseln, nicht mehr bei der minütlichen Hintergrund-Synchronisation.
 *   **Kraftvollere Regelung:** Das Limit für den "Schwung" (Integral-Anteil) des Reglers wurde massiv erhöht (von 25% auf 85%). Der Lüfter kann nun den vollen Bereich bis 100% ausnutzen, um Zielwerte schnell zu erreichen.
@@ -12,10 +12,14 @@ Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 *   **Temperatur-Leitplanke:** Die automatische Drosselung des Lüfters bei niedrigen Temperaturen kann nun bei Bedarf deaktiviert werden, um maximale Entfeuchtung zu priorisieren.
 
 ### Besseres Bediengefühl & Stabilere Einstellungen
+*   **Live-Abstand im Setup:** In Schritt 9 des Inbetriebnahme-Assistenten wird der Abstand zur Pflanze nun sekündlich aktualisiert. Die Anzeige bleibt nicht mehr auf alten Werten hängen.
+*   **Automatisches Licht im Setup:** Sobald du den Assistenten startest, schaltet sich die LED automatisch auf 10% ein, damit du sofort etwas siehst. Auch beim manuellen Aus- und Einschalten im Setup wird die Helligkeit nun sicherheitshalber auf 10% begrenzt.
+*   **Flüssigerer LED-Lift:** Die LED fährt nun deutlich zügiger und gleichmäßiger nach unten. Das nervöse "Zittern" oder langsame Ruckeln kurz vor dem Ziel wurde durch eine intelligentere Filterung der Messwerte behoben.
 *   **Abstands-Fix:** Wenn du im Profi-Modus den Abstand deiner Lampe einstellst, merkt sich die Box den Wert jetzt sofort. Vorher ist er manchmal wieder auf 100mm zurückgesprungen – das ist nun behoben.
 *   **Kein Datenverlust mehr:** Alle Änderungen an LED-Leistung, Abstand oder Klima-Werten werden jetzt in dem Moment gespeichert, in dem du sie eintippst. So gehen keine Einstellungen mehr verloren, wenn sich die Anzeige im Hintergrund aktualisiert.
 *   **Präzisere Steuerung:** Du kannst deine Zielwerte jetzt noch genauer einstellen (z.B. für die Luftfeuchtigkeit/VPD) und die Lampen bei Bedarf auch komplett auf 0% dimmen.
 *   **Sicheres Speichern:** Auch die Licht-Zeiten und die Pumpe werden nun zuverlässiger übernommen, damit deine Phasen-Planung immer exakt so läuft, wie du es eingestellt hast.
+*   **Hardware-Initialisierung:** Ein Fehler wurde korrigiert, durch den der Motor und der Abstandssensor während der allerersten Inbetriebnahme manchmal nicht reagiert haben.
 
 ## [V1.0.9] - 2026-03-01
 ### Update-System & Internet-Stabilität
