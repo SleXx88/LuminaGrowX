@@ -1,4 +1,5 @@
 #include "rtc_ctrl.h"
+#include "../../include/health.h"
 
 /* ===================== Hilfsfunktionen BCD ===================== */
 uint8_t RTC_Ctrl::bcd2bin(uint8_t v) { return (v & 0x0F) + 10 * (v >> 4); }
@@ -16,8 +17,11 @@ bool RTC_Ctrl::begin(TwoWire& w, uint8_t i2cAddr) {
 
 bool RTC_Ctrl::isConnected() {
   if (_error && (millis() - _lastErrorMs < 2000)) return false; // 2s Backoff
+  xSemaphoreTakeRecursive(health::i2c_mutex(), portMAX_DELAY);
   wire_->beginTransmission(addr_);
-  if (wire_->endTransmission() == 0) {
+  const uint8_t err = wire_->endTransmission();
+  xSemaphoreGiveRecursive(health::i2c_mutex());
+  if (err == 0) {
     _error = false;
     return true;
   }
@@ -31,15 +35,18 @@ bool RTC_Ctrl::isConnected() {
 bool RTC_Ctrl::readRTC_UTC(DateTime& dt) {
   if (_error && (millis() - _lastErrorMs < 2000)) return false; // 2s Backoff
 
+  xSemaphoreTakeRecursive(health::i2c_mutex(), portMAX_DELAY);
   wire_->beginTransmission(addr_);
   wire_->write(0x00); // ab Sekunden
   if (wire_->endTransmission(false) != 0) {
+     xSemaphoreGiveRecursive(health::i2c_mutex());
      _error = true; _lastErrorMs = millis();
      return false;
   }
 
   uint8_t n = wire_->requestFrom((int)addr_, 7);
   if (n != 7) {
+     xSemaphoreGiveRecursive(health::i2c_mutex());
      _error = true; _lastErrorMs = millis();
      return false;
   }
@@ -53,6 +60,7 @@ bool RTC_Ctrl::readRTC_UTC(DateTime& dt) {
   uint8_t d  = wire_->read();
   uint8_t m  = wire_->read();
   uint8_t y  = wire_->read();
+  xSemaphoreGiveRecursive(health::i2c_mutex());
 
   dt.second = bcd2bin(ss & 0x7F);
   dt.minute = bcd2bin(mm);
@@ -74,6 +82,7 @@ bool RTC_Ctrl::writeRTC_UTC(const DateTime& dt) {
   if (dt.minute < 0 || dt.minute > 59) return false;
   if (dt.second < 0 || dt.second > 59) return false;
 
+  xSemaphoreTakeRecursive(health::i2c_mutex(), portMAX_DELAY);
   wire_->beginTransmission(addr_);
   wire_->write(0x00);
   wire_->write(bin2bcd((uint8_t)dt.second));
@@ -83,7 +92,9 @@ bool RTC_Ctrl::writeRTC_UTC(const DateTime& dt) {
   wire_->write(bin2bcd((uint8_t)dt.day));
   wire_->write(bin2bcd((uint8_t)dt.month));     // Jahrhundertbit nicht genutzt
   wire_->write(bin2bcd((uint8_t)(dt.year - 2000)));
-  return (wire_->endTransmission() == 0);
+  const uint8_t err = wire_->endTransmission();
+  xSemaphoreGiveRecursive(health::i2c_mutex());
+  return (err == 0);
 }
 
 /* ===================== Kalender-/DST-Helfer ===================== */

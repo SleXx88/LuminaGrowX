@@ -5,6 +5,7 @@
 #include "plant_ctrl.h"
 #include "../../include/lumina_config.h" // zentrale Defaults/Parameter
 #include "../../include/health.h"
+#include "../../include/setup_flag.h"
 #include <math.h>
 #include <time.h>
 
@@ -269,10 +270,32 @@ void PlantCtrl::setGrowMessages(const String& msg) {
   growMsg_ = msg;
 }
 
+void PlantCtrl::tickSetup() {
+  const uint32_t now = millis();
+
+  // Setup-Modus Boost bei Inaktivität beenden (auch hier, falls update() pausiert)
+  if (setupMode_) {
+    if (now > setupModeTimeoutMs_) {
+      setupMode_ = false;
+      if (tof_) {
+        tof_->disable();
+      }
+    }
+  }
+
+  updateDoorState_(now);
+  distanceTick_(now);
+}
+
 bool PlantCtrl::update() {
   if (!sensorIn_ || !sensorOut_ || !fan_ || !led_) return false;
   const uint32_t now = millis();
-  updateDoorState_(now);
+  
+  // Im Setup-Modus übernimmt tickSetup() die Überwachung und das Polling
+  if (!setupMode_) {
+    updateDoorState_(now);
+  }
+
   const float dt_s = (lastMs_ == 0) ? 0.0f : (float)(now - lastMs_) / 1000.0f;
   lastMs_ = now;
 
@@ -529,7 +552,12 @@ bool PlantCtrl::update() {
     }
     if (doorActions_.pumpOff) { int pPin = lumina::pins::PUMP_EN; if (pPin >= 0) digitalWrite(pPin, LOW); }
   }
-  distanceTick_(now); return true;
+  
+  // Im Setup-Modus übernimmt tickSetup() das distanceTick_
+  if (!setupMode_) {
+    distanceTick_(now);
+  }
+  return true;
 }
 
 bool PlantCtrl::isDoorClosed_() {
@@ -577,43 +605,137 @@ float PlantCtrl::targetDistanceMm_() const {
   return isnan(dynamicDistMm_) ? lumina::plant::MIN_DIST_MM[idxStage(stage_)] : dynamicDistMm_;
 }
 
-void PlantCtrl::distanceTick_(uint32_t now) {
-  if (!step_ || !tof_ || !step_->status().uart_ok) return;
-  if (!isDoorClosed_()) return;
+void PlantCtrl::setSetupMode(bool active) {
+  if (active) {
+    setupModeTimeoutMs_ = millis() + 5000; // 5s Boost
+    if (!setupMode_) {
+      if (tof_) {
+        tof_->enable(); // Einmalig aktivieren (inkl. reinit)
+      }
+    }
+  }
+  setupMode_ = active;
+}
 
+void PlantCtrl::distanceTick_(uint32_t now) {
+  if (!step_ || !tof_) return;
+  
+  // Im Setup-Modus ToF auch bei offener Tür aktiv lassen für Live-Werte
+  if (!isDoorClosed_() && !setupMode_) return;
+
+  // Im Setup-Modus: Schnelles Polling ohne ständiges reinit()
+  if (setupMode_) {
+    static uint32_t lastFastRead = 0;
+    if (now - lastFastRead >= 200) {
+      lastFastRead = now;
+      int v = tof_->readRawMm();
+      
+      // IMMER den Wert aktualisieren, auch Fehler (-1), damit die UI nicht "einfriert"
+      lastTofMm_ = v; 
+      
+      if (v >= 0 || v == -2) { 
+        lastValidTofMs_ = now; 
+        if (v >= 0) setupModeTimeoutMs_ = now + 5000; 
+      } else {
+        // Bei Fehlern (v == -1) ggf. reinit versuchen, aber nicht zu oft
+        static uint32_t lastErrorReinit = 0;
+        if (now - lastErrorReinit > 2000) {
+          lastErrorReinit = now;
+          tof_->reinit();
+        }
+      }
+    }
+    return; // Den normalen State-Machine-Flow überspringen
+  }
+
+  uint32_t bgInterval = 30000;
   static uint8_t bgState = 0; static uint32_t bgTimer = 0;
+
+  // Trigger verarbeiten: Falls eine Annäherung angefordert wurde, Hintergrund-Messung sofort erzwingen
+  if (allowDownAdjustNow_(now)) {
+    if (growActive_) {
+      if (step_->status().isMoving) step_->stop(); // Aktuelle Fahrt (z.B. Hochfahren durch Tür) abbrechen
+      adjustActive_ = true; 
+      adjustUntilMs_ = now + 60000; 
+      lastValidTofMs_ = now;
+      lastTofReadMs_ = 0; // Sofortiges Lesen erzwingen
+      tof_->enable(); 
+      // Hintergrund-Timer zurücksetzen, damit nach adjustActive wieder normal gemessen wird
+      bgState = 0; lastBackgroundTofMs_ = now;
+    }
+  }
+
   if (!adjustActive_ && !step_->status().isMoving) {
     if (bgState == 0) {
-      if (now - lastBackgroundTofMs_ >= 30000) { lastBackgroundTofMs_ = now; tof_->reinit(); bgState = 1; bgTimer = now; }
+      if (now - lastBackgroundTofMs_ >= bgInterval) { lastBackgroundTofMs_ = now; tof_->reinit(); bgState = 1; bgTimer = now; }
     } else if (bgState == 1) {
       if (now - bgTimer >= 500) bgState = 2;
     } else if (bgState == 2) {
       int v = tof_->readRawMm(); if (v >= 0) { lastTofMm_ = v; lastValidTofMs_ = now; }
       tof_->disable(); bgState = 0;
     }
-  } else if (adjustActive_) bgState = 0;
-
-  if (allowDownAdjustNow_(now) && growActive_) {
-    adjustActive_ = true; adjustUntilMs_ = now + 60000; lastValidTofMs_ = now;
-    tof_->enable(); 
+  } else if (adjustActive_) {
+    bgState = 0;
   }
 
   if (adjustActive_) {
+    // Polling des Sensors während der Fahrt
     if (now - lastTofReadMs_ >= lumina::plant::TOF_READ_INTERVAL_MS) {
-      lastTofReadMs_ = now; int v = tof_->readRawMm();
-      if (v >= 0) { lastTofMm_ = v; lastValidTofMs_ = now; }
-      else if (now - lastValidTofMs_ > 1000) tof_->reinit();
+      lastTofReadMs_ = now; 
+      int v = tof_->readRawMm();
+      if (v >= 0) { 
+        lastTofMm_ = v; 
+        lastValidTofMs_ = now; 
+      } else if (now - lastValidTofMs_ > 1000) {
+        tof_->reinit();
+      }
     }
-    if (now - lastValidTofMs_ > 1500) { step_->stop(); adjustActive_ = false; tof_->disable(); return; }
+
+    // Safety-Checks: Timeout oder kein gültiger Sensorwert
+    if (now - lastValidTofMs_ > 2000) { step_->stop(); adjustActive_ = false; tof_->disable(); return; }
     if (now > adjustUntilMs_) { step_->stop(); adjustActive_ = false; tof_->disable(); return; }
 
     const float ledPlantMm = (float)lastTofMm_ + lumina::plant::TOF_LED_OFFSET_MM;
     const float err = ledPlantMm - targetDistanceMm_();
-    if (fabsf(err) <= lumina::plant::ADJUST_HYST_MM) { step_->stop(); adjustActive_ = false; tof_->disable(); return; }
+    
+    // Totband erreicht? -> Stopp
+    if (fabsf(err) <= lumina::plant::ADJUST_HYST_MM) { 
+      step_->stop(); 
+      adjustActive_ = false; 
+      tof_->disable(); 
+      return; 
+    }
 
-    float targetHz = clamp(fabsf(err) * 15.0f, lumina::plant::APPROACH_MIN_HZ, lumina::plant::APPROACH_MAX_HZ);
-    if (err > 0) { if (!step_->status().isMoving) step_->jogDown(lumina::plant::SPEED_LEVEL); step_->setTargetSpeedHz(targetHz); }
-    else { if (!step_->status().isMoving) step_->jogUp(lumina::plant::SPEED_LEVEL); step_->setTargetSpeedHz(targetHz); }
+    // Geschwindigkeit berechnen (P-Regler)
+    float targetHz = clamp(fabsf(err) * lumina::plant::APPROACH_P_FACTOR, 
+                           lumina::plant::APPROACH_MIN_HZ, 
+                           lumina::plant::APPROACH_MAX_HZ);
+    
+    // Richtung festlegen und Fahrt starten/aktualisieren
+    static float lastTargetHz = 0;
+    bool speedChanged = fabsf(targetHz - lastTargetHz) > 50.0f;
+
+    if (err > 0) { 
+      // Zu weit weg -> runterfahren
+      if (!step_->status().isMoving || step_->status().isMovingUp) {
+        step_->jogDown(lumina::plant::SPEED_LEVEL); 
+        step_->setTargetSpeedHz(targetHz);
+        lastTargetHz = targetHz;
+      } else if (speedChanged) {
+        step_->setTargetSpeedHz(targetHz); 
+        lastTargetHz = targetHz;
+      }
+    } else { 
+      // Zu nah -> hochfahren
+      if (!step_->status().isMoving || !step_->status().isMovingUp) {
+        step_->jogUp(lumina::plant::SPEED_LEVEL); 
+        step_->setTargetSpeedHz(targetHz);
+        lastTargetHz = targetHz;
+      } else if (speedChanged) {
+        step_->setTargetSpeedHz(targetHz); 
+        lastTargetHz = targetHz;
+      }
+    }
   }
 }
 

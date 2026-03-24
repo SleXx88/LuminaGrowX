@@ -303,8 +303,9 @@ void setup()
 
   // ===== 5) Weitere Aktoren + Controller =====
   // Controller verbinden und konfigurieren (inkl. Stepper/ToF/RTC/Tuer)
+  controller.begin(sht_in, sht_out, dac, fan, &fan2, &fan3, step, tof, &rtc, lumina::plant::DOOR_SWITCH_PIN);
+  
   if (!g_setupMode) {
-    controller.begin(sht_in, sht_out, dac, fan, &fan2, &fan3, step, tof, &rtc, lumina::plant::DOOR_SWITCH_PIN);
     controller.applyLuminaConfig();
   }
 
@@ -402,6 +403,12 @@ void loop()
   lastApActive = currentApActive;
 
   // Setup-Modus: nur Setup-Flow + Netzwerk/Web aktiv halten
+  // Wir rufen tickSetup() IMMER auf, wenn wir im g_setupMode sind ODER wenn 
+  // der Webserver explizit den Setup-Modus im Controller angefordert hat (Boost).
+  if (g_setupMode || controller.getSetupMode()) {
+    controller.tickSetup();
+  }
+
   if (g_setupMode) {
     web.loop();
     return;
@@ -432,6 +439,7 @@ void loop()
   static unsigned long lastLogMs = 0;
   if (now - lastLogMs >= 3000) {
     lastLogMs = now;
+    if (controller.getSetupMode()) Serial.println(F("[HEARTBEAT] Setup mode active..."));
     if (!health::state().control_paused) {
       // System-Lokalzeit (SNTP + TZ) und RTC-Lokalzeit zum Vergleich ausgeben
       time_t ts = time(nullptr);

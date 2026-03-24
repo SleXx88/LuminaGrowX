@@ -173,7 +173,11 @@ public:
   String getGrowMessage() const { return growMsg_; }
 
   // Periodisches Update; gibt false zurück, wenn Sensorabfrage fehlgeschlagen
+  void tickSetup();
   bool update();
+
+  void setSetupMode(bool active);
+  bool getSetupMode() const { return setupMode_; }
 
   // Start: blockierendes Heranfahren auf Mindestabstand (nach Homing)
   void runStartupApproachBlocking();
@@ -368,6 +372,8 @@ private:
   uint16_t currentGrowDay_ = 0;
 
   String growMsg_;
+  bool   setupMode_ = false; // Boostet ToF-Messung für Inbetriebnahme
+  uint32_t setupModeTimeoutMs_ = 0;
 };
 
 } // namespace plant_ctrl

@@ -61,6 +61,7 @@ struct StepperStatus {
   float position_mm = 0.0f;
   bool  diag        = false;
   bool  isMoving    = false;
+  bool  isMovingUp  = false;
   bool  isHoming    = false;
   bool  lastOpDone  = false;
   bool  uart_ok     = false;

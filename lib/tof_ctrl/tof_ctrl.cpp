@@ -52,12 +52,17 @@ ToFCtrl::ToFCtrl()
   : _w(&Wire), _addr(0x29), _xshut(-1), _ok(false), _debug(false),
     _maxCm(TOF_MAX_CM), _minCm(TOF_MIN_CM),
     _stopVar(0), _timingBudgetUs(0),
-    _offsetMm(0), _lastMm(-1), _lastSuccessMs(0), _errorCount(0), _i2cErr(false) {}
+    _offsetMm(0), _lastMm(-1), _lastSuccessMs(0), _errorCount(0), _i2cErr(false) {
+}
+
+ToFCtrl::~ToFCtrl() {
+}
 
 // (Legacy) Kalibrier-Dateipfad entfernt – es wird nur noch Offset genutzt
 
 // Initialisiert den Sensor. Optional XSHUT-Pin wird vor dem Init aktiviert.
 bool ToFCtrl::begin(TwoWire &wire, uint8_t i2cAddr, int8_t xshutPin) {
+  lock();
   _w = &wire;
   _addr = i2cAddr;
   _xshut = xshutPin;
@@ -71,10 +76,12 @@ bool ToFCtrl::begin(TwoWire &wire, uint8_t i2cAddr, int8_t xshutPin) {
     delay(50); // Längere Boot-Zeit abwarten nach Power-Up
   }
   _ok = initSensor(false);
+  unlock();
   return _ok;
 }
 
 bool ToFCtrl::reinit() {
+  lock();
   if (_xshut >= 0) {
     if (_debug) Serial.printf("[ToF] Hardware-Reset via XSHUT (Pin %d)...\n", _xshut);
     digitalWrite(_xshut, LOW);
@@ -87,6 +94,7 @@ bool ToFCtrl::reinit() {
   _lastMm = -1;       // <--- Wichtig: Alten Wert löschen
   _lastSuccessMs = 0; // <--- Wichtig: Zeitstempel löschen
   _ok = initSensor(false);
+  unlock();
   return _ok;
 }
 
@@ -96,7 +104,7 @@ void ToFCtrl::enable() {
     digitalWrite(_xshut, HIGH);
     delay(20); // Boot-Zeit abwarten
   }
-  reinit(); // Führt I2C-Reset & initSensor aus
+  reinit(); // Führt I2C-Reset & initSensor aus (reinit hat eigenes lock)
 }
 
 void ToFCtrl::disable() {
@@ -107,15 +115,17 @@ void ToFCtrl::disable() {
 }
 
 bool ToFCtrl::getModelInfo(uint8_t &modelId, uint8_t &revisionId) {
-  if (!_ok) return false;
+  lock();
+  if (!_ok) { unlock(); return false; }
   modelId    = r8(REG_IDENTIFICATION_MODEL_ID);
   revisionId = r8(REG_IDENTIFICATION_REVISION_ID);
+  unlock();
   return true;
 }
 
 // --- Low-Level I2C Helferfunktionen ---
 uint8_t ToFCtrl::r8(uint8_t reg) {
-  if (_i2cErr) return 0; // Abbrechen bei vorherigem Fehler
+  lock();
   _w->beginTransmission(_addr);
   _w->write(reg);
   uint8_t err = _w->endTransmission(false);
@@ -123,20 +133,24 @@ uint8_t ToFCtrl::r8(uint8_t reg) {
     _i2cErr = true;
     _errorCount++;
     if (_debug) Serial.printf("[ToF] I2C r8 Error %d at reg 0x%02X\n", err, reg);
+    unlock();
     return 0;
   }
   _w->requestFrom((int)_addr, 1);
   if (_w->available()) {
     _errorCount = 0;
-    return _w->read();
+    uint8_t val = _w->read();
+    unlock();
+    return val;
   }
   _i2cErr = true; // Request failed
   _errorCount++;
+  unlock();
   return 0;
 }
 
 uint16_t ToFCtrl::r16(uint8_t reg) {
-  if (_i2cErr) return 0;
+  lock();
   _w->beginTransmission(_addr);
   _w->write(reg);
   uint8_t err = _w->endTransmission(false);
@@ -144,6 +158,7 @@ uint16_t ToFCtrl::r16(uint8_t reg) {
     _i2cErr = true;
     _errorCount++;
     if (_debug) Serial.printf("[ToF] I2C r16 Error %d at reg 0x%02X\n", err, reg);
+    unlock();
     return 0;
   }
   _w->requestFrom((int)_addr, 2);
@@ -155,56 +170,67 @@ uint16_t ToFCtrl::r16(uint8_t reg) {
     _i2cErr = true;
     _errorCount++;
   }
+  unlock();
   return v;
 }
 
 void ToFCtrl::rMulti(uint8_t reg, uint8_t *buf, int len) {
-  if (_i2cErr) return;
+  lock();
+  if (_i2cErr) { unlock(); return; }
   _w->beginTransmission(_addr);
   _w->write(reg);
-  if (_w->endTransmission(false) != 0) { _i2cErr = true; return; }
+  if (_w->endTransmission(false) != 0) { _i2cErr = true; unlock(); return; }
   _w->requestFrom((int)_addr, len);
   for (int i = 0; i < len && _w->available(); ++i) {
     buf[i] = _w->read();
   }
+  unlock();
 }
 
 void ToFCtrl::w8(uint8_t reg, uint8_t val) {
-  if (_i2cErr) return;
+  lock();
+  if (_i2cErr) { unlock(); return; }
   _w->beginTransmission(_addr);
   _w->write(reg);
   _w->write(val);
   if (_w->endTransmission() != 0) _i2cErr = true;
+  unlock();
 }
 
 void ToFCtrl::w16(uint8_t reg, uint16_t val) {
-  if (_i2cErr) return;
+  lock();
+  if (_i2cErr) { unlock(); return; }
   _w->beginTransmission(_addr);
   _w->write(reg);
   _w->write((uint8_t)(val >> 8));
   _w->write((uint8_t)val);
   if (_w->endTransmission() != 0) _i2cErr = true;
+  unlock();
 }
 
 void ToFCtrl::wMulti(uint8_t reg, const uint8_t *buf, int len) {
-  if (_i2cErr) return;
+  lock();
+  if (_i2cErr) { unlock(); return; }
   _w->beginTransmission(_addr);
   _w->write(reg);
   for (int i = 0; i < len; ++i) {
     _w->write(buf[i]);
   }
   if (_w->endTransmission() != 0) _i2cErr = true;
+  unlock();
 }
 
 void ToFCtrl::wList(const uint8_t *list) {
-  if (_i2cErr) return;
+  lock();
+  if (_i2cErr) { unlock(); return; }
   uint8_t count = pgm_read_byte(list++);
   while (count--) {
     uint8_t reg = pgm_read_byte(list++);
     uint8_t val = pgm_read_byte(list++);
-    w8(reg, val);
-    if (_i2cErr) return;
+    w8(reg, val); // Hier wird lock/unlock rekursiv aufgerufen via w8
+    if (_i2cErr) { unlock(); return; }
   }
+  unlock();
 }
 
 // --- Mathematische Hilfsfunktionen für Timeout-Umrechnung ---
@@ -389,11 +415,10 @@ bool ToFCtrl::initSensor(bool longRangeMode) {
 
   // Default-Messbudget für bessere Genauigkeit im Nahbereich erhöhen
   // (z. B. 50 ms → weniger Rauschen als Standard)
-  // UPDATE: High Accuracy Mode = 200 ms (200000 us)
   (void)getMeasurementTimingBudget();
-  const uint32_t HighAccuracyBudgetUs = 200000; // 200 ms für hohe Genauigkeit
+  const uint32_t BalancedBudgetUs = 50000; // 50 ms für gute Balance aus Speed/Präzision
   w8(SYSTEM_SEQUENCE_CONFIG, 0xE8);
-  setMeasurementTimingBudget(HighAccuracyBudgetUs);
+  setMeasurementTimingBudget(BalancedBudgetUs);
   w8(SYSTEM_SEQUENCE_CONFIG, 0x01);
   if (!performSingleRefCalibration(0x40)) return false;
   w8(SYSTEM_SEQUENCE_CONFIG, 0x02);
@@ -476,6 +501,7 @@ void ToFCtrl::startContinuous() {
 // Prüft, ob der Sensor fertig ist. Wenn ja, Update _lastMm.
 // Wenn nein, gib den letzten bekannten Wert zurück.
 int ToFCtrl::readRawMm() {
+  lock();
   if (!_ok) {
     // Falls nicht OK, versuche alle 5 Sekunden ein Reinit
     static uint32_t lastTry = 0;
@@ -484,6 +510,7 @@ int ToFCtrl::readRawMm() {
       if (_debug) Serial.println("[ToF] Versuche Reinit da _ok=false...");
       reinit();
     }
+    unlock();
     return -1;
   }
 
@@ -493,15 +520,17 @@ int ToFCtrl::readRawMm() {
     _errorCount = 0;
     _lastSuccessMs = millis(); // Reset Timer für nächsten Versuch
     reinit();
+    unlock();
     return -1;
   }
 
   uint8_t status = r8(RESULT_INTERRUPT_STATUS);
-  
+
   // Prüfen auf Error-Bit (Bit 3) im Status
   if (status & 0x08) {
     if (_debug) Serial.println("[ToF] Sensor meldet Hardware-Error Bit!");
     w8(SYSTEM_INTERRUPT_CLEAR, 0x01);
+    unlock();
     return -1;
   }
 
@@ -529,25 +558,28 @@ int ToFCtrl::readRawMm() {
   // Mit dem letzten bekannten Wert arbeiten
   int mm = _lastMm;
 
-  // Initialwert abfangen
-  if (mm < 0 && _lastSuccessMs == 0) return -1;
-
   // Prüfen auf Unterschreitung der minimalen Messdistanz.
   if (_minCm > 0) {
     int minMm = (int)_minCm * 10;
-    if (mm < minMm) return -2; // zu nah
+    if (mm < minMm) { unlock(); return -2; } // zu nah
   }
 
   // Prüfen auf Überschreitung der maximalen Messdistanz
   int maxMm = (int)_maxCm * 10;
-  if (mm > maxMm) return -1;
+  if (mm > maxMm) { unlock(); return -1; }
 
+  unlock();
   return mm;
 }
 
 // Durchschnitt mehrerer Messungen (optimiert für Geschwindigkeit)
 int ToFCtrl::readAvgMm(uint8_t samples) {
-  if (samples == 0) return readRawMm();
+  lock();
+  if (samples == 0) {
+    int val = readRawMm();
+    unlock();
+    return val;
+  }
   // Im High Accuracy Continuous Mode ist samples=1 empfohlen (via Config).
   // Falls samples > 1, wird hier schnell der gleiche Wert gelesen, was okay ist.
   // Robustere Mittelung: Trimmed Mean (schneidet Ausreißer ab)
@@ -559,9 +591,9 @@ int ToFCtrl::readAvgMm(uint8_t samples) {
     if (v >= 0) {
       vals[n++] = v;
     }
-    delay(2);
+    delay(10);
   }
-  if (n == 0) return -1;
+  if (n == 0) { unlock(); return -1; }
   // Sortieren (kleines n)
   for (uint8_t i = 1; i < n; ++i) {
     int key = vals[i];
@@ -575,6 +607,50 @@ int ToFCtrl::readAvgMm(uint8_t samples) {
   if (end <= start) { start = 0; end = n; }
   long sum = 0; uint8_t cnt = 0;
   for (uint8_t i = start; i < end; ++i) { sum += vals[i]; cnt++; }
-  if (cnt == 0) return vals[n/2];
-  return (int)((sum + (cnt/2)) / cnt);
+  if (cnt == 0) {
+    int val = vals[n/2];
+    unlock();
+    return val;
+  }
+  int res = (int)((sum + (cnt/2)) / cnt);
+  unlock();
+  return res;
+}
+
+bool ToFCtrl::saveOffset() {
+  lock();
+  File f = LittleFS.open(kOffsetPath, "w");
+  if (!f) {
+    if (_debug) Serial.println("[ToF] saveOffset: open failed");
+    unlock();
+    return false;
+  }
+  f.write((uint8_t*)&_offsetMm, sizeof(_offsetMm));
+  f.close();
+  if (_debug) Serial.printf("[ToF] saveOffset: %d mm\n", _offsetMm);
+  unlock();
+  return true;
+}
+
+bool ToFCtrl::loadOffset() {
+  lock();
+  if (!LittleFS.exists(kOffsetPath)) {
+    unlock();
+    return false;
+  }
+  File f = LittleFS.open(kOffsetPath, "r");
+  if (!f) {
+    unlock();
+    return false;
+  }
+  if (f.size() < sizeof(_offsetMm)) {
+    f.close();
+    unlock();
+    return false;
+  }
+  f.read((uint8_t*)&_offsetMm, sizeof(_offsetMm));
+  f.close();
+  if (_debug) Serial.printf("[ToF] loadOffset: %d mm\n", _offsetMm);
+  unlock();
+  return true;
 }

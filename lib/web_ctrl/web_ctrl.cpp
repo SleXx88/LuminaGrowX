@@ -655,7 +655,10 @@ void WebCtrl::setupRoutes_() {
     if (setup_flag::is_done()) { req->redirect("/"); return; }
     sendFile_(req, "/setup.html", "text/html; charset=utf-8");
   });
-  http_.on("/api/setup/status", HTTP_GET, [this](AsyncWebServerRequest* req){ req->send(200, "application/json", makeSetupStatusJson_()); });
+  http_.on("/api/setup/status", HTTP_GET, [this](AsyncWebServerRequest* req){ 
+    if (ctrl_) ctrl_->setSetupMode(true); 
+    req->send(200, "application/json", makeSetupStatusJson_()); 
+  });
   http_.on("/api/rtc/set", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
            [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
              JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
@@ -670,10 +673,16 @@ void WebCtrl::setupRoutes_() {
                // Vor Messung Offset neutralisieren, um RAW zu lesen
                int16_t prevOff = tof_->getOffsetMm();
                tof_->setOffsetMm(0);
-               for (int attempt=0; attempt<3 && measured<0; ++attempt) {
+               tof_->reinit(); // Sicherstellen, dass _lastMm gelöscht ist und Sensor aktiv
+               
+               // Längere Wartezeit für erste Messung nach Reinit (Timing Budget beachten)
+               delay(150); 
+
+               for (int attempt=0; attempt<5 && measured<0; ++attempt) {
                  measured = tof_->readAvgMm(lumina::calib::TOF_CAL_SAMPLES);
-                 if (measured < 0) { delay(10); tof_->reinit(); delay(10); }
+                 if (measured < 0) { delay(200); tof_->reinit(); delay(200); }
                }
+
                if (measured >= 0) {
                  off = measured - target; 
                  tof_->setOffsetMm((int16_t)off);

@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <Wire.h>
+#include "../../include/health.h"
 
 /**
  * Minimaler Treiber für den GP8211S (DFR1071).
@@ -89,6 +90,8 @@ public:
     if (_error && (millis() - _lastErrorMs < 5000)) return false;
 
     code15 &= 0x7FFF;
+
+    xSemaphoreTakeRecursive(health::i2c_mutex(), portMAX_DELAY);
     // Daten laut Datasheet 3.3.3:
     // [START] [ADDR W] [0x02] [DATA_L] [DATA_H] [STOP]
     _wire->beginTransmission(I2C_ADDR);
@@ -96,6 +99,8 @@ public:
     _wire->write(uint8_t(code15 & 0xFF));       // DATA Low
     _wire->write(uint8_t((code15 >> 8) & 0x7F)); // DATA High (Bit14..8)
     const uint8_t err = _wire->endTransmission();
+    xSemaphoreGiveRecursive(health::i2c_mutex());
+
     if (err != 0) {
        _error = true; _lastErrorMs = millis();
        return false;
@@ -125,12 +130,14 @@ private:
   }
 
   bool writeReg1Byte(uint8_t reg, uint8_t val) {
+    xSemaphoreTakeRecursive(health::i2c_mutex(), portMAX_DELAY);
     // Datasheet 3.3.4 Range-Set:
     // [START] [ADDR W] [0x01] [0x55|0x77] [STOP]
     _wire->beginTransmission(I2C_ADDR);
     _wire->write(reg);
     _wire->write(val);
     const uint8_t err = _wire->endTransmission();
+    xSemaphoreGiveRecursive(health::i2c_mutex());
     return (err == 0);
   }
 };

@@ -2,8 +2,16 @@
 #pragma once
 
 #include <Arduino.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 namespace health {
+
+// Globaler I2C-Bus-Mutex für Thread-Safety
+inline SemaphoreHandle_t i2c_mutex() {
+  static SemaphoreHandle_t m = xSemaphoreCreateRecursiveMutex();
+  return m;
+}
 
 struct HealthModules {
   bool i2c0_ok = true;     // Wire

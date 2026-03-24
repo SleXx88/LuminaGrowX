@@ -392,6 +392,15 @@ StepperStatus StepperCtrl::status() const
   s.isMoving = stepper_.isRunning() || (mode_ == Mode::HOMING);
   s.lastOpDone = lastOpDone_;
   
+  // Direction check
+  if (s.isMoving && !s.isHoming) {
+    int motorDir = stepper_.getDir();
+    int upMotorDir = logicalToMotorDir(-1);
+    s.isMovingUp = (motorDir == upMotorDir);
+  } else {
+    s.isMovingUp = false;
+  }
+
   // Use cached hardware state instead of blocking UART read
   s.uart_ok = hardware_ok_;
 
@@ -781,11 +790,18 @@ void StepperCtrl::startContinuousLogical_(float speedHz, int logicalDir, bool ke
 
   const int motorSign = logicalToMotorDir(logicalDir);
   stepper_.setMaxSpeed(fabsf(speedHz));
-  stepper_.setAcceleration(fabsf(speedHz) * 2.0f);
+  // Höhere, konstante Beschleunigung für spritzigeres Anfahren (z.B. 5000 Hz/s^2)
+  stepper_.setAcceleration(5000.0f); 
   lastOpDone_ = false;
   
-  if (motorSign >= 0) stepper_.runForward();
-  else stepper_.runBackward();
+  // Nur neu starten, wenn wir noch nicht laufen oder die Richtung gewechselt hat
+  int8_t currentMotorDir = stepper_.getDir();
+  int8_t targetMotorDir = (motorSign >= 0) ? 1 : -1;
+
+  if (currentMotorDir != targetMotorDir || !stepper_.isRunning()) {
+    if (targetMotorDir == 1) stepper_.runForward();
+    else stepper_.runBackward();
+  }
 }
 
 void StepperCtrl::moveRelativeLogicalMM_(float mmLogical, float maxHz)

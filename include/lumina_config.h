@@ -168,7 +168,7 @@ namespace lumina
     constexpr uint8_t  SPEED_LEVEL    = 5;          // Index in der Steppertabelle
     constexpr float    APPROACH_MIN_HZ = 500.0f;    // Mindestgeschwindigkeit bei Annaeherung
     constexpr float    APPROACH_MAX_HZ = 3000.0f;   // Maximalgeschwindigkeit bei Annaeherung
-    constexpr float    APPROACH_P_FACTOR = 50.0f;   // P-Faktor für Geschwindigkeitsreduzierung (Hz pro mm) | (Ein höherer Wert bedeutet, die Lampe bleibt länger schnell; ein niedrigerer Wert lässt sie früher und sanfter langsamer werden)
+    constexpr float    APPROACH_P_FACTOR = 100.0f;  // P-Faktor für Geschwindigkeitsreduzierung (Hz pro mm)
     // Zeitfenster für Nachregelung nach Events (ms)
     constexpr float    STARTUP_STEP_MM = 5.0f;      // größere Schritte beim ersten Heranfahren
 

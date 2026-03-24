@@ -23,6 +23,7 @@
 
 #include <Arduino.h>
 #include <Wire.h>
+#include "../../include/health.h"
 
 // ===== Konfiguration =====
 // Maximale sinnvolle Messreichweite in Zentimetern. Der Sensor kann zwar weiter messen,
@@ -48,6 +49,7 @@
 class ToFCtrl {
 public:
   ToFCtrl();
+  ~ToFCtrl();
 
   // Initialisiert den Sensor. Der optionale XSHUT‑Pin wird vor der Initialisierung
   // aktiviert (HIGH) und kann zum Ein-/Ausschalten des Sensors verwendet werden.
@@ -115,7 +117,12 @@ private:
   void     wMulti(uint8_t reg, const uint8_t *buf, int len);
   void     wList(const uint8_t *list);
 
+  // Mutex für Thread-Safety (I2C Zugriff)
+  void lock() { xSemaphoreTakeRecursive(health::i2c_mutex(), portMAX_DELAY); }
+  void unlock() { xSemaphoreGiveRecursive(health::i2c_mutex()); }
+
   // --- Portierung interner VL53L0X-Routinen ---
+
   bool initSensor(bool longRangeMode = false);
   bool performSingleRefCalibration(uint8_t vhv_init_byte);
   bool setMeasurementTimingBudget(uint32_t budget_us);

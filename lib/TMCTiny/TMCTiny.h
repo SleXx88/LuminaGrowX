@@ -65,6 +65,7 @@ public:
     void setCurrentPosition(long pos);
     bool isRunning() const;
     bool isStopping() const;
+    int8_t getDir() const { return _dir; } // 1=Forward, -1=Backward, 0=Stopped
 
     // --- Internal ISR helper ---
     void _isrHandler();

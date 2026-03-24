@@ -312,7 +312,7 @@ void TMCTinyStepper::moveTo(long position) {
 
 void TMCTinyStepper::startTimer() {
     _isRunning = true;
-    _rampSpeed = 50.0f; // Start speed (min)
+    _rampSpeed = 200.0f; // Höhere Startgeschwindigkeit (war 50.0f)
     if (_rampSpeed > _maxSpeed) _rampSpeed = _maxSpeed;
     
     // c0 = 1000000 / sqrt(2*a) * 0.676? No, simpler: 
@@ -391,7 +391,7 @@ void IRAM_ATTR TMCTinyStepper::_isrHandler() {
             // Decelerate
             float dt = (float)_stepIntervalUs / 1000000.0f;
             _rampSpeed -= _accel * dt;
-            if (_rampSpeed < 50.0f) _rampSpeed = 50.0f; // Min speed
+            if (_rampSpeed < 200.0f) _rampSpeed = 200.0f; // Min speed (war 50.0f)
         } else if (_rampSpeed < _maxSpeed) {
             // Accelerate
             float dt = (float)_stepIntervalUs / 1000000.0f;
