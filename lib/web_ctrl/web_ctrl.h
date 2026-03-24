@@ -200,6 +200,7 @@ private:
   float targetDacPct_ = 0.0f;
   float currentDacPct_ = 0.0f;
   uint32_t lastDacFadeMs_ = 0;
+  bool setupLedAutoOn_ = false;
 };
 
 } // namespace web_ctrl

@@ -696,18 +696,25 @@ void PlantCtrl::distanceTick_(uint32_t now) {
     if (now > adjustUntilMs_) { step_->stop(); adjustActive_ = false; tof_->disable(); return; }
 
     const float ledPlantMm = (float)lastTofMm_ + lumina::plant::TOF_LED_OFFSET_MM;
-    const float err = ledPlantMm - targetDistanceMm_();
+    const float rawErr = ledPlantMm - targetDistanceMm_();
     
-    // Totband erreicht? -> Stopp
-    if (fabsf(err) <= lumina::plant::ADJUST_HYST_MM) { 
+    // EMA-Filterung des Fehlers gegen ToF-Rauschen
+    static float smoothedErr = 0;
+    static bool firstAdjust = true;
+    if (firstAdjust) { smoothedErr = rawErr; firstAdjust = false; }
+    else { smoothedErr = 0.4f * rawErr + 0.6f * smoothedErr; }
+
+    // Totband erreicht? -> Stopp (Verwendung des geglätteten Werts)
+    if (fabsf(smoothedErr) <= lumina::plant::ADJUST_HYST_MM) { 
       step_->stop(); 
       adjustActive_ = false; 
+      firstAdjust = true; // Reset für nächstes Mal
       tof_->disable(); 
       return; 
     }
 
-    // Geschwindigkeit berechnen (P-Regler)
-    float targetHz = clamp(fabsf(err) * lumina::plant::APPROACH_P_FACTOR, 
+    // Geschwindigkeit berechnen (P-Regler auf geglättetem Fehler)
+    float targetHz = clamp(fabsf(smoothedErr) * lumina::plant::APPROACH_P_FACTOR, 
                            lumina::plant::APPROACH_MIN_HZ, 
                            lumina::plant::APPROACH_MAX_HZ);
     
@@ -715,8 +722,9 @@ void PlantCtrl::distanceTick_(uint32_t now) {
     static float lastTargetHz = 0;
     bool speedChanged = fabsf(targetHz - lastTargetHz) > 50.0f;
 
-    if (err > 0) { 
+    if (smoothedErr > 0) { 
       // Zu weit weg -> runterfahren
+      // Richtungswechsel nur, wenn wir noch nicht fahren oder deutlich in die Gegenrichtung müssten
       if (!step_->status().isMoving || step_->status().isMovingUp) {
         step_->jogDown(lumina::plant::SPEED_LEVEL); 
         step_->setTargetSpeedHz(targetHz);

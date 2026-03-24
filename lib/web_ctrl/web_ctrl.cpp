@@ -42,7 +42,7 @@ static const char* GH_REPO  = "LuminaGrowX";
 static const char* GH_ASSET = "LuminaGrowX_Update.tar";
 static const char* UPDATE_MANIFEST_URL = ""; // leer -> aus NVS lesen
 
-WebCtrl::WebCtrl() : targetDacPct_(0.0f), currentDacPct_(0.0f), lastDacFadeMs_(0), latestKnownTag_(FW_VERSION) {}
+WebCtrl::WebCtrl() : targetDacPct_(0.0f), currentDacPct_(0.0f), lastDacFadeMs_(0), latestKnownTag_(FW_VERSION), setupLedAutoOn_(false) {}
 
 bool WebCtrl::loadAppCfg(AppCfg& out) {
   Preferences prefs;
@@ -655,11 +655,15 @@ void WebCtrl::setupRoutes_() {
     if (setup_flag::is_done()) { req->redirect("/"); return; }
     sendFile_(req, "/setup.html", "text/html; charset=utf-8");
   });
-  http_.on("/api/setup/status", HTTP_GET, [this](AsyncWebServerRequest* req){ 
-    if (ctrl_) ctrl_->setSetupMode(true); 
-    req->send(200, "application/json", makeSetupStatusJson_()); 
-  });
-  http_.on("/api/rtc/set", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
+  http_.on("/api/setup/status", HTTP_GET, [this](AsyncWebServerRequest* req){
+    if (ctrl_) ctrl_->setSetupMode(true);
+    // LED automatisch auf 10% beim ersten Aufruf der Setup-Daten
+    if (!setupLedAutoOn_) {
+      if (dac_) dac_->setPercent(10.0f);
+      setupLedAutoOn_ = true;
+    }
+    req->send(200, "application/json", makeSetupStatusJson_());
+  });  http_.on("/api/rtc/set", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
            [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
              JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
              bool ok=false; if (rtc_ && !doc["time"].isNull()) ok = rtc_->writeTimeFromString(String((const char*)doc["time"]));

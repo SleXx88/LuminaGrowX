@@ -163,12 +163,12 @@ namespace lumina
     constexpr uint8_t  TOF_AVG_SAMPLES      = 1;    // High Accuracy Mode integriert intern (200ms), keine SW-Mittelung nötig
 
     // Verhalten der Distanzanpassung
-    constexpr float    ADJUST_HYST_MM = 2.0f;       // Totband um Ziel
+    constexpr float    ADJUST_HYST_MM = 3.0f;       // Totband um Ziel (leicht erhöht gegen ToF-Rauschen)
     constexpr float    ADJUST_STEP_MM = 1.0f;       // pro Anpassungsschritt
     constexpr uint8_t  SPEED_LEVEL    = 5;          // Index in der Steppertabelle
-    constexpr float    APPROACH_MIN_HZ = 500.0f;    // Mindestgeschwindigkeit bei Annaeherung
+    constexpr float    APPROACH_MIN_HZ = 800.0f;    // Mindestgeschwindigkeit bei Annaeherung (war 500)
     constexpr float    APPROACH_MAX_HZ = 3000.0f;   // Maximalgeschwindigkeit bei Annaeherung
-    constexpr float    APPROACH_P_FACTOR = 100.0f;  // P-Faktor für Geschwindigkeitsreduzierung (Hz pro mm)
+    constexpr float    APPROACH_P_FACTOR = 150.0f;  // P-Faktor für Geschwindigkeitsreduzierung (Hz pro mm) (war 100)
     // Zeitfenster für Nachregelung nach Events (ms)
     constexpr float    STARTUP_STEP_MM = 5.0f;      // größere Schritte beim ersten Heranfahren
 

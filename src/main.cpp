@@ -236,6 +236,10 @@ void setup()
   bool setupDone = setup_flag::is_done();
   g_setupMode = !setupDone;
 
+  if (g_setupMode) {
+    dac.setPercent(10);
+  }
+
   // Status LED logic
   statusLed.begin();
   statusLed.setBrightness(50); // Moderate brightness
