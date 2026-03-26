@@ -188,6 +188,14 @@ private:
   int32_t updateApplyTotal_ = -1;
   int32_t updateApplySoFar_ = 0;
 
+  // ToF calibration background task
+  enum class TofCalibState { idle, running, done, error };
+  volatile TofCalibState tofCalibState_ = TofCalibState::idle;
+  int tofCalibMeasured_ = -1;
+  int tofCalibOffset_ = 0;
+  static void tofCalibTaskTrampoline_(void* arg);
+  void tofCalibTaskRun_();
+
   // Background: daily auto-check for updates (03:00)
   bool updateCheckJobRunning_ = false;
   bool latestKnownHasUpdate_ = false;

@@ -673,38 +673,36 @@ void WebCtrl::setupRoutes_() {
              bool ok=false; if (rtc_ && !doc["time"].isNull()) ok = rtc_->writeTimeFromString(String((const char*)doc["time"]));
              JsonDocument resp; resp["ok"]=ok; String out; serializeJson(resp, out); req->send(ok?200:500, "application/json", out);
            });
-  // Body-only JSON endpoint; onRequest is empty, logic in body handler
+  // ToF calibration: starts background task, returns immediately (non-blocking)
   http_.on("/api/tof/calibrate", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
            [this](AsyncWebServerRequest* req, uint8_t*, size_t, size_t, size_t){
-             JsonDocument resp; bool ok=false; int measured=-1; int target=lumina::calib::TOF_CAL_TARGET_MM; int off=0;
-             if (tof_) {
-               // Vor Messung Offset neutralisieren, um RAW zu lesen
-               int16_t prevOff = tof_->getOffsetMm();
-               tof_->setOffsetMm(0);
-               tof_->reinit(); // Sicherstellen, dass _lastMm gelöscht ist und Sensor aktiv
-               
-               // Längere Wartezeit für erste Messung nach Reinit (Timing Budget beachten)
-               delay(150); 
-
-               for (int attempt=0; attempt<5 && measured<0; ++attempt) {
-                 measured = tof_->readAvgMm(lumina::calib::TOF_CAL_SAMPLES);
-                 if (measured < 0) { delay(200); tof_->reinit(); delay(200); }
-               }
-
-               if (measured >= 0) {
-                 off = measured - target; 
-                 tof_->setOffsetMm((int16_t)off);
-                 tof_cfg_.offset_mm = (int16_t)off;
-                 ok = saveTofCfg(tof_cfg_);
-                 if (ok) Serial.printf("[WEB] ToF Offset kalibriert und in NVS gespeichert: %d mm\n", off);
-               } else {
-                 // Restore vorherigen Offset, wenn Messung fehlgeschlagen ist
-                 tof_->setOffsetMm(prevOff);
-               }
+             if (!tof_) { req->send(503, "application/json", "{\"error\":\"no tof\"}"); return; }
+             if (tofCalibState_ == TofCalibState::running) {
+               req->send(409, "application/json", "{\"error\":\"calibration running\"}"); return;
              }
-             resp["ok"]=ok; resp["measured"]=measured; resp["target"]=target; resp["offset"]=off; String out; serializeJson(resp, out);
-             req->send(ok?200:500, "application/json", out);
+             tofCalibState_ = TofCalibState::running;
+             tofCalibMeasured_ = -1; tofCalibOffset_ = 0;
+             xTaskCreatePinnedToCore(&WebCtrl::tofCalibTaskTrampoline_, "tof_calib", 4096, this, 1, nullptr, 0);
+             req->send(202, "application/json", "{\"status\":\"started\"}");
            });
+  // Poll calibration result
+  http_.on("/api/tof/calibrate", HTTP_GET, [this](AsyncWebServerRequest* req){
+    JsonDocument resp;
+    if (tofCalibState_ == TofCalibState::running) {
+      resp["status"] = "running";
+    } else if (tofCalibState_ == TofCalibState::done) {
+      resp["status"] = "done"; resp["ok"] = true;
+      resp["measured"] = tofCalibMeasured_; resp["offset"] = tofCalibOffset_;
+      resp["target"] = lumina::calib::TOF_CAL_TARGET_MM;
+    } else if (tofCalibState_ == TofCalibState::error) {
+      resp["status"] = "error"; resp["ok"] = false;
+      resp["measured"] = tofCalibMeasured_; resp["target"] = lumina::calib::TOF_CAL_TARGET_MM;
+    } else {
+      resp["status"] = "idle";
+    }
+    String out; serializeJson(resp, out);
+    req->send(200, "application/json", out);
+  });
   http_.on("/api/dac", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
            [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
              JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
@@ -1953,6 +1951,41 @@ void WebCtrl::startApplyUploadedJob_() {
   updateJobRunning_ = true; updatePhase_ = "applying"; updateMsg_ = "apply uploaded"; updateOk_ = false; updateFwUpdated_ = false; updateFilesUpdated_ = 0; updateErr_ = "";
   health::state().control_paused = true;
   xTaskCreatePinnedToCore(&WebCtrl::updateTaskTrampoline_, "upd_apply", 12288, this, 1, nullptr, 0);
+}
+
+void WebCtrl::tofCalibTaskTrampoline_(void* arg) {
+  static_cast<WebCtrl*>(arg)->tofCalibTaskRun_();
+  vTaskDelete(nullptr);
+}
+
+void WebCtrl::tofCalibTaskRun_() {
+  int measured = -1;
+  int16_t prevOff = tof_->getOffsetMm();
+  tof_->setOffsetMm(0);
+  tof_->reinit();
+  vTaskDelay(pdMS_TO_TICKS(150));
+  for (int attempt = 0; attempt < 5 && measured < 0; ++attempt) {
+    measured = tof_->readAvgMm(lumina::calib::TOF_CAL_SAMPLES);
+    if (measured < 0) {
+      vTaskDelay(pdMS_TO_TICKS(200));
+      tof_->reinit();
+      vTaskDelay(pdMS_TO_TICKS(200));
+    }
+  }
+  if (measured >= 0) {
+    int off = measured - lumina::calib::TOF_CAL_TARGET_MM;
+    tof_->setOffsetMm((int16_t)off);
+    tof_cfg_.offset_mm = (int16_t)off;
+    bool saved = saveTofCfg(tof_cfg_);
+    if (saved) Serial.printf("[WEB] ToF Offset kalibriert und in NVS gespeichert: %d mm\n", off);
+    tofCalibMeasured_ = measured;
+    tofCalibOffset_ = off;
+    tofCalibState_ = saved ? TofCalibState::done : TofCalibState::error;
+  } else {
+    tof_->setOffsetMm(prevOff);
+    tofCalibMeasured_ = -1;
+    tofCalibState_ = TofCalibState::error;
+  }
 }
 
 void WebCtrl::updateTaskTrampoline_(void* arg) {
