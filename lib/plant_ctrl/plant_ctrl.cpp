@@ -218,8 +218,10 @@ void PlantCtrl::setProfiMode(bool active) {
 }
 
 void PlantCtrl::triggerApproach() {
-  if (!growActive_ || !lastDoorClosed_) return;
+  if (!growActive_)    { Serial.println(F("[CTRL] triggerApproach: ignoriert (grow inaktiv)")); return; }
+  if (!lastDoorClosed_){ Serial.println(F("[CTRL] triggerApproach: ignoriert (Tür offen)")); return; }
   pendingApproach_ = true;
+  Serial.println(F("[CTRL] triggerApproach: pendingApproach gesetzt"));
 }
 
 void PlantCtrl::setGrowActive(bool active) {
@@ -248,6 +250,7 @@ void PlantCtrl::setGrowActive(bool active) {
       Serial.println(F("[CTRL] Grow beendet -> Fahre LED in Referenzposition (oben)"));
       step_->goTop(lumina::plant::SPEED_LEVEL);
     }
+    lastTofMm_ = -1; // Messwert ungültig: nach erneutem Start muss frisch gemessen werden
     growActive_ = false;
   }
 }
@@ -602,15 +605,19 @@ void PlantCtrl::updateDoorState_(uint32_t now) {
 }
 
 bool PlantCtrl::allowDownAdjustNow_(uint32_t now) {
-  if (doorTriggeredApproach_) { doorTriggeredApproach_ = false; return true; }
-  if (pendingApproach_) { pendingApproach_ = false; return true; }
+  if (doorTriggeredApproach_) { doorTriggeredApproach_ = false; Serial.println(F("[CTRL] Trigger: Tür geschlossen")); return true; }
+  if (pendingApproach_) { pendingApproach_ = false; Serial.println(F("[CTRL] Trigger: pendingApproach")); return true; }
   if (rtc_) {
     uint16_t y; uint8_t mo, d, hh, mi, ss;
     if (rtc_->readComponents(y, mo, d, hh, mi, ss)) {
       const LightSchedule* sch = &schedules_[idxStage(stage_)];
-      if (sch && hh == sch->on.hour && mi == sch->on.minute) return true; 
+      if (sch && hh == sch->on.hour && mi == sch->on.minute) { Serial.println(F("[CTRL] Trigger: Sunrise")); return true; }
       for (int i = 0; i < lumina::plant::APPROACH_HOURS_COUNT; i++) {
-        if (hh == lumina::plant::APPROACH_HOURS[i] && hh != lastApproachHour_) { lastApproachHour_ = hh; return true; }
+        if (hh == lumina::plant::APPROACH_HOURS[i] && hh != lastApproachHour_) {
+          lastApproachHour_ = hh;
+          Serial.printf("[CTRL] Trigger: Zeitplan Stunde %d\n", hh);
+          return true;
+        }
       }
     }
   }
@@ -679,10 +686,11 @@ void PlantCtrl::distanceTick_(uint32_t now) {
       if (wasMoving) step_->stop(); // Aktuelle Fahrt (z.B. Hochfahren durch Tür) abbrechen
       adjustActive_        = true;
       adjustUntilMs_       = now + 60000;
-      lastValidTofMs_      = now; // 2s-Timeout-Fenster öffnen
       lastTofReadMs_       = 0;   // Sofortiges Lesen erzwingen
-      // Wenn Motor lief (z.B. liftPanel) oder Messwert ungültig: erst Stillstand abwarten
+      // Wenn Motor lief oder Messwert ungültig: erst Stillstand abwarten
       adjustWaitForStop_   = (wasMoving || lastTofMm_ < 0);
+      // Timeout-Fenster erst öffnen wenn Motor steht (nicht während Wartezeit)
+      if (!adjustWaitForStop_) lastValidTofMs_ = now;
       adjustFirstMeasure_  = true; // EMA-Filter für neuen Zyklus zurücksetzen
       tof_->enable();
       // Hintergrund-Timer zurücksetzen, damit nach adjustActive wieder normal gemessen wird
@@ -707,18 +715,20 @@ void PlantCtrl::distanceTick_(uint32_t now) {
   }
 
   if (adjustActive_) {
-    // Safety-Checks: Timeout oder kein gültiger Sensorwert
-    if (now - lastValidTofMs_ > 2000) { step_->stop(); adjustActive_ = false; adjustFirstMeasure_ = true; adjustWaitForStop_ = false; tof_->disable(); return; }
-    if (now > adjustUntilMs_)         { step_->stop(); adjustActive_ = false; adjustFirstMeasure_ = true; adjustWaitForStop_ = false; tof_->disable(); return; }
-
     // Phase 1: Warten bis der Motor nach dem initialen stop() steht, dann frischen Read erzwingen
+    // (Safety-Checks erst danach – Timeout-Fenster öffnet sich erst beim Motorstillstand)
     if (adjustWaitForStop_) {
       if (step_->status().isMoving) return; // noch nicht fertig abgebremst
-      // Motor steht jetzt: Messung ungültig machen damit ein frischer Read erfolgt
+      // Motor steht: Timeout-Fenster jetzt öffnen, Messung ungültig machen für frischen Read
+      lastValidTofMs_    = now;
       lastTofMm_         = -1;
       lastTofReadMs_     = 0;
       adjustWaitForStop_ = false;
     }
+
+    // Safety-Checks: Timeout oder kein gültiger Sensorwert (erst nach Motorstillstand aktiv)
+    if (now - lastValidTofMs_ > 2000) { step_->stop(); adjustActive_ = false; adjustFirstMeasure_ = true; adjustWaitForStop_ = false; tof_->disable(); return; }
+    if (now > adjustUntilMs_)         { step_->stop(); adjustActive_ = false; adjustFirstMeasure_ = true; adjustWaitForStop_ = false; tof_->disable(); return; }
 
     // Sensor pollen
     if (now - lastTofReadMs_ >= lumina::plant::TOF_READ_INTERVAL_MS) {
@@ -791,24 +801,42 @@ void PlantCtrl::distanceTick_(uint32_t now) {
 void PlantCtrl::runStartupApproachBlocking() {
   if (!step_ || !tof_ || !growActive_ || !step_->status().uart_ok) return;
   tof_->enable(); delay(50);
+
+  // Ersten gültigen Messwert abwarten
   uint32_t start = millis(); int v = -1;
   while (v < 0 && millis() - start < 5000) { v = tof_->readRawMm(); delay(100); }
   if (v < 0) { tof_->disable(); return; }
   lastTofMm_ = v; lastValidTofMs_ = millis();
-  step_->jogDown(lumina::plant::SPEED_LEVEL);
+
+  float smoothedErr = (float)lastTofMm_ + lumina::plant::TOF_LED_OFFSET_MM - targetDistanceMm_();
+  bool firstRead = true;
+
   uint32_t loopStart = millis();
   while (millis() - loopStart < 60000) {
     step_->tick();
-    if (millis() - lastTofReadMs_ >= 100) {
-      lastTofReadMs_ = millis(); int vr = tof_->readRawMm();
+    if (millis() - lastTofReadMs_ >= lumina::plant::TOF_READ_INTERVAL_MS) {
+      lastTofReadMs_ = millis();
+      int vr = tof_->readRawMm();
       if (vr >= 0) {
         lastTofMm_ = vr; lastValidTofMs_ = millis();
-        float err = (float)lastTofMm_ + lumina::plant::TOF_LED_OFFSET_MM - targetDistanceMm_();
-        if (err <= 5.0f) { step_->stop(); break; }
-        step_->setTargetSpeedHz(clamp(err * 15.0f, lumina::plant::APPROACH_MIN_HZ, lumina::plant::APPROACH_MAX_HZ));
+        float rawErr = (float)lastTofMm_ + lumina::plant::TOF_LED_OFFSET_MM - targetDistanceMm_();
+        if (firstRead) { smoothedErr = rawErr; firstRead = false; }
+        else           { smoothedErr = 0.4f * rawErr + 0.6f * smoothedErr; }
+
+        if (fabsf(smoothedErr) <= lumina::plant::ADJUST_HYST_MM) { step_->stop(); break; }
+
+        float hz = clamp(fabsf(smoothedErr) * lumina::plant::APPROACH_P_FACTOR,
+                         lumina::plant::APPROACH_MIN_HZ, lumina::plant::APPROACH_MAX_HZ);
+        if (smoothedErr > 0) {
+          if (!step_->status().isMoving || step_->status().isMovingUp) step_->jogDown(lumina::plant::SPEED_LEVEL);
+          step_->setTargetSpeedHz(hz);
+        } else {
+          if (!step_->status().isMoving || !step_->status().isMovingUp) step_->jogUp(lumina::plant::SPEED_LEVEL);
+          step_->setTargetSpeedHz(hz);
+        }
       }
     }
-    if (!step_->status().isMoving) break;
+    if (!step_->status().isMoving && !firstRead) break;
     delay(5);
   }
   tof_->disable();
