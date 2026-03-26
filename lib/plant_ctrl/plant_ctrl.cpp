@@ -589,7 +589,11 @@ void PlantCtrl::updateDoorState_(uint32_t now) {
       lastDoorClosed_ = closed; doorLastChangeMs_ = now;
       if (closed) {
         if (step_) step_->stop();
-        if (lumina::plant::AUTO_APPROACH_DOOR) doorTriggeredApproach_ = true;
+        if (doorActions_.approachOnClose) {
+          doorTriggeredApproach_ = true;
+          lastTofMm_ = -1; // Alten Messwert verwerfen: Panel stand evtl. woanders (liftPanel)
+          Serial.println(F("[DOOR] Tür geschlossen -> Annäherung getriggert"));
+        }
       } else {
         adjustActive_ = false; if (step_) { step_->stop(); if (doorActions_.liftPanel && growActive_) step_->moveUp(100.0f, lumina::plant::SPEED_LEVEL); }
       }
@@ -671,14 +675,21 @@ void PlantCtrl::distanceTick_(uint32_t now) {
   // Trigger verarbeiten: Falls eine Annäherung angefordert wurde, Hintergrund-Messung sofort erzwingen
   if (allowDownAdjustNow_(now)) {
     if (growActive_) {
-      if (step_->status().isMoving) step_->stop(); // Aktuelle Fahrt (z.B. Hochfahren durch Tür) abbrechen
-      adjustActive_ = true; 
-      adjustUntilMs_ = now + 60000; 
-      lastValidTofMs_ = now;
-      lastTofReadMs_ = 0; // Sofortiges Lesen erzwingen
-      tof_->enable(); 
+      bool wasMoving = step_->status().isMoving;
+      if (wasMoving) step_->stop(); // Aktuelle Fahrt (z.B. Hochfahren durch Tür) abbrechen
+      adjustActive_        = true;
+      adjustUntilMs_       = now + 60000;
+      lastValidTofMs_      = now; // 2s-Timeout-Fenster öffnen
+      lastTofReadMs_       = 0;   // Sofortiges Lesen erzwingen
+      // Wenn Motor lief (z.B. liftPanel) oder Messwert ungültig: erst Stillstand abwarten
+      adjustWaitForStop_   = (wasMoving || lastTofMm_ < 0);
+      adjustFirstMeasure_  = true; // EMA-Filter für neuen Zyklus zurücksetzen
+      tof_->enable();
       // Hintergrund-Timer zurücksetzen, damit nach adjustActive wieder normal gemessen wird
       bgState = 0; lastBackgroundTofMs_ = now;
+      Serial.printf("[DIST] Annäherung gestartet: Ziel=%.0fmm, growActive=%d\n", targetDistanceMm_(), growActive_);
+    } else {
+      Serial.println(F("[DIST] Annäherung getriggert, aber growActive=false -> ignoriert"));
     }
   }
 
@@ -696,68 +707,81 @@ void PlantCtrl::distanceTick_(uint32_t now) {
   }
 
   if (adjustActive_) {
-    // Polling des Sensors während der Fahrt
+    // Safety-Checks: Timeout oder kein gültiger Sensorwert
+    if (now - lastValidTofMs_ > 2000) { step_->stop(); adjustActive_ = false; adjustFirstMeasure_ = true; adjustWaitForStop_ = false; tof_->disable(); return; }
+    if (now > adjustUntilMs_)         { step_->stop(); adjustActive_ = false; adjustFirstMeasure_ = true; adjustWaitForStop_ = false; tof_->disable(); return; }
+
+    // Phase 1: Warten bis der Motor nach dem initialen stop() steht, dann frischen Read erzwingen
+    if (adjustWaitForStop_) {
+      if (step_->status().isMoving) return; // noch nicht fertig abgebremst
+      // Motor steht jetzt: Messung ungültig machen damit ein frischer Read erfolgt
+      lastTofMm_         = -1;
+      lastTofReadMs_     = 0;
+      adjustWaitForStop_ = false;
+    }
+
+    // Sensor pollen
     if (now - lastTofReadMs_ >= lumina::plant::TOF_READ_INTERVAL_MS) {
-      lastTofReadMs_ = now; 
+      lastTofReadMs_ = now;
       int v = tof_->readRawMm();
-      if (v >= 0) { 
-        lastTofMm_ = v; 
-        lastValidTofMs_ = now; 
+      if (v >= 0) {
+        lastTofMm_ = v;
+        lastValidTofMs_ = now;
       } else if (now - lastValidTofMs_ > 1000) {
         tof_->reinit();
       }
     }
 
-    // Safety-Checks: Timeout oder kein gültiger Sensorwert
-    if (now - lastValidTofMs_ > 2000) { step_->stop(); adjustActive_ = false; tof_->disable(); return; }
-    if (now > adjustUntilMs_) { step_->stop(); adjustActive_ = false; tof_->disable(); return; }
+    // Noch kein gültiger Messwert -> warten (Sensor braucht nach reinit kurz)
+    if (lastTofMm_ < 0) return;
 
     const float ledPlantMm = (float)lastTofMm_ + lumina::plant::TOF_LED_OFFSET_MM;
     const float rawErr = ledPlantMm - targetDistanceMm_();
-    
-    // EMA-Filterung des Fehlers gegen ToF-Rauschen
-    static float smoothedErr = 0;
-    static bool firstAdjust = true;
-    if (firstAdjust) { smoothedErr = rawErr; firstAdjust = false; }
-    else { smoothedErr = 0.4f * rawErr + 0.6f * smoothedErr; }
+
+    if (adjustFirstMeasure_) { adjustSmoothedErr_ = rawErr; adjustFirstMeasure_ = false; }
+    else { adjustSmoothedErr_ = 0.4f * rawErr + 0.6f * adjustSmoothedErr_; }
 
     // Totband erreicht? -> Stopp (Verwendung des geglätteten Werts)
-    if (fabsf(smoothedErr) <= lumina::plant::ADJUST_HYST_MM) { 
-      step_->stop(); 
-      adjustActive_ = false; 
-      firstAdjust = true; // Reset für nächstes Mal
-      tof_->disable(); 
-      return; 
+    if (fabsf(adjustSmoothedErr_) <= lumina::plant::ADJUST_HYST_MM) {
+      step_->stop();
+      adjustActive_       = false;
+      adjustFirstMeasure_ = true; // Reset für nächstes Mal
+      tof_->disable();
+      Serial.printf("[DIST] Ziel erreicht (err=%.1fmm <= %.1fmm Hyst)\n", adjustSmoothedErr_, lumina::plant::ADJUST_HYST_MM);
+      return;
     }
 
     // Geschwindigkeit berechnen (P-Regler auf geglättetem Fehler)
-    float targetHz = clamp(fabsf(smoothedErr) * lumina::plant::APPROACH_P_FACTOR, 
-                           lumina::plant::APPROACH_MIN_HZ, 
+    float targetHz = clamp(fabsf(adjustSmoothedErr_) * lumina::plant::APPROACH_P_FACTOR,
+                           lumina::plant::APPROACH_MIN_HZ,
                            lumina::plant::APPROACH_MAX_HZ);
-    
+
     // Richtung festlegen und Fahrt starten/aktualisieren
     static float lastTargetHz = 0;
     bool speedChanged = fabsf(targetHz - lastTargetHz) > 50.0f;
 
-    if (smoothedErr > 0) { 
+    if (adjustSmoothedErr_ > 0) {
       // Zu weit weg -> runterfahren
-      // Richtungswechsel nur, wenn wir noch nicht fahren oder deutlich in die Gegenrichtung müssten
       if (!step_->status().isMoving || step_->status().isMovingUp) {
-        step_->jogDown(lumina::plant::SPEED_LEVEL); 
+        Serial.printf("[DIST] jogDown: err=%.1fmm tof=%dmm ziel=%.0fmm hz=%.0f\n",
+                      adjustSmoothedErr_, lastTofMm_, targetDistanceMm_(), targetHz);
+        step_->jogDown(lumina::plant::SPEED_LEVEL);
         step_->setTargetSpeedHz(targetHz);
         lastTargetHz = targetHz;
       } else if (speedChanged) {
-        step_->setTargetSpeedHz(targetHz); 
+        step_->setTargetSpeedHz(targetHz);
         lastTargetHz = targetHz;
       }
-    } else { 
+    } else {
       // Zu nah -> hochfahren
       if (!step_->status().isMoving || !step_->status().isMovingUp) {
-        step_->jogUp(lumina::plant::SPEED_LEVEL); 
+        Serial.printf("[DIST] jogUp: err=%.1fmm tof=%dmm ziel=%.0fmm hz=%.0f\n",
+                      adjustSmoothedErr_, lastTofMm_, targetDistanceMm_(), targetHz);
+        step_->jogUp(lumina::plant::SPEED_LEVEL);
         step_->setTargetSpeedHz(targetHz);
         lastTargetHz = targetHz;
       } else if (speedChanged) {
-        step_->setTargetSpeedHz(targetHz); 
+        step_->setTargetSpeedHz(targetHz);
         lastTargetHz = targetHz;
       }
     }

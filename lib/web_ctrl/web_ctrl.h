@@ -40,10 +40,11 @@ struct GlobalSilentCfg {
   bool pumpEnabled = false;
 };
 struct DoorActionCfg {
-  bool pauseControl = false;
-  bool lightOn      = false;
-  bool pumpOff      = false;
-  bool liftPanel    = false;
+  bool pauseControl    = false;
+  bool lightOn         = false;
+  bool pumpOff         = false;
+  bool liftPanel       = false;
+  bool approachOnClose = false;
 };
 
 class WebCtrl {

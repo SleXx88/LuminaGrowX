@@ -336,18 +336,20 @@ bool WebCtrl::saveGlobalSilent(const GlobalSilentCfg& c) {
 bool WebCtrl::loadDoorActions(DoorActionCfg& out) {
   Preferences prefs;
   if (!prefs.begin(NVS_DOOR_ACT, true)) return false;
-  out.pauseControl = prefs.getBool("pause", false);
-  out.lightOn = prefs.getBool("light", false);
-  out.pumpOff = prefs.getBool("pump", false);
-  out.liftPanel = prefs.getBool("lift", false);
+  out.pauseControl    = prefs.getBool("pause",    false);
+  out.lightOn         = prefs.getBool("light",    false);
+  out.pumpOff         = prefs.getBool("pump",     false);
+  out.liftPanel       = prefs.getBool("lift",     false);
+  out.approachOnClose = prefs.getBool("approach", false);
   prefs.end();
   door_actions_ = out;
   if (ctrl_) {
     plant_ctrl::DoorActionSettings s;
-    s.pauseControl = out.pauseControl;
-    s.lightOn = out.lightOn;
-    s.pumpOff = out.pumpOff;
-    s.liftPanel = out.liftPanel;
+    s.pauseControl    = out.pauseControl;
+    s.lightOn         = out.lightOn;
+    s.pumpOff         = out.pumpOff;
+    s.liftPanel       = out.liftPanel;
+    s.approachOnClose = out.approachOnClose;
     ctrl_->setDoorActions(s);
   }
   return true;
@@ -356,18 +358,20 @@ bool WebCtrl::loadDoorActions(DoorActionCfg& out) {
 bool WebCtrl::saveDoorActions(const DoorActionCfg& c) {
   Preferences prefs;
   if (!prefs.begin(NVS_DOOR_ACT, false)) return false;
-  prefs.putBool("pause", c.pauseControl);
-  prefs.putBool("light", c.lightOn);
-  prefs.putBool("pump", c.pumpOff);
-  prefs.putBool("lift", c.liftPanel);
+  prefs.putBool("pause",    c.pauseControl);
+  prefs.putBool("light",    c.lightOn);
+  prefs.putBool("pump",     c.pumpOff);
+  prefs.putBool("lift",     c.liftPanel);
+  prefs.putBool("approach", c.approachOnClose);
   prefs.end();
   door_actions_ = c;
   if (ctrl_) {
     plant_ctrl::DoorActionSettings s;
-    s.pauseControl = c.pauseControl;
-    s.lightOn = c.lightOn;
-    s.pumpOff = c.pumpOff;
-    s.liftPanel = c.liftPanel;
+    s.pauseControl    = c.pauseControl;
+    s.lightOn         = c.lightOn;
+    s.pumpOff         = c.pumpOff;
+    s.liftPanel       = c.liftPanel;
+    s.approachOnClose = c.approachOnClose;
     ctrl_->setDoorActions(s);
   }
   return true;
@@ -1055,10 +1059,11 @@ void WebCtrl::setupRoutes_() {
 
   http_.on("/api/settings/door_actions", HTTP_GET, [this](AsyncWebServerRequest* req){
     JsonDocument doc;
-    doc["pauseControl"] = door_actions_.pauseControl;
-    doc["lightOn"] = door_actions_.lightOn;
-    doc["pumpOff"] = door_actions_.pumpOff;
-    doc["liftPanel"] = door_actions_.liftPanel;
+    doc["pauseControl"]    = door_actions_.pauseControl;
+    doc["lightOn"]         = door_actions_.lightOn;
+    doc["pumpOff"]         = door_actions_.pumpOff;
+    doc["liftPanel"]       = door_actions_.liftPanel;
+    doc["approachOnClose"] = door_actions_.approachOnClose;
     String out; serializeJson(doc, out); req->send(200, "application/json", out);
   });
 
@@ -1066,10 +1071,11 @@ void WebCtrl::setupRoutes_() {
     [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
       JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
       DoorActionCfg c = door_actions_;
-      if (!doc["pauseControl"].isNull()) c.pauseControl = doc["pauseControl"].as<bool>();
-      if (!doc["lightOn"].isNull())      c.lightOn      = doc["lightOn"].as<bool>();
-      if (!doc["pumpOff"].isNull())      c.pumpOff      = doc["pumpOff"].as<bool>();
-      if (!doc["liftPanel"].isNull())    c.liftPanel    = doc["liftPanel"].as<bool>();
+      if (!doc["pauseControl"].isNull())    c.pauseControl    = doc["pauseControl"].as<bool>();
+      if (!doc["lightOn"].isNull())         c.lightOn         = doc["lightOn"].as<bool>();
+      if (!doc["pumpOff"].isNull())         c.pumpOff         = doc["pumpOff"].as<bool>();
+      if (!doc["liftPanel"].isNull())       c.liftPanel       = doc["liftPanel"].as<bool>();
+      if (!doc["approachOnClose"].isNull()) c.approachOnClose = doc["approachOnClose"].as<bool>();
       
       saveDoorActions(c);
       req->send(200, "application/json", "{\"ok\":true}");

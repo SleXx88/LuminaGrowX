@@ -70,10 +70,11 @@ struct GlobalSilentSettings {
 
 // Maßnahmen bei geöffneter Tür
 struct DoorActionSettings {
-  bool pauseControl = false; // Regelung pausieren (Lüfter/LED aus)
-  bool lightOn      = false; // Arbeitslicht (10%) an
-  bool pumpOff      = false; // Pumpe aus
-  bool liftPanel    = false; // LED-Panel anheben
+  bool pauseControl   = false; // Regelung pausieren (Lüfter/LED aus)
+  bool lightOn        = false; // Arbeitslicht (10%) an
+  bool pumpOff        = false; // Pumpe aus
+  bool liftPanel      = false; // LED-Panel anheben
+  bool approachOnClose = false; // Abstand zur Pflanze bei Türschließen korrigieren
 };
 
 class PlantCtrl {
@@ -324,8 +325,11 @@ private:
   int                lastApproachHour_ = -1;
 
   // Nachregel-Fenster nach Events (Tür zu / Sunrise / Sunset)
-  bool     adjustActive_ = false;
+  bool     adjustActive_  = false;
   uint32_t adjustUntilMs_ = 0;
+  bool     adjustWaitForStop_ = false; // Warten bis Motor nach initialem stop() steht
+  bool     adjustFirstMeasure_ = true;  // EMA-Filter beim nächsten Messwert neu initialisieren
+  float    adjustSmoothedErr_ = 0.0f;   // Geglätteter Fehler (EMA)
 
   // Schimmelprävention / Per-Phase-Grenzen
   float rhCap_[3]         = {80.0f, 65.0f, 50.0f};

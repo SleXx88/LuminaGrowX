@@ -341,6 +341,7 @@
                 <label><input type="checkbox" id="doorLightOn"> Beleuchtung EIN (Arbeitslicht 10%)</label>
                 <label><input type="checkbox" id="doorPumpOff"> Pumpe AUS</label>
                 <label><input type="checkbox" id="doorLiftPanel"> LED-Panel anheben (10cm)</label>
+                <label><input type="checkbox" id="doorApproachOnClose"> Pflanzenabstand angleichen beim Schließen der Tür</label>
                 
                 <div style="display: flex; justify-content: flex-end; margin-top: 0.5rem;">
                   <button id="btnDoorActionsSave" class="primary">Maßnahmen speichern</button>
@@ -762,19 +763,21 @@
       async function loadDoorActions() {
         try {
           const j = await fetchJSON("/api/settings/door_actions");
-          $("doorPauseControl").checked = !!j.pauseControl;
-          $("doorLightOn").checked = !!j.lightOn;
-          $("doorPumpOff").checked = !!j.pumpOff;
-          $("doorLiftPanel").checked = !!j.liftPanel;
+          $("doorPauseControl").checked     = !!j.pauseControl;
+          $("doorLightOn").checked          = !!j.lightOn;
+          $("doorPumpOff").checked          = !!j.pumpOff;
+          $("doorLiftPanel").checked        = !!j.liftPanel;
+          $("doorApproachOnClose").checked  = !!j.approachOnClose;
         } catch(_) {}
       }
 
       async function saveDoorActions() {
         const body = {
-          pauseControl: $("doorPauseControl").checked,
-          lightOn: $("doorLightOn").checked,
-          pumpOff: $("doorPumpOff").checked,
-          liftPanel: $("doorLiftPanel").checked
+          pauseControl:    $("doorPauseControl").checked,
+          lightOn:         $("doorLightOn").checked,
+          pumpOff:         $("doorPumpOff").checked,
+          liftPanel:       $("doorLiftPanel").checked,
+          approachOnClose: $("doorApproachOnClose").checked
         };
         try {
           const r = await fetch("/api/settings/door_actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
