@@ -191,7 +191,8 @@ namespace lumina
     {
       // Regelung (VPD -> Fan)
       float Kp;               // [%/kPa] Proportional
-      float Ki;               // [(%/s)/kPa] Integrator (sehr klein)
+      float Ki;               // [(%/s)/kPa] Integrator
+      float i_decay_rate;     // [1/s] I-Term Zerfall im Totband (z.B. 0.05 -> ~14s Halbwertszeit)
       float deadband_kPa;     // Totband um Soll-VPD
       float rate_limit_pct_s; // max. % pro Sekunde (sanft)
       float ema_alpha;        // 0..1 (0 = sehr träge, 1 = ungefiltert)
@@ -244,16 +245,25 @@ namespace lumina
 
       // HP-Exit Cooldown
       uint32_t hp_cooldown_ms;     // Mindestverweilzeit nach HP-Exit
+
+      // Untere Hysterese für HP-Mode-Ausschaltung je Phase (Aus-Schwelle = rh_cap - rh_cap_hyst_low)
+      // Seedling/Vegetative: 3.0%, Flowering: 2.0% empfohlen (größer = weniger Oszillation)
+      float seedling_rh_cap_hyst_low;
+      float vegetative_rh_cap_hyst_low;
+      float flowering_rh_cap_hyst_low;
     };
 
-    // Konservative Parameter für träge Systeme (kleine Box, hohe Totzeit)
-    // Kleine Box (160L) mit passivem Einlass reagiert langsam -> niedrige Verstärkung nötig
+    // Parameter für träge Systeme (kleine Box ~160L, passiver Einlass, hohe Totzeit)
+    // PI-Regelung: Lüfter mehr -> VPD steigt (Innenluft wird trockener).
+    // Kp [%/kPa]: P-Anteil pro kPa Fehler. Ki [(%/s)/kPa]: I-Anteil pro kPa*s.
+    // deadband: Totzone um VPD-Sollwert (+/- kPa). ema_alpha: VPD-Glättung (0=träge, 1=ungefiltert).
     constexpr Params PARAMS{
-        /*Kp*/ 35.0f,              // Erhöht für kräftigeren ersten Schubs (war 18.0)
-        /*Ki*/ 0.400f,             // Deutlich erhöht für schnelleres Nachregeln bei Stagnation (war 0.100)
-        /*deadband_kPa*/ 0.08f,    // Etwas vergrößert für mehr Ruhe im Zielbereich (war 0.05)
-        /*rate_limit_pct_s*/ 4.0f, // Beibehalten (4% pro Sekunde ist ein guter Kompromiss)
-        /*ema_alpha*/ 0.20f,       // Stärkere Filterung für mehr Trägheit (war 0.30)
+        /*Kp*/ 35.0f,              // 35%/kPa: bei 0.1 kPa Fehler -> 3.5% P-Anteil (sanft)
+        /*Ki*/ 0.400f,             // 0.4(%/s)/kPa: nach 25s bei 0.1 kPa Fehler -> +1% (moderat)
+        /*i_decay_rate*/ 0.07f,    // I-Term Zerfall im Totband: ~10s Halbwertszeit (ln2/0.07)
+        /*deadband_kPa*/ 0.08f,    // +-0.08 kPa Totzone (kein Eingriff wenn VPD nahe am Ziel)
+        /*rate_limit_pct_s*/ 4.0f, // max. 4% Lüfteränderung pro Sekunde (Sanftanlauf)
+        /*ema_alpha*/ 0.20f,       // VPD-Filter: 0.20 = ca. 4-5 Zyklen Einschwingezeit
 
         /*outside_block*/ true,         // Lüfter blockieren wenn außen feuchter
         /*dp_hyst_C*/ 0.5f,             // Hysterese für Taupunktvergleich
@@ -292,7 +302,11 @@ namespace lumina
 
         /*use_flowering_late_cap*/   false,
         /*flowering_late_rh_cap*/    45.0f,
-        /*hp_cooldown_ms*/           30000
+        /*hp_cooldown_ms*/           30000,
+
+        /*seedling_rh_cap_hyst_low*/   3.0f,
+        /*vegetative_rh_cap_hyst_low*/ 3.0f,
+        /*flowering_rh_cap_hyst_low*/  2.0f
     };
   }
 

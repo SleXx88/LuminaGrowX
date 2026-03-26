@@ -253,6 +253,7 @@ private:
   // Regelungsparameter
   float kpFan_              = 18.0f;
   float kiFan_              = 0.015f;   // (%/s)/kPa
+  float iDecayRate_         = 0.05f;    // 1/s: I-Term Zerfall im Totband (0.05 -> ~20s Halbwertszeit)
   float deadband_           = 0.06f;    // kPa
   float rateLimitPctPerS_   = 6.0f;     // % per second
   float emaAlpha_           = 0.25f;    // VPD Glättung

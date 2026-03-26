@@ -135,6 +135,7 @@ void PlantCtrl::applyLuminaConfig() {
   const auto& p = lumina::ctrl::PARAMS;
   setKpFan(p.Kp);
   setKiFan(p.Ki);
+  iDecayRate_ = (p.i_decay_rate > 0.0f) ? p.i_decay_rate : 0.05f;
   setDeadband(p.deadband_kPa);
   setRateLimit(p.rate_limit_pct_s);
   setSmoothingAlpha(p.ema_alpha);
@@ -172,6 +173,11 @@ void PlantCtrl::applyLuminaConfig() {
   minTempFanMaxScale_ = p.minTemp_fanMax_scale;
   humidityPriorityStrict_ = p.humidity_priority_strict;
   hpCooldownMs_ = p.hp_cooldown_ms;
+
+  // Untere Hysterese für HP-Mode-Ausschaltung (Aus-Schwelle = rh_cap - rhCapHystLow_)
+  rhCapHystLow_[0] = p.seedling_rh_cap_hyst_low;
+  rhCapHystLow_[1] = p.vegetative_rh_cap_hyst_low;
+  rhCapHystLow_[2] = p.flowering_rh_cap_hyst_low;
 }
 
 float PlantCtrl::limitRate(float tgt, float last, float dt_s) const {
@@ -342,7 +348,12 @@ bool PlantCtrl::update() {
 
   if (!okIn && !okOut) {
     if (fan_) fan_->setPercent(0.0f); if (fan2_) fan2_->setPercent(0.0f); if (fan3_) fan3_->setPercent(0.0f); if (led_) led_->setPercent(0.0f);
-    vpdIn_ = NAN; return true; 
+    vpdIn_ = NAN; return true;
+  }
+  // Innensensor ausgefallen: Lüfter auf Maximum als Sicherheits-Fallback (RH/VPD unbekannt -> Worst-case annehmen)
+  if (!okIn) {
+    if (fan_) fan_->setPercent(100.0f); if (fan2_) fan2_->setPercent(100.0f);
+    vpdIn_ = NAN; return true;
   }
 
   vpdIn_ = computeVpd(tIn_, rhIn_);
@@ -350,7 +361,7 @@ bool PlantCtrl::update() {
   dpOut_ = computeDewPoint(tOut_, rhOut_);
   if (isnan(vpdFilt_)) vpdFilt_ = vpdIn_;
   else if (emaAlpha_ <= 0.0f || emaAlpha_ >= 1.0f) vpdFilt_ = vpdIn_;
-  else vpdFilt_ = 0.5f * vpdIn_ + 0.5f * vpdFilt_; // Erhöhte Reaktionsgeschwindigkeit (EMA Alpha 0.5)
+  else vpdFilt_ = emaAlpha_ * vpdIn_ + (1.0f - emaAlpha_) * vpdFilt_;
 
   if (!growActive_ && !dryingMode_) {
     float targetLed = 0.0f;
@@ -462,78 +473,84 @@ bool PlantCtrl::update() {
   } else humidityPriorityActive_ = false;
 
   const bool moisturePanic = (rhIn_ >= rhHighThr_);
-  bool blockActive = (!moisturePanic && blockOutsideHumid_ && (!isnan(dpIn_) && !isnan(dpOut_)) && ((float)dpOut_ >= (float)dpIn_ + dpHumidHyst_));
+  // Lüfter blockieren wenn Außenluft feuchter (dpOut > dpIn), außer bei aktivem Feuchte-Schutz
+  bool blockActive = (!moisturePanic && !humidityPriorityActive_ && blockOutsideHumid_ && (!isnan(dpIn_) && !isnan(dpOut_)) && ((float)dpOut_ >= (float)dpIn_ + dpHumidHyst_));
 
-  updateFanSignFromDewpoints();
-  
-  // Grundsätzliche Regelung: Wenn Taupunkte zu nah beieinander liegen, nehmen wir an, dass der Lüfter VPD senken würde (Normalfall)
-  int8_t effectiveSign = fanSign_;
-  if (effectiveSign == 0) effectiveSign = -1; 
-
-  float fanCmd = baseFan + iTermFan_;
+  // --- VPD PI-Regelung ---
+  // Der Lüfter (Abluft nach außen) erhöht immer den VPD (trocknet Innenluft).
+  // Regelvorzeichen: VPD zu niedrig (error < 0) -> mehr Lüfter; VPD zu hoch (error > 0) -> weniger Lüfter.
+  // iTermFan_ speichert den integrierten Offset relativ zu baseFan (Bereich: 0 .. fanMaxEff-baseFan).
+  float fanCmd = baseFan;
   float pTerm = 0.0f;
 
   if (now >= holdUntilMs_) {
-    const float error = (float)vpdFilt_ - vpdTarget;
-    // Kleineres Totband für flüssigere Bewegung
-    const float currentDeadband = deadband_ * 0.5f;
-    float e = (error > currentDeadband) ? (error - currentDeadband) : ((error < -currentDeadband) ? (error + currentDeadband) : 0.0f);
-    
-    // Nutze konfigurierte Parameter
-    pTerm = (float)effectiveSign * kpFan_ * e;
-    
-    // Dynamische I-Anpassung: Wenn VPD zu hoch (>1.2), baue I-Term viel schneller ab (Faktor 4x)
-    float iGain = kiFan_;
-    if (error > (curVpdMax - vpdTarget) && iTermFan_ > 0.0f) iGain *= 4.0f;
-    
-    const float iDelta = ((float)effectiveSign) * iGain * e * dt_s;
-    float preClamp = baseFan + iTermFan_ + pTerm + iDelta;
-    float clamped = clamp(preClamp, baseFan, fanMaxEff);
-    
-    // Anti-Windup
-    if (fabsf(preClamp - clamped) < 1e-3f || (iTermFan_ > 0 && iDelta < 0) || (iTermFan_ < 0 && iDelta > 0)) {
-       iTermFan_ += iDelta; 
+    const float error = (float)vpdFilt_ - vpdTarget; // positiv = VPD zu hoch
+    float e = 0.0f;
+    if      (error < -deadband_) e = error + deadband_;  // VPD zu niedrig: mehr Lüfter
+    else if (error >  deadband_) e = error - deadband_;  // VPD zu hoch: weniger Lüfter
+    // e == 0 im Totband: kein Eingriff
+
+    // P-Term: negativ bei zu niedrigem VPD (mehr Lüfter = Fan+ bei negativem e)
+    // Wir invertieren das Vorzeichen: Fan steigt wenn VPD zu tief (e negativ)
+    pTerm = -kpFan_ * e;
+
+    // I-Term: integriert, Anti-Windup via Clamping
+    // Im Totband (e==0): I-Term zerfällt aktiv zurück Richtung 0.
+    // Zerfallszeitkonstante: tau = 1/iDecayRate_ Sekunden (z.B. 0.05 -> ~20s auf 0).
+    // Das stellt sicher, dass der Fan nach Störungen (Diffusor, Türöffnung) ohne Verzug
+    // auf Minimum zurückfährt sobald VPD wieder im Zielbereich liegt.
+    float iDelta;
+    if (fabsf(e) < 1e-6f) {
+      // Totband: exponentieller Zerfall (iTermFan_ * decay_rate * dt)
+      iDelta = -iTermFan_ * iDecayRate_ * dt_s;
+    } else {
+      iDelta = -kiFan_ * e * dt_s;
     }
-    
-    // Integral-Limit
-    if (iTermFan_ > 95.0f) iTermFan_ = 95.0f; if (iTermFan_ < -95.0f) iTermFan_ = -95.0f;
-    fanCmd = clamped;
-  } 
+    const float fanRaw = baseFan + iTermFan_ + pTerm + iDelta;
+    const float fanClamped = clamp(fanRaw, baseFan, fanMaxEff);
+    // Anti-Windup: I nur akkumulieren wenn kein Clamp-Sättigung in Richtung des Fehlers
+    const bool atMax = (fanClamped >= fanMaxEff - 0.1f) && (iDelta > 0);
+    const bool atMin = (fanClamped <= baseFan   + 0.1f) && (iDelta < 0);
+    if (!atMax && !atMin) iTermFan_ += iDelta;
+    iTermFan_ = clamp(iTermFan_, 0.0f, fanMaxEff - baseFan);
 
-  // Feuchtigkeits-Schutz: Rein proportional, KEINE Sprünge mehr
-  if (humidityPriorityActive_ || moisturePanic || (float)(tIn_ - dpIn_) <= dpGapReq) {
-    float ovLimit = fanMaxEff;
-    if (mode_ == DayMode::NightSilent && allowSilentOv_) ovLimit = fminf(100.0f, ovLimit + 20.0f);
-    
-    // Sanfter proportionaler Boost: 10% Fan pro 1% RH Überschreitung
-    float rhError = (float)rhIn_ - cap;
-    float humidP = (rhError > 0) ? (rhError * 10.0f) : 0.0f;
-    float dpError = dpGapReq - (float)(tIn_ - dpIn_);
-    float dpP = (dpError > 0) ? (dpError * 15.0f) : 0.0f;
-
-    float boost = fmaxf(humidP, dpP);
-    // moisturePanic triggert jetzt nur noch eine höhere Grund-Aggressivität, keinen Sprung
-    if (moisturePanic) boost = fmaxf(boost, 5.0f); 
-
-    float targetOv = baseFan + boost;
-    fanCmd = fmaxf(fanCmd, clamp(targetOv, baseFan, ovLimit));
+    fanCmd = clamp(baseFan + iTermFan_ + pTerm, baseFan, fanMaxEff);
+  } else {
+    // Während Hold: I-Term einfrieren, Fan auf baseFan+iTermFan_ (sanfter Übergang)
+    fanCmd = clamp(baseFan + iTermFan_, baseFan, fanMaxEff);
   }
 
+  // --- Feuchte-Schutz (überstimmt VPD-Regelung nach oben) ---
+  if (humidityPriorityActive_ || moisturePanic || dpTooNear) {
+    float ovLimit = fanMaxEff;
+    if (mode_ == DayMode::NightSilent && allowSilentOv_) ovLimit = fminf(100.0f, ovLimit + 20.0f);
+
+    float rhError = (float)rhIn_ - cap;
+    float humidP  = (rhError > 0.0f) ? (rhError * 10.0f) : 0.0f;
+    float dpError = dpGapReq - (float)(tIn_ - dpIn_);
+    float dpP     = (dpError > 0.0f) ? (dpError * 15.0f) : 0.0f;
+    float boost   = fmaxf(humidP, dpP);
+    if (moisturePanic) boost = fmaxf(boost, 40.0f); // RH >= rhHighThr_: Notfall-Mindestboost
+
+    fanCmd = fmaxf(fanCmd, clamp(baseFan + boost, baseFan, ovLimit));
+  }
+
+  // --- Temperatur-Schutz (überstimmt VPD-Regelung nach oben) ---
   if (tIn_ >= tempHighFanC_) {
-    float tempErr = tIn_ - tempHighFanC_;
-    float tempBoost = tempHighFanBoost_ + (tempErr * 5.0f); 
+    float tempBoost = tempHighFanBoost_ + (tIn_ - tempHighFanC_) * 5.0f;
     fanCmd = fmaxf(fanCmd, clamp(baseFan + tempBoost, baseFan, fanMaxEff));
   }
 
-  // blockActive: Lüfter auf absolutes Minimum reduzieren statt auf 15%
+  // Außenluft blockiert: kein Übersteuern über baseFan
   if (blockActive) fanCmd = baseFan;
 
   fanCmd = clamp(fanCmd, baseFan, fanMaxEff);
-  fanCmd = limitRate(fanCmd, lastFanOut_, dt_s); 
-  
+  fanCmd = limitRate(fanCmd, lastFanOut_, dt_s);
+
   if (lumina::debug::ENABLE_VPD_DEBUG && (now % 2000 < 50)) {
-     Serial.printf("[VPD] In:%.2f Filt:%.2f Tgt:%.2f | Fan:%.1f%% (P:%.1f I:%.1f Sign:%d) | RH:%.1f%% T:%.1fC\n",
-                   vpdIn_, vpdFilt_, vpdTarget, fanCmd, pTerm, iTermFan_, effectiveSign, rhIn_, tIn_);
+    Serial.printf("[VPD] In:%.2f Filt:%.2f Tgt:%.2f | Fan:%.1f%% (P:%.1f I:%.1f) | RH:%.1f%% T:%.1fC | HP:%d Panic:%d Block:%d\n",
+                  vpdIn_, vpdFilt_, vpdTarget, fanCmd, pTerm, iTermFan_, rhIn_, tIn_,
+                  humidityPriorityActive_, moisturePanic, blockActive);
   }
 
   lastFanOut_ = fanOut_ = fanCmd;

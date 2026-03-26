@@ -62,12 +62,12 @@ namespace vpd_calc
             // Keimlinge/Klone: optimal 0.4–0.8 kPa; Warnbereich ±0.1 kPa
             return VpdThreshold{0.4, 0.8, 0.3, 0.9};
         case GrowthStage::Vegetative:
-            // Vegetativ: optimal 0.8–1.2 kPa; Warnbereich ±0.2 kPa
-            return VpdThreshold{0.8, 1.2, 0.6, 1.4};
+            // Vegetativ: optimal 0.8-1.1 kPa; Warnbereich +-0.2 kPa
+            return VpdThreshold{0.8, 1.1, 0.6, 1.3};
         case GrowthStage::Flowering:
         default:
-            // Blüte: optimal 1.2–1.5 kPa; Warnbereich ±0.2 kPa
-            return VpdThreshold{1.2, 1.5, 1.0, 1.6};
+            // Bluete: optimal 1.15-1.45 kPa; Warnbereich +-0.2 kPa
+            return VpdThreshold{1.15, 1.45, 0.95, 1.65};
         }
     }
 
