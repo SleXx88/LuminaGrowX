@@ -5,171 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Lisa Pro – Einstellungen</title>
     <link rel="stylesheet" href="/pico.min.css" />
+    <link rel="stylesheet" href="/custom.css" />
     <style>
-      :root {
-        --accent: #ef4444;
-        --accent-2: #dc2626;
-        --glass: rgba(20, 20, 22, 0.42);
-        --glass-strong: rgba(20, 20, 22, 0.62);
-        --muted: rgba(255, 255, 255, 0.06);
-        --border: rgba(255, 255, 255, 0.18);
-        --text: #e5e7eb;
-        --text-dim: #cbd5e1;
-        --ok: #22c55e;
-        --warn: #f59e0b;
-        --err: #ef4444;
-        --radius: 18px;
-        --pico-background-color: transparent;
-        --pico-card-background-color: transparent;
-      }
-      html, body { height: 100%; }
-      body {
-        position: relative;
-        color: var(--text);
-        background: transparent;
-        min-height: 100vh;
-        display: flex;
-        flex-direction: column;
-      }
-      body::before {
-        content: "";
-        position: fixed;
-        inset: 0;
-        background: #0b0b0c;
-        z-index: -1;
-      }
-      
-      article, footer.site, dialog.modal article {
-        background: var(--glass);
-        border: 1px solid var(--border);
-        border-radius: var(--radius);
-        backdrop-filter: blur(3px);
-      }
-      article > header {
-        background: var(--glass-strong);
-        border-bottom: 1px solid var(--border);
-        border-radius: var(--radius) var(--radius) 0 0;
-        padding: 0.75rem 1rem;
-      }
-      a, h1, h2, h3, h4, h5 { color: var(--text); }
-      
+      main.container { flex: 1; }
       .content { padding: 1rem; }
-      .hidden { display: none !important; }
 
-      .instruction { 
-        background: rgba(255,255,255,0.03); 
-        padding: 0.75rem; 
-        border-radius: 12px; 
-        border-left: 3px solid var(--accent);
-        font-size: 0.9rem;
-        margin-bottom: 0.75rem;
-        color: var(--text-dim);
-      }
-      
-      h4 { 
-        color: var(--accent); 
-        margin-top: 1.5rem; 
-        margin-bottom: 0.75rem; 
-        text-transform: uppercase; 
-        font-size: 0.85rem; 
-        font-weight: 700;
-        letter-spacing: 0.05em; 
-      }
-      
-      input:not([type="checkbox"]), select {
-        background: #1a1a1c !important;
-        border: 1px solid var(--border) !important;
-        color: var(--text) !important;
-        border-radius: var(--radius) !important;
-      }
-      option {
-        background: #1a1a1c;
-        color: var(--text);
-      }
-      input:not([type="checkbox"]):focus, select:focus {
-        border-color: var(--accent) !important;
-      }
-
-      button, [role="button"], .button {
-        background: rgba(20, 20, 22, 0.42);
-        color: var(--text);
-        border: 1px solid var(--border);
-        font-weight: 700;
-        font-size: 1rem;
-        line-height: 1.2;
-        padding: 0.55rem 0.9rem;
-        border-radius: var(--radius) !important;
-        transition: all 0.2s;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-        justify-content: center;
-        text-decoration: none !important;
-      }
-      button:hover, [role="button"]:hover, .button:hover { background: rgba(255, 255, 255, 0.06); color: #fff; text-decoration: none !important; }
-      button:active, button.primary, .primary { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; text-decoration: none !important; }
-      button.secondary, .secondary { border-color: var(--accent); color: var(--accent); text-decoration: none !important; }
-      button.outline { background: transparent !important; }
-
-      input[type="checkbox"] {
-        width: 1.1rem;
-        height: 1.1rem;
-        accent-color: var(--accent);
-        margin-right: 0.5rem;
-        cursor: pointer;
-        border: 2px solid var(--border);
-        background: rgba(255, 255, 255, 0.06);
-        vertical-align: middle;
-        position: relative;
-      }
-      
-      label {
-        display: inline-flex;
-        align-items: center;
-        cursor: pointer;
-        margin-bottom: 0.25rem;
-      }
-
-      hr { opacity: 0.15; margin: 1.5rem 0; }
-      
       .grid { display: grid; grid-template-columns: 1fr; gap: 1rem; margin-bottom: 1rem; }
-      @media(min-width: 768px) { .grid { grid-template-columns: 1fr 1fr; } }
-      
-      footer.card-footer {
-        display: flex;
-        gap: 0.5rem;
-        padding: 0.75rem 1rem;
-        border-top: 1px solid var(--border);
-      }
-
-      .config-block {
-        background: rgba(255, 255, 255, 0.03);
-        padding: 1rem;
-        border-radius: var(--radius);
-        border: 1px solid var(--border);
-      }
-
-      .mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
-
-      /* Desktop-Optimierung */
-      @media (min-width: 1024px) {
-        main.container {
-          max-width: 900px !important;
-          margin: 2rem auto !important;
-        }
-        html { font-size: 15px; }
-        article > header h2 { font-size: 1.25rem !important; }
-        h4 { margin-top: 1rem; margin-bottom: 0.5rem; }
-        button, [role="button"], .button { 
-          font-size: 0.85rem !important; 
-          padding: 0.4rem 0.8rem !important; 
-        }
-        input:not([type="checkbox"]), select {
-          padding: 0.35rem 0.6rem !important;
-          font-size: 0.9rem !important;
-          height: auto !important;
-        }
-      }
+      @media (min-width: 768px) { .grid { grid-template-columns: 1fr 1fr; } }
 
       .entity-list { font-size: 0.8rem; list-style: none; padding: 0; margin: 0; }
       .entity-item { display: flex; justify-content: space-between; padding: 0.25rem 0.5rem; border-bottom: 1px solid rgba(255,255,255,0.05); }
@@ -177,6 +19,11 @@
       .entity-comp { color: var(--accent); font-weight: bold; width: 100px; }
       .entity-name { flex: 1; }
       .entity-id { color: var(--text-dim); font-family: monospace; font-size: 0.7rem; }
+
+      @media (min-width: 1024px) {
+        main.container { max-width: 900px !important; margin: 2rem auto !important; }
+        h4 { margin-top: 1rem; margin-bottom: 0.5rem; }
+      }
     </style>
   </head>
   <body>
@@ -334,7 +181,7 @@
         <button id="btnSetup" class="outline secondary" style="min-width: 220px;">Inbetriebnahme Assistent starten</button>
       </div>
 
-      <footer class="site" style="padding: 0.9rem 1.1rem; background: var(--glass); border: 1px solid var(--border); border-radius: var(--radius); backdrop-filter: blur(3px); margin-bottom: 1.5rem;">
+      <footer class="site" style="margin-bottom: 1.5rem;">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
           <div>
             <small style="display:block">&copy; 2026 Martin Teske – Alle Rechte vorbehalten.</small>

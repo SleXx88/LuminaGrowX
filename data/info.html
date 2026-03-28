@@ -5,133 +5,41 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Lisa Pro - Info</title>
     <link rel="stylesheet" href="/pico.min.css" />
+    <link rel="stylesheet" href="/custom.css" />
     <style>
-      :root {
-        --accent: #ef4444;
-        --accent-2: #dc2626;
-        --glass: rgba(20, 20, 22, 0.42);
-        --glass-strong: rgba(20, 20, 22, 0.62);
-        --muted: rgba(255, 255, 255, 0.06);
-        --border: rgba(255, 255, 255, 0.18);
-        --text: #e5e7eb;
-        --text-dim: #cbd5e1;
-        --ok: #22c55e;
-        --warn: #f59e0b;
-        --err: #ef4444;
-        --radius: 18px;
-        --pico-background-color: transparent;
-        --pico-card-background-color: transparent;
-      }
-      html, body { height: 100%; }
-      body {
-        position: relative;
-        color: var(--text);
-        background: transparent;
-        min-height: 100vh;
-        display: flex;
-        flex-direction: column;
-      }
-      body::before {
-        content: "";
-        position: fixed;
-        inset: 0;
-        background: #0b0b0c;
-        z-index: -1;
-      }
-      header.hero, article, footer.site {
-        background: var(--glass);
-        border: 1px solid var(--border);
-        border-radius: var(--radius);
-        backdrop-filter: blur(3px);
-      }
-      article > header {
-        background: var(--glass-strong);
-        border-bottom: 1px solid var(--border);
-        border-radius: var(--radius) var(--radius) 0 0;
-        padding: 0.75rem 1rem;
-      }
-      a, h1, h2, h3 { color: var(--text); }
-      .mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
-      .grid { gap: 1rem; }
+      main.container { flex: 1; display: flex; flex-direction: column; }
+      header.hero { padding: 1rem; }
       header.hero h1.brand {
         font-size: clamp(2.2rem, 6vw, 3.3rem);
         letter-spacing: 0.04em;
         margin: 0.25rem 0 0;
-        position: relative;
         display: inline-flex;
         align-items: flex-start;
         gap: 0.25rem;
       }
-      .brand-word { color: #ffffff; font-weight: 800; }
-      .brand-pro { color: var(--accent); font-weight: 800; font-size: 0.55em; line-height: 1; vertical-align: super; position: relative; top: -0.25em; }
       header.hero p.subtitle { margin: 0.25rem 0 0; opacity: 0.85; color: var(--text-dim); }
-      
-      button, [role="button"], .button { 
-        background: rgba(20, 20, 22, 0.42); 
-        color: var(--text); 
-        border: 1px solid var(--border); 
-        font-weight: 700; 
-        font-size: 1rem;
-        line-height: 1.2;
-        padding: 0.55rem 0.9rem; 
-        border-radius: var(--radius) !important;
-        text-decoration: none !important;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.5rem;
-        transition: all 0.2s;
-      }
-      button:hover, [role="button"]:hover, .button:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
-      
-      .dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #9ca3af; display: inline-block; }
-      .dot.ok { background: var(--ok); }
-      .dot.warn { background: var(--warn); }
-      .dot.err { background: var(--err); }
-      
+
       .tech-card {
         padding: 0.75rem;
         background: var(--muted);
         border: 1px solid var(--border);
-        border-radius: calc(var(--radius) * 0.7);
+        border-radius: var(--radius-sm);
         display: grid;
-        gap: 0.4rem;
-      }
-      .tech-label { font-size: 0.7rem; color: var(--text-dim); }
-      .tech-val { font-size: 1rem; font-weight: 600; color: var(--text); }
-      .tech-val.ok { color: var(--ok); }
-      .tech-val.warn { color: var(--warn); }
-      .tech-val.err { color: var(--err); }
-      
-      .section-title {
-        font-size: 0.75rem; 
-        font-weight: 600; 
-        color: var(--accent); 
-        margin-bottom: 0.4rem; 
-        display: flex; 
-        align-items: center; 
         gap: 0.3rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
       }
+      .tech-label { font-size: 0.72rem; color: var(--text-dim); }
+      .tech-val { font-size: 1rem; font-weight: 600; color: var(--text); }
+      .tech-val.ok   { color: var(--ok); }
+      .tech-val.warn { color: var(--warn); }
+      .tech-val.err  { color: var(--err); }
 
-      /* Desktop-Optimierung */
       @media (min-width: 1024px) {
-        main.container {
-          max-width: 98% !important;
-          width: 98% !important;
-          margin: 1rem auto !important;
-        }
-        html { font-size: 15px; }
+        main.container { max-width: 98% !important; width: 98% !important; margin: 1rem auto !important; }
         header.hero h1.brand { font-size: 2.2rem !important; }
-        h2 { font-size: 1.25rem !important; }
+        h2 { font-size: 1.1rem !important; }
         .tech-card { padding: 0.4rem !important; }
         .tech-val { font-size: 0.9rem !important; }
         .tech-label { font-size: 0.65rem !important; }
-        button, [role="button"], .button { 
-          font-size: 0.85rem !important; 
-          padding: 0.4rem 0.8rem !important; 
-        }
       }
     </style>
   </head>
@@ -324,7 +232,7 @@
         <a href="/" class="button" style="min-width: 120px;">Zurück</a>
       </div>
 
-      <footer class="site" style="padding: 0.9rem 1.1rem; background: var(--glass); border: 1px solid var(--border); border-radius: var(--radius); backdrop-filter: blur(3px); margin-top: auto; margin-bottom: 1rem;">
+      <footer class="site" style="margin-top: auto; margin-bottom: 1rem;">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
           <div>
             <small style="display:block">&copy; 2026 Martin Teske – Alle Rechte vorbehalten.</small>
