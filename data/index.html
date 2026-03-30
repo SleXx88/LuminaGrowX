@@ -218,6 +218,8 @@
         margin-bottom: -1px;
         transition: color 0.15s, border-color 0.15s;
         cursor: pointer;
+        outline: none !important;
+        box-shadow: none !important;
       }
       .tab-btn.active {
         color: var(--accent) !important;
@@ -1008,7 +1010,7 @@
         const dotF3 = $("dotFan3"); if (dotF3) { dotF3.classList.remove("ok", "err"); dotF3.classList.add(s.fan3_on ? "ok" : "err"); }
 
         const dotS = $("dotSilent"); const stS = $("stSilentState");
-        if (dotS && stS) { dotS.classList.remove("ok", "warn", "err"); if (!s.silent || !s.silent.enabled) { stS.textContent = "DEAKTIVIERT"; dotS.classList.add("err"); } else if (s.silent.active) { stS.textContent = "AKTIV"; dotS.classList.add("ok"); } else { stS.textContent = "STANDBY"; dotS.classList.add("warn"); } }
+        if (dotS && stS) { dotS.classList.remove("ok", "warn", "err"); if (!s.silent || !s.silent.enabled) { stS.textContent = "AUS"; dotS.classList.add("err"); } else if (s.silent.active) { stS.textContent = "AN"; dotS.classList.add("ok"); } else { stS.textContent = "STBY"; dotS.classList.add("warn"); } }
 
         if ($("stPumpState")) $("stPumpState").textContent = s.pump_on ? "AN" : "AUS";
         const dotP = $("dotPump"); if (dotP) { dotP.classList.remove("ok", "err"); dotP.classList.add(s.pump_on ? "ok" : "err"); }
