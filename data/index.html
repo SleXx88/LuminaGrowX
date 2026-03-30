@@ -8,26 +8,57 @@
     <link rel="stylesheet" href="/custom.css" />
     <style>
       main.container { flex: 1; display: flex; flex-direction: column; }
-      header.hero { padding: 1rem; }
-      header.hero h1.brand {
-        font-size: clamp(2.2rem, 6vw, 3.3rem);
-        letter-spacing: 0.04em;
-        margin: 0.25rem 0 0;
-        display: inline-flex;
-        align-items: flex-start;
-        gap: 0.25rem;
+
+      /* ── TOP BAR ─────────────────────────────── */
+      header.hero.top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.6rem 1rem;
+        gap: 0.75rem;
+        border-radius: 0 0 var(--radius) var(--radius);
+        position: sticky;
+        top: 0;
+        z-index: 100;
       }
-      header.hero p.subtitle { margin: 0.25rem 0 0; opacity: 0.85; color: var(--text-dim); }
-
-      .status-grid { display: grid; grid-template-columns: 1fr; }
+      .top-bar-brand {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 0.15rem;
+        font-size: 1.15rem;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .top-bar-center {
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+        flex-wrap: nowrap;
+        overflow: hidden;
+        flex: 1;
+        justify-content: center;
+      }
+      .top-bar-nav {
+        display: none; /* nur Desktop */
+        gap: 0.5rem;
+        align-items: center;
+        flex-shrink: 0;
+      }
+      .top-bar-nav a {
+        font-size: 0.78rem;
+        color: var(--text-dim);
+        text-decoration: none;
+        padding: 0.2rem 0.5rem;
+        border-radius: var(--radius-pill);
+        transition: color 0.15s, background 0.15s;
+      }
+      .top-bar-nav a:hover { color: var(--text); background: var(--muted); }
       .fw-stack { display: inline-flex; align-items: center; gap: 0.3rem; }
-      .nav-status { display: flex; flex-direction: column; gap: 0.04rem; align-items: flex-end; }
-      .nav-status > li { margin: 0; }
-      .nav-status-row { display: flex; gap: 0.3rem; align-items: center; }
 
-      /* Health Banner */
+      /* ── HEALTH BANNER ───────────────────────── */
       .health-banner {
-        margin-top: 0.6rem;
         padding: 0.6rem 0.8rem;
         border-radius: var(--radius);
         border: 1px solid var(--border);
@@ -37,8 +68,62 @@
       .health-banner.ok { display: none; }
       .health-list { margin: 0.25rem 0 0; padding-left: 1rem; }
 
-      /* Grow cards */
-      .grow-title { font-size: clamp(1.4rem, 3.5vw, 2rem); margin: 0; }
+      /* ── STATUS STRIP ────────────────────────── */
+      .status-strip {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.6rem;
+      }
+      .strip-zone {
+        background: var(--glass);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 0.6rem 0.75rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        backdrop-filter: blur(8px);
+      }
+      .strip-zone-label {
+        font-size: 0.7rem;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .strip-icon { display: inline-flex; width: 0.85rem; height: 0.85rem; flex-shrink: 0; }
+      .strip-climate-row { display: flex; gap: 0.5rem; }
+      .strip-value-block { flex: 1; }
+      .strip-label { font-size: 0.6rem; color: var(--text-dim); margin-bottom: 0.1rem; }
+      .strip-value-primary { font-size: 1.25rem; font-weight: 700; line-height: 1; }
+      .strip-value-secondary { font-size: 1rem; font-weight: 600; line-height: 1; }
+      .strip-unit { font-size: 0.6rem; font-weight: normal; color: var(--text-dim); margin-left: 0.1rem; }
+      .strip-secondary-row { font-size: 0.7rem; color: var(--text-dim); }
+
+      /* Aktoren Pills */
+      .actuator-pills { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+      .actuator-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        background: var(--muted);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-pill);
+        padding: 0.15rem 0.5rem;
+        font-size: 0.75rem;
+        white-space: nowrap;
+      }
+      .actuator-pill .strip-unit { margin-left: 0.1rem; }
+
+      /* Health Dots */
+      .health-dots { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+      .health-dot-item { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; }
+      .health-dot-item small { font-size: 0.6rem; color: var(--text-dim); }
+
+      /* ── GROW CARDS ──────────────────────────── */
+      .grow-title { font-size: clamp(1.2rem, 3vw, 1.8rem); margin: 0; }
       .grow-meta { display: flex; gap: 1rem; flex-wrap: wrap; color: var(--text-dim); }
       .grow-msg-box {
         margin-top: 0.5rem;
@@ -61,19 +146,88 @@
       .collapsed .collapse-icon { transform: rotate(-90deg); }
       .collapsed .card-content { display: none !important; }
 
+      /* ── TABS ────────────────────────────────── */
+      .tab-bar {
+        display: flex;
+        gap: 0;
+        border-bottom: 1px solid var(--border);
+        margin: 0.25rem -1rem 0;
+        padding: 0 1rem;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .tab-bar::-webkit-scrollbar { display: none; }
+      .tab-btn {
+        background: transparent !important;
+        border: none !important;
+        border-bottom: 2px solid transparent !important;
+        border-radius: 0 !important;
+        padding: 0.45rem 0.75rem !important;
+        font-size: 0.78rem !important;
+        color: var(--text-dim) !important;
+        font-weight: 600 !important;
+        white-space: nowrap;
+        margin-bottom: -1px;
+        transition: color 0.15s, border-color 0.15s;
+        cursor: pointer;
+      }
+      .tab-btn.active {
+        color: var(--accent) !important;
+        border-bottom-color: var(--accent) !important;
+      }
+      .tab-panel { padding-top: 0.75rem; }
+
+      /* ── BOTTOM NAV ──────────────────────────── */
+      .bottom-nav {
+        position: fixed;
+        bottom: 0; left: 0; right: 0;
+        z-index: 200;
+        display: flex;
+        justify-content: space-around;
+        align-items: stretch;
+        background: var(--glass-strong);
+        border-top: 1px solid var(--border);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+      .bottom-nav-item {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.2rem;
+        padding: 0.55rem 0.25rem;
+        font-size: 0.62rem;
+        color: var(--text-dim);
+        text-decoration: none;
+      }
+      .bottom-nav-item.active { color: var(--accent); }
+      .bottom-nav-item svg { width: 18px; height: 18px; }
+
+      /* Mobile adjustments */
+      @media (max-width: 1023px) {
+        body { padding-bottom: 64px; }
+        header.hero.top-bar { border-radius: 0; margin: -1rem -1rem 0; width: calc(100% + 2rem); }
+        .status-strip { grid-template-columns: 1fr 1fr; }
+      }
+
       /* Desktop layout */
       @media (min-width: 1024px) {
         main.container { max-width: 98% !important; width: 98% !important; margin: 1rem auto !important; }
-        header.hero h1.brand { font-size: 2.2rem !important; }
+        header.hero.top-bar { position: relative; border-radius: var(--radius); }
+        .top-bar-nav { display: flex; }
+        .bottom-nav { display: none; }
+        .status-strip { grid-template-columns: repeat(4, 1fr); }
         .grid {
           display: grid !important;
           grid-template-columns: 1fr 1fr !important;
-          grid-template-areas: "grow live" "dry live" !important;
+          grid-template-areas: "grow dry" !important;
           align-items: start;
         }
         #artGrow { grid-area: grow; }
         #artDry  { grid-area: dry; }
-        #artLive { grid-area: live; grid-row: span 2; }
         #modesGrid { display: grid !important; grid-template-columns: repeat(2, 1fr) !important; gap: 0.75rem !important; }
         .badge { font-size: 0.72rem !important; padding: 0.18rem 0.45rem !important; }
       }
@@ -81,28 +235,105 @@
   </head>
   <body>
     <main class="container" style="margin-top: 1rem; flex: 1; display: flex; flex-direction: column; gap: 1rem;">
-      <header class="hero" style="display: flex; flex-direction: column; align-items: center; text-align: center; padding: 1.5rem 1rem; position: relative;">
-        <div class="brand-area">
-          <h1 class="brand" style="margin: 0;"><span class="brand-word">LISA</span><span class="brand-pro">PRO</span></h1>
-          <p class="subtitle" style="margin: 0;">Automatisierte Growbox</p>
+      <header class="hero top-bar">
+        <div class="top-bar-brand">
+          <span class="brand-word">LISA</span><span class="brand-pro">PRO</span>
         </div>
-        
-        <ul class="nav-status" style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 0.5rem; justify-content: center; align-items: center; list-style: none; padding: 0; margin: 1rem 0 0; width: 100%;">
-          <li class="nav-status-row" style="margin: 0;">
-            <span class="badge" title="Internetverbindung"><span id="liveIcon" class="icon"></span></span>
-            <span class="badge" title="Benachrichtigungen"><span id="waIcon" class="icon"></span></span>
-            <span class="badge" title="MQTT Status"><span id="mqttIcon" class="icon"></span></span>
-            <span class="fw-stack" title="Firmware">
-              <span class="badge fw-old"><span id="fwTop" class="mono">-</span></span>
-              <a id="fwTopUpd" class="badge-accent fw-new" href="/update" style="display:none"></a>
-            </span>
-          </li>
-          <li class="nav-status-row" style="margin: 0;">
-            <span class="badge" title="Datum/Uhrzeit"><span id="ntpTop" class="mono">--</span></span>
-          </li>
-        </ul>
-        <div id="healthBanner" class="health-banner ok" style="width: 100%; margin-top: 1rem;"></div>
+        <div class="top-bar-center">
+          <span class="badge" title="Internetverbindung"><span id="liveIcon" class="icon"></span></span>
+          <span class="badge" title="Benachrichtigungen"><span id="waIcon" class="icon"></span></span>
+          <span class="badge" title="MQTT Status"><span id="mqttIcon" class="icon"></span></span>
+          <span class="fw-stack" title="Firmware">
+            <span class="badge fw-old"><span id="fwTop" class="mono">-</span></span>
+            <a id="fwTopUpd" class="badge-accent fw-new" href="/update" style="display:none"></a>
+          </span>
+          <span class="badge" title="Datum/Uhrzeit"><span id="ntpTop" class="mono">--</span></span>
+        </div>
+        <nav class="top-bar-nav">
+          <a href="/info">Info</a>
+          <a href="/settings">Einstellungen</a>
+          <a href="/update">Update</a>
+        </nav>
       </header>
+      <div id="healthBanner" class="health-banner ok"></div>
+
+      <!-- STATUS STRIP -->
+      <section class="status-strip">
+        <!-- Zone 1: Klima Innen -->
+        <div class="strip-zone strip-zone-in">
+          <div class="strip-zone-label" style="color: var(--accent);">
+            <span id="iconKlimaIn" class="icon strip-icon"></span>
+            <span>Growbox Innen</span>
+          </div>
+          <div class="strip-climate-row">
+            <div class="strip-value-block">
+              <div class="strip-label">Temp</div>
+              <div class="strip-value-primary mono"><span id="stT">-</span><small class="strip-unit">°C</small></div>
+            </div>
+            <div class="strip-value-block">
+              <div class="strip-label">Feuchte</div>
+              <div class="strip-value-primary mono"><span id="stH">-</span><small class="strip-unit">%</small></div>
+            </div>
+          </div>
+          <div class="strip-secondary-row mono">
+            VPD <span id="stVpd">-</span> kPa &nbsp;·&nbsp; TP <span id="stDew">-</span>°C
+          </div>
+        </div>
+
+        <!-- Zone 2: Klima Außen -->
+        <div class="strip-zone strip-zone-out">
+          <div class="strip-zone-label" style="color: #60a5fa;">
+            <span id="iconRaum" class="icon strip-icon"></span>
+            <span>Außen</span>
+          </div>
+          <div class="strip-climate-row">
+            <div class="strip-value-block">
+              <div class="strip-label">Temp</div>
+              <div class="strip-value-secondary mono"><span id="stTOut">-</span><small class="strip-unit">°C</small></div>
+            </div>
+            <div class="strip-value-block">
+              <div class="strip-label">Feuchte</div>
+              <div class="strip-value-secondary mono"><span id="stHOut">-</span><small class="strip-unit">%</small></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Zone 3: Aktoren -->
+        <div class="strip-zone strip-zone-act">
+          <div class="strip-zone-label" style="color: var(--ok);">
+            <span id="iconAktoren" class="icon strip-icon"></span>
+            <span>Aktoren</span>
+          </div>
+          <div class="actuator-pills">
+            <div class="actuator-pill"><span class="dot" id="dotLight"></span><span class="mono" id="stLightPct">-</span><small class="strip-unit">LED</small></div>
+            <div class="actuator-pill"><span class="dot" id="dotFan"></span><span class="mono" id="stFanPct">-</span><small class="strip-unit">Abluft</small></div>
+            <div class="actuator-pill"><span class="dot" id="dotFan3"></span><span class="mono" id="stFan3Pct">-</span><small class="strip-unit">Umluft</small></div>
+            <div class="actuator-pill"><span class="dot" id="dotPump"></span><span class="mono" id="stPumpState">-</span><small class="strip-unit">Pumpe</small></div>
+            <div class="actuator-pill"><span class="dot" id="dotDoor"></span><span class="mono" id="stDoor">-</span><small class="strip-unit">Tür</small></div>
+            <div class="actuator-pill actuator-pill-silent"><span class="dot" id="dotSilent"></span><span class="mono" id="stSilentState">-</span><small class="strip-unit">Silent</small></div>
+          </div>
+        </div>
+
+        <!-- Zone 4: System-Health -->
+        <div class="strip-zone strip-zone-health">
+          <div class="strip-zone-label" style="color: var(--text-dim);">
+            <span class="icon strip-icon" id="iconSystem"></span>
+            <span>Systemstatus</span>
+          </div>
+          <div class="health-dots">
+            <div class="health-dot-item"><span class="dot ok" id="dotModShtIn"></span><small>Innen</small></div>
+            <div class="health-dot-item"><span class="dot ok" id="dotModShtOut"></span><small>Außen</small></div>
+            <div class="health-dot-item"><span class="dot ok" id="dotModToF"></span><small>ToF</small></div>
+            <div class="health-dot-item"><span class="dot ok" id="dotModDac"></span><small>LED</small></div>
+            <div class="health-dot-item"><span class="dot ok" id="dotModRtc"></span><small>RTC</small></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- hidden sink: JS schreibt weiter in diese Spans, sie sind nur nicht sichtbar -->
+      <div aria-hidden="true" style="display:none">
+        <span id="stUp"></span><span id="stIp"></span><span id="stNet"></span><span id="stRssi"></span>
+      </div>
 
       <div class="grid" style="margin-top: 0">
         <article id="artGrow">
@@ -142,43 +373,38 @@
               </div>
             </div>
 
-            <details id="growEdit" class="hidden" style="margin-top: 0.5rem; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.5rem 1rem;">
-              <summary style="font-weight: 600; cursor: pointer;">Alter korrigieren</summary>
-              <div style="margin-top: 1rem; display: grid; gap: 0.5rem;">
-                <small style="color: var(--text-dim); font-size: 0.75rem; margin-bottom: 0.2rem; display: block;">
-                  Falls die Pflanzen bereits älter sind, gib hier den aktuellen Tag an.
-                </small>
-                <label style="font-size: 0.8rem; color: var(--text-dim);">Aktueller Tag:</label>
-                <div style="display: flex; gap: 0.5rem;">
-                  <input type="number" id="growCurrentDayInp" min="1" max="200" style="margin:0; padding: 0.3rem 0.5rem; height: auto;">
-                  <button class="outline" style="padding: 0.3rem 0.8rem;" onclick="setGrowDay()">Set</button>
-                </div>
-                <small style="color: var(--text-dim); font-size: 0.7rem; display: block;">
-                  Verschiebt den Zeitplan, falls die Pflanzen schneller oder langsamer wachsen als geplant.
-                </small>
-              </div>
-            </details>
-            
-            <details id="detailsDoorActions" style="margin-top: 0.5rem; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.5rem 1rem;">
-              <summary style="font-weight: 600; cursor: pointer;">Maßnahmen wenn Tür geöffnet wird</summary>
-              <div style="margin-top: 1rem; display: grid; gap: 0.75rem;">
+            <!-- "Alter korrigieren" inline (nur sichtbar wenn grow läuft) -->
+            <div id="growEdit" class="hidden" style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <small style="color: var(--text-dim);">Tag korrigieren:</small>
+              <input type="number" id="growCurrentDayInp" min="1" max="200" style="width: 80px; margin: 0; padding: 0.3rem 0.5rem; height: auto;">
+              <button class="outline" style="padding: 0.3rem 0.8rem;" onclick="setGrowDay()">Setzen</button>
+            </div>
+
+            <!-- TAB BAR -->
+            <div class="tab-bar">
+              <button class="tab-btn" data-tab="door">Tür-Aktionen</button>
+              <button class="tab-btn" data-tab="silent">Silent-Modus</button>
+              <button class="tab-btn" data-tab="phases">Phasen</button>
+            </div>
+
+            <!-- TAB: Tür-Aktionen -->
+            <div class="tab-panel" id="tab-door">
+              <div style="display: grid; gap: 0.75rem;">
                 <label><input type="checkbox" id="doorPauseControl"> Regelung pausieren wenn Tür offen</label>
                 <label><input type="checkbox" id="doorLightOn"> Beleuchtung EIN (Arbeitslicht 10%)</label>
                 <label><input type="checkbox" id="doorPumpOff"> Pumpe AUS</label>
                 <label><input type="checkbox" id="doorLiftPanel"> LED-Panel anheben (10cm)</label>
                 <label><input type="checkbox" id="doorApproachOnClose"> Pflanzenabstand angleichen beim Schließen der Tür</label>
-                
-                <div style="display: flex; justify-content: flex-end; margin-top: 0.5rem;">
-                  <button id="btnDoorActionsSave" class="primary">Maßnahmen speichern</button>
+                <div style="display: flex; justify-content: flex-end; margin-top: 0.25rem;">
+                  <button id="btnDoorActionsSave" class="primary">Speichern</button>
                 </div>
               </div>
-            </details>
+            </div>
 
-            <details id="detailsSilent" style="margin-top: 0.5rem; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.5rem 1rem;">
-              <summary style="font-weight: 600; cursor: pointer;">Silent-Modus (Nachts leiser)</summary>
-              <div style="margin-top: 1rem; display: grid; gap: 1rem;">
+            <!-- TAB: Silent-Modus -->
+            <div class="tab-panel hidden" id="tab-silent">
+              <div style="display: grid; gap: 1rem;">
                 <label><input type="checkbox" id="silentEnabled" role="switch"> Silent-Modus aktivieren</label>
-                
                 <div id="silentContent" class="hidden">
                   <div style="display: grid; gap: 0.75rem;">
                     <div class="mode-settings-block">
@@ -188,7 +414,6 @@
                         <div class="input-row"><label>Endzeit</label><input type="time" id="silentEnd"></div>
                       </div>
                     </div>
-
                     <div class="mode-settings-block">
                       <strong class="mode-label">Lüfter-Limits (Silent)</strong>
                       <div class="mode-inputs-list">
@@ -203,7 +428,6 @@
                         </div>
                       </div>
                     </div>
-
                     <div class="mode-settings-block">
                       <strong class="mode-label">Optionen (Silent)</strong>
                       <div class="mode-inputs-list">
@@ -215,16 +439,15 @@
                     </div>
                   </div>
                 </div>
-
                 <div style="display: flex; justify-content: flex-end;">
-                  <button id="btnSilentSaveMain" class="primary">Silent-Modus speichern</button>
+                  <button id="btnSilentSaveMain" class="primary">Speichern</button>
                 </div>
               </div>
-            </details>
+            </div>
 
-            <details style="margin-top: 0.5rem; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.5rem 1rem;">
-              <summary style="font-weight: 600; cursor: pointer;">Phasen-Konfiguration</summary>
-              <div style="margin-top: 1rem; display: grid; gap: 1rem;">
+            <!-- TAB: Phasen-Konfiguration -->
+            <div class="tab-panel hidden" id="tab-phases">
+              <div style="display: grid; gap: 1rem;">
                 <label>Phase wählen
                   <select id="phaseSel">
                     <option value="0">Keimling (Seedling)</option>
@@ -232,7 +455,6 @@
                     <option value="2">Blüte (Flowering)</option>
                   </select>
                 </label>
-
                 <div style="display: grid; gap: 0.75rem;">
                   <div class="mode-settings-block">
                     <strong class="mode-label">Licht-Zeitplan</strong>
@@ -241,7 +463,6 @@
                       <div class="input-row"><label>Licht AUS (berechnet)</label><span id="phOffDisplay" style="color:var(--text-dim);">--:--</span></div>
                     </div>
                   </div>
-
                   <div class="mode-settings-block">
                     <strong class="mode-label">Umluft-Lüfter (LED)</strong>
                     <div class="mode-inputs-list">
@@ -252,7 +473,6 @@
                       </div>
                     </div>
                   </div>
-
                   <div class="mode-settings-block">
                     <strong class="mode-label">Optionen</strong>
                     <div class="mode-inputs-list">
@@ -263,11 +483,9 @@
                     </div>
                   </div>
                 </div>
-
-                <div style="margin-top:0.5rem">
+                <div style="margin-top:0.25rem">
                   <label><input type="checkbox" id="toggleProfi" role="switch"> Profi-Modus</label>
                 </div>
-
                 <div id="profiBlock" class="hidden" style="border-left: 2px solid var(--accent); padding-left: 1rem; margin-left: 0.2rem;">
                   <div class="mode-settings-block" style="margin-bottom: 0.75rem;">
                     <strong class="mode-label">Zeitraum & Photoperiode</strong>
@@ -279,7 +497,6 @@
                       <div class="input-row"><label>Untergang</label><input type="number" id="phSunsetMin" min="0"><span class="unit">min</span></div>
                     </div>
                   </div>
-
                   <div class="mode-settings-block" style="margin-bottom: 0.75rem;">
                     <strong class="mode-label">LED & Abstand (Rampen)</strong>
                     <div class="mode-inputs-list">
@@ -289,7 +506,6 @@
                       <div class="input-row"><label>Distanz Ende</label><input type="number" id="phDistEnd" min="50"><span class="unit">mm</span></div>
                     </div>
                   </div>
-
                   <div class="mode-settings-block" style="margin-bottom: 0.75rem;">
                     <strong class="mode-label">Klima & Lüfter</strong>
                     <div class="mode-inputs-list">
@@ -300,13 +516,12 @@
                     </div>
                   </div>
                 </div>
-
                 <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
                   <button id="btnResetPhases" class="outline secondary">Werkseinstellungen</button>
                   <button id="btnSavePhases" class="primary">Speichern</button>
                 </div>
               </div>
-            </details>
+            </div>
           </div>
         </article>
 
@@ -331,141 +546,10 @@
           </div>
         </article>
 
-        <article id="artLive">
-          <header><h2>Live Status</h2></header>
-          <div class="content" style="padding: 0.75rem; display: grid; gap: 0.75rem;">
-            
-            <!-- RAUMKLIMA -->
-            <div style="padding: 0.5rem; background: rgba(59, 130, 246, 0.08); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-              <div style="font-size: 0.75rem; font-weight: 600; color: #60a5fa; margin-bottom: 0.4rem; display: flex; align-items: center; gap: 0.3rem;">
-                <span style="display: inline-flex; width: 0.9rem; height: 0.9rem; color: #60a5fa;" id="iconRaum"></span>
-                <span>Raumklima (Außen)</span>
-              </div>
-              <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem;">
-                <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                  <div style="font-size: 0.65rem; color: var(--text-dim);">Temperatur</div>
-                  <div style="font-size: 1.1rem; font-weight: 700;" class="mono"><span id="stTOut">-</span> <small style="font-size: 0.65rem; font-weight: normal; color: var(--text-dim);">°C</small></div>
-                </div>
-                <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                  <div style="font-size: 0.65rem; color: var(--text-dim);">Luftfeuchte</div>
-                  <div style="font-size: 1.1rem; font-weight: 700;" class="mono"><span id="stHOut">-</span> <small style="font-size: 0.65rem; font-weight: normal; color: var(--text-dim);">%</small></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- KLIMA INNEN -->
-            <div style="padding: 0.5rem; background: rgba(239, 68, 68, 0.08); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-              <div style="font-size: 0.75rem; font-weight: 600; color: var(--accent); margin-bottom: 0.4rem; display: flex; align-items: center; gap: 0.3rem;">
-                <span style="display: inline-flex; width: 0.9rem; height: 0.9rem; color: var(--accent);" id="iconKlimaIn"></span>
-                <span>Klima Growbox</span>
-              </div>
-              <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem;">
-                <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                  <div style="font-size: 0.65rem; color: var(--text-dim);">Temperatur</div>
-                  <div style="font-size: 1.1rem; font-weight: 700;" class="mono"><span id="stT">-</span> <small style="font-size: 0.65rem; font-weight: normal; color: var(--text-dim);">°C</small></div>
-                </div>
-                <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                  <div style="font-size: 0.65rem; color: var(--text-dim);">Luftfeuchte</div>
-                  <div style="font-size: 1.1rem; font-weight: 700;" class="mono"><span id="stH">-</span> <small style="font-size: 0.65rem; font-weight: normal; color: var(--text-dim);">%</small></div>
-                </div>
-                <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                  <div style="font-size: 0.65rem; color: var(--text-dim);">VPD</div>
-                  <div style="font-size: 1.1rem; font-weight: 700;" class="mono"><span id="stVpd">-</span> <small style="font-size: 0.65rem; font-weight: normal; color: var(--text-dim);">kPa</small></div>
-                </div>
-                <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                  <div style="font-size: 0.65rem; color: var(--text-dim);">Taupunkt</div>
-                  <div style="font-size: 1.1rem; font-weight: 700;" class="mono"><span id="stDew">-</span> <small style="font-size: 0.65rem; font-weight: normal; color: var(--text-dim);">°C</small></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- AKTOREN -->
-            <div style="padding: 0.5rem; background: rgba(34, 197, 94, 0.08); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-              <div style="font-size: 0.75rem; font-weight: 600; color: var(--ok); margin-bottom: 0.4rem; display: flex; align-items: center; gap: 0.3rem;">
-                <span style="display: inline-flex; width: 0.9rem; height: 0.9rem; color: var(--ok);" id="iconAktoren"></span>
-                <span>Aktoren & Status</span>
-              </div>
-              <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem;">
-                <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                  <div style="display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.2rem;">
-                    <span class="dot" id="dotLight"></span>
-                    <div style="font-size: 0.65rem; color: var(--text-dim);">LED (Beleuchtung)</div>
-                  </div>
-                  <div style="font-size: 1rem; font-weight: 700;" class="mono" id="stLightPct">-</div>
-                </div>
-                <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                  <div style="display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.2rem;">
-                    <span class="dot" id="dotFan"></span>
-                    <div style="font-size: 0.65rem; color: var(--text-dim);">Abluft (Lüfter)</div>
-                  </div>
-                  <div style="font-size: 1rem; font-weight: 700;" class="mono" id="stFanPct">-</div>
-                </div>
-                <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                  <div style="display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.2rem;">
-                    <span class="dot" id="dotFan3"></span>
-                    <div style="font-size: 0.65rem; color: var(--text-dim);">Umluft (LED)</div>
-                  </div>
-                  <div style="font-size: 1rem; font-weight: 700;" class="mono" id="stFan3Pct">-</div>
-                </div>
-                <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                  <div style="font-size: 0.65rem; color: var(--text-dim);">Silent-Modus</div>
-                  <div style="font-size: 0.9rem; font-weight: 700;" class="mono" id="stSilentState">AUS</div>
-                </div>
-                <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                  <div style="display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.2rem;">
-                    <span class="dot" id="dotPump"></span>
-                    <div style="font-size: 0.65rem; color: var(--text-dim);">Pumpe (Luft)</div>
-                  </div>
-                  <div style="font-size: 1rem; font-weight: 700;" class="mono" id="stPumpState">AUS</div>
-                </div>
-                <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                  <div style="display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.2rem;">
-                    <span class="dot" id="dotDoor"></span>
-                    <div style="font-size: 0.65rem; color: var(--text-dim);">Tür-Status</div>
-                  </div>
-                  <div style="font-size: 1rem; font-weight: 700;" class="mono" id="stDoor">-</div>
-                </div>
-              </div>
-            </div>
-
-            <!-- SYSTEM -->
-            <div style="padding: 0.5rem; background: rgba(156, 163, 175, 0.08); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-              <div style="font-size: 0.75rem; font-weight: 600; color: #9ca3af; margin-bottom: 0.4rem; display: flex; align-items: center; gap: 0.3rem;">
-                <span style="display: inline-flex; width: 0.9rem; height: 0.9rem; color: #9ca3af;" id="iconSystem"></span>
-                <span>System</span>
-              </div>
-              <div style="display: grid; gap: 0.5rem;">
-                <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                  <div style="font-size: 0.65rem; color: var(--text-dim);">Uptime</div>
-                  <div style="font-size: 1rem; font-weight: 600;" class="mono" id="stUp">-</div>
-                </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
-                  <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                    <div style="font-size: 0.65rem; color: var(--text-dim); display: flex; justify-content: space-between;">
-                      <span>IP-Adresse</span>
-                      <span id="stNet" style="text-transform: none; font-weight: normal; opacity: 0.8;"></span>
-                    </div>
-                    <div style="font-size: 0.9rem; font-weight: 600;" class="mono" id="stIp">-</div>
-                  </div>
-                  <div style="padding: 0.5rem; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.7);">
-                    <div style="font-size: 0.65rem; color: var(--text-dim);">Signal (RSSI)</div>
-                    <div style="font-size: 0.9rem; font-weight: 600;" class="mono"><span id="stRssi">-</span> <small style="font-size: 0.65rem; font-weight: normal; color: var(--text-dim);">dBm</small></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </article>
 
       </div> <!-- Ende von Grid Area wrapper -->
 
       <div id="mainFooter" style="display: flex; flex-direction: column; gap: 1rem;">
-        <div style="display: flex; gap: 0.5rem; padding: 0;">
-          <a href="/settings" class="button" role="button">Einstellungen</a>
-          <a href="/info" class="button" role="button">Info</a>
-          <a href="/update" class="button" role="button">Update</a>
-        </div>
-
         <footer class="site">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
             <div>
@@ -905,6 +989,16 @@
           }
         }
         if (s.ap && s.ap.ssid) $("apInfo").textContent = "AP: " + s.ap.ssid + " @ " + s.ap.ip;
+
+        // Health module dots im Status Strip
+        const modMap = { ModShtIn:'sht_in', ModShtOut:'sht_out', ModToF:'tof', ModDac:'dac', ModRtc:'rtc' };
+        const mods = (s.health && s.health.modules) || {};
+        Object.entries(modMap).forEach(([k, key]) => {
+          const el = $('dot' + k);
+          if (!el) return;
+          el.classList.remove('ok', 'err');
+          el.classList.add(mods[key] === false ? 'err' : 'ok');
+        });
       }
 
       async function fetchJSON(url, options) { const r = await fetch(url, Object.assign({ headers: { "Content-Type": "application/json" } }, options || {})); if (!r.ok) throw new Error(r.status); return await r.json(); }
@@ -968,10 +1062,24 @@
         }
       });
 
-      function initIcons() { ["iconKlimaIn","iconAktoren","iconRaum","iconSystem","iconMsg"].forEach(id => { const el = $(id); if (el) el.innerHTML = icons[id.replace("icon","").toLowerCase()] || icons.info; }); }
-      
-      (async function init() { 
-        initIcons(); startWS(); 
+      function initIcons() {
+        const map = { iconKlimaIn:'thermo', iconAktoren:'bolt', iconRaum:'home', iconSystem:'cpu', iconMsg:'msg' };
+        Object.entries(map).forEach(([id, key]) => { const el = $(id); if (el) el.innerHTML = icons[key] || icons.info; });
+      }
+
+      function initTabs() {
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== 'tab-' + btn.dataset.tab));
+          });
+        });
+        const first = document.querySelector('.tab-btn');
+        if (first) first.click();
+      }
+
+      (async function init() {
+        initIcons(); initTabs(); startWS();
         try { updateStatus(await fetchJSON("/api/status")); } catch(_) {}
         loadDoorActions();
         loadSilentSettings();
@@ -979,61 +1087,24 @@
       })();
     </script>
 
-    <!-- Modal: Lizenzen & Rechtliches -->
-    <dialog id="dlgLegal">
-      <article style="max-width: 600px;">
-        <header>
-          <h3>Lizenzen & Rechtliches</h3>
-        </header>
-        <div style="max-height: 60vh; overflow-y: auto; padding: 1rem; font-size: 0.85rem;">
-          <section style="margin-bottom: 1.5rem;">
-            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">1. Software-Lizenz (LuminaGrowX)</h4>
-            <p>
-              Diese Software ist geistiges Eigentum von <strong>Martin Teske</strong>. Dem Nutzer wird ein nicht-exklusives Recht eingeräumt, die Software ausschließlich für den Betrieb der <strong>LisaPro Growbox</strong> im privaten Rahmen zu nutzen.
-            </p>
-            <p>
-              <strong>Wichtiger Hinweis:</strong> Die Software ist proprietär (Closed Source). Eine Offenlegung, Herausgabe oder Einsichtnahme in den Quellcode ist ausgeschlossen und erfolgt ausdrücklich auch nicht auf Anfrage. Jegliche Dekompilierung, Modifikation oder gewerbliche Weiterverbreitung ist untersagt.
-            </p>
-          </section>
-
-          <section style="margin-bottom: 1.5rem;">
-            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">2. Hinweis zum Produkt (DIY-Bausatz)</h4>
-            <p>
-              Bei der Growbox "LisaPro" handelt es sich um einen technischen Bausatz. Die LisaPro Growbox ist ein Produkt von <strong>MutualGarden.de</strong>. Da der Zusammenbau, die Verkabelung und die Inbetriebnahme durch den Kunden (Endnutzer) erfolgt, liegt die Verantwortung für die elektrische Sicherheit und die bauliche Integrität vollständig beim ausführenden Nutzer.
-            </p>
-          </section>
-
-          <section style="margin-bottom: 1.5rem;">
-            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">3. Haftungsausschluss</h4>
-            <div style="background: rgba(0,0,0,0.2); padding: 0.75rem; border-radius: 12px; border-left: 3px solid var(--accent);">
-              <strong>WICHTIG:</strong> Die Nutzung dieser Software erfolgt auf eigene Gefahr ("as is"). Der Software-Entwickler (Martin Teske) sowie der Kooperationspartner (MutualGarden) übernehmen keinerlei Haftung für:
-              <ul style="margin-top: 0.5rem; margin-bottom: 0;">
-                <li>Schäden durch unsachgemäßen Zusammenbau des Bausatzes.</li>
-                <li>Sach- oder Folgeschäden (z. B. Brände, Wasserschäden, elektrische Defekte), die durch Fehlfunktionen der Hardware resultieren könnten.</li>
-                <li>Ernteausfälle oder das Absterben von Pflanzen.</li>
-              </ul>
-            </div>
-          </section>
-
-          <section style="margin-bottom: 1.5rem;">
-            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">4. Urheberrecht & Marken</h4>
-            <p>
-              Das Urheberrecht an der Steuerungs-Software liegt bei Martin Teske. Sämtliche Rechte am Gehäuse-Design sowie der Marke "LisaPro" liegen exklusiv bei <a href="https://mutualgarden.de" target="_blank">MutualGarden.de</a>.
-            </p>
-          </section>
-
-          <section>
-            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">Kontakt</h4>
-            <p>
-              Bei Fragen zur Software nutzen Sie bitte das Kontaktformular unter:<br>
-              <a href="https://martinteske-blog.de/kontakt/" target="_blank">martinteske-blog.de/kontakt/</a>
-            </p>
-          </section>
-        </div>
-        <footer style="display:flex; justify-content:flex-end; padding: .75rem 1rem;">
-          <button onclick="$('dlgLegal').close()">Schließen</button>
-        </footer>
-      </article>
-    </dialog>
+    <!-- Bottom Navigation (mobile only) -->
+    <nav class="bottom-nav">
+      <a href="/" class="bottom-nav-item active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>Dashboard</span>
+      </a>
+      <a href="/info" class="bottom-nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        <span>Info</span>
+      </a>
+      <a href="/settings" class="bottom-nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>Einstellungen</span>
+      </a>
+      <a href="/update" class="bottom-nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Update</span>
+      </a>
+    </nav>
   </body>
 </html>
