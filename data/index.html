@@ -97,30 +97,78 @@
       .strip-climate-row { display: flex; gap: 0.5rem; }
       .strip-value-block { flex: 1; }
       .strip-label { font-size: 0.6rem; color: var(--text-dim); margin-bottom: 0.1rem; }
-      .strip-value-primary { font-size: 1.25rem; font-weight: 700; line-height: 1; }
-      .strip-value-secondary { font-size: 1rem; font-weight: 600; line-height: 1; }
-      .strip-unit { font-size: 0.6rem; font-weight: normal; color: var(--text-dim); margin-left: 0.1rem; }
+      /* Beide Zonen gleich groß — Innen etwas prominenter durch Farbe/Kontext, nicht durch Größe */
+      .strip-value-primary  { font-size: 1.25rem; font-weight: 700; line-height: 1; }
+      .strip-value-secondary { font-size: 1.25rem; font-weight: 700; line-height: 1; }
+      .strip-unit { font-size: 0.65rem; font-weight: normal; color: var(--text-dim); margin-left: 0.1rem; }
       .strip-secondary-row { font-size: 0.7rem; color: var(--text-dim); }
 
-      /* Aktoren Pills */
-      .actuator-pills { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+      /* Aktoren Pills — Aktoren-Zone ist full-width */
+      .strip-zone-act { grid-column: 1 / -1; }
+      .actuator-pills {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.35rem;
+        width: 100%;
+      }
       .actuator-pill {
-        display: inline-flex;
+        display: flex;
         align-items: center;
-        gap: 0.25rem;
+        gap: 0.3rem;
         background: var(--muted);
         border: 1px solid var(--border);
-        border-radius: var(--radius-pill);
-        padding: 0.15rem 0.5rem;
-        font-size: 0.75rem;
-        white-space: nowrap;
+        border-radius: var(--radius-sm);
+        padding: 0.3rem 0.5rem;
+        font-size: 0.8rem;
+        min-width: 0;
+        overflow: hidden;
       }
-      .actuator-pill .strip-unit { margin-left: 0.1rem; }
+      .actuator-pill .mono { font-size: 0.85rem; font-weight: 700; margin-left: auto; white-space: nowrap; }
+      .actuator-pill .strip-unit {
+        font-size: 0.65rem;
+        color: var(--text-dim);
+        margin-left: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
 
-      /* Health Dots */
-      .health-dots { display: flex; flex-wrap: wrap; gap: 0.6rem; }
-      .health-dot-item { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; }
-      .health-dot-item small { font-size: 0.6rem; color: var(--text-dim); }
+      /* System-Health Bar — zwischen Grid und Footer */
+      .system-health-bar {
+        background: var(--glass);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 0.6rem 0.75rem;
+        backdrop-filter: blur(8px);
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+      .system-health-bar .strip-zone-label {
+        color: var(--text-dim);
+      }
+      .health-dots {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 0.4rem;
+      }
+      .health-dot-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        padding: 0.4rem 0.2rem;
+        background: var(--muted);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+      }
+      .health-dot-item .dot {
+        width: 12px !important;
+        height: 12px !important;
+        flex-shrink: 0;
+      }
+      .health-dot-item small { font-size: 0.7rem; color: var(--text-dim); }
 
       /* ── GROW CARDS ──────────────────────────── */
       .grow-title { font-size: clamp(1.2rem, 3vw, 1.8rem); margin: 0; }
@@ -219,7 +267,8 @@
         header.hero.top-bar { position: relative; border-radius: var(--radius); }
         .top-bar-nav { display: flex; }
         .bottom-nav { display: none; }
-        .status-strip { grid-template-columns: repeat(4, 1fr); }
+        .status-strip { grid-template-columns: 1fr 1fr; }
+        .actuator-pills { grid-template-columns: repeat(6, 1fr); }
         .grid {
           display: grid !important;
           grid-template-columns: 1fr 1fr !important;
@@ -305,29 +354,15 @@
             <span>Aktoren</span>
           </div>
           <div class="actuator-pills">
-            <div class="actuator-pill"><span class="dot" id="dotLight"></span><span class="mono" id="stLightPct">-</span><small class="strip-unit">LED</small></div>
-            <div class="actuator-pill"><span class="dot" id="dotFan"></span><span class="mono" id="stFanPct">-</span><small class="strip-unit">Abluft</small></div>
-            <div class="actuator-pill"><span class="dot" id="dotFan3"></span><span class="mono" id="stFan3Pct">-</span><small class="strip-unit">Umluft</small></div>
-            <div class="actuator-pill"><span class="dot" id="dotPump"></span><span class="mono" id="stPumpState">-</span><small class="strip-unit">Pumpe</small></div>
-            <div class="actuator-pill"><span class="dot" id="dotDoor"></span><span class="mono" id="stDoor">-</span><small class="strip-unit">Tür</small></div>
-            <div class="actuator-pill actuator-pill-silent"><span class="dot" id="dotSilent"></span><span class="mono" id="stSilentState">-</span><small class="strip-unit">Silent</small></div>
+            <div class="actuator-pill"><span class="dot" id="dotLight"></span><small class="strip-unit">LED</small><span class="mono" id="stLightPct">-</span></div>
+            <div class="actuator-pill"><span class="dot" id="dotFan"></span><small class="strip-unit">Abluft</small><span class="mono" id="stFanPct">-</span></div>
+            <div class="actuator-pill"><span class="dot" id="dotFan3"></span><small class="strip-unit">Umluft</small><span class="mono" id="stFan3Pct">-</span></div>
+            <div class="actuator-pill"><span class="dot" id="dotPump"></span><small class="strip-unit">Pumpe</small><span class="mono" id="stPumpState">-</span></div>
+            <div class="actuator-pill"><span class="dot" id="dotDoor"></span><small class="strip-unit">Tür</small><span class="mono" id="stDoor">-</span></div>
+            <div class="actuator-pill"><span class="dot" id="dotSilent"></span><small class="strip-unit">Silent</small><span class="mono" id="stSilentState">-</span></div>
           </div>
         </div>
 
-        <!-- Zone 4: System-Health -->
-        <div class="strip-zone strip-zone-health">
-          <div class="strip-zone-label" style="color: var(--text-dim);">
-            <span class="icon strip-icon" id="iconSystem"></span>
-            <span>Systemstatus</span>
-          </div>
-          <div class="health-dots">
-            <div class="health-dot-item"><span class="dot ok" id="dotModShtIn"></span><small>Innen</small></div>
-            <div class="health-dot-item"><span class="dot ok" id="dotModShtOut"></span><small>Außen</small></div>
-            <div class="health-dot-item"><span class="dot ok" id="dotModToF"></span><small>ToF</small></div>
-            <div class="health-dot-item"><span class="dot ok" id="dotModDac"></span><small>LED</small></div>
-            <div class="health-dot-item"><span class="dot ok" id="dotModRtc"></span><small>RTC</small></div>
-          </div>
-        </div>
       </section>
 
       <!-- hidden sink: JS schreibt weiter in diese Spans, sie sind nur nicht sichtbar -->
@@ -548,6 +583,21 @@
 
 
       </div> <!-- Ende von Grid Area wrapper -->
+
+      <!-- System-Health — zwischen Grow/Dry und Footer -->
+      <section class="system-health-bar">
+        <div class="strip-zone-label">
+          <span class="icon strip-icon" id="iconSystem"></span>
+          <span>Systemstatus</span>
+        </div>
+        <div class="health-dots">
+          <div class="health-dot-item"><span class="dot ok" id="dotModShtIn"></span><small>Innen</small></div>
+          <div class="health-dot-item"><span class="dot ok" id="dotModShtOut"></span><small>Außen</small></div>
+          <div class="health-dot-item"><span class="dot ok" id="dotModToF"></span><small>ToF</small></div>
+          <div class="health-dot-item"><span class="dot ok" id="dotModDac"></span><small>LED</small></div>
+          <div class="health-dot-item"><span class="dot ok" id="dotModRtc"></span><small>RTC</small></div>
+        </div>
+      </section>
 
       <div id="mainFooter" style="display: flex; flex-direction: column; gap: 1rem;">
         <footer class="site">

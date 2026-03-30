@@ -10,6 +10,26 @@
       main.container { flex: 1; }
       .content { padding: 1rem; }
 
+      /* ── TOP BAR ─────────────────────────────── */
+      header.hero.top-bar { display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 1rem; gap: 0.75rem; border-radius: 0 0 var(--radius) var(--radius); position: sticky; top: 0; z-index: 100; }
+      .top-bar-brand { display: inline-flex; align-items: baseline; gap: 0.15rem; font-size: 1.15rem; font-weight: 800; letter-spacing: 0.04em; white-space: nowrap; flex-shrink: 0; }
+      .top-bar-title { font-size: 0.85rem; color: var(--text-dim); flex: 1; text-align: center; }
+      .top-bar-nav { display: none; gap: 0.5rem; align-items: center; flex-shrink: 0; }
+      .top-bar-nav a { font-size: 0.78rem; color: var(--text-dim); text-decoration: none; padding: 0.2rem 0.5rem; border-radius: var(--radius-pill); transition: color 0.15s, background 0.15s; }
+      .top-bar-nav a:hover { color: var(--text); background: var(--muted); }
+      .top-bar-nav a.active { color: var(--accent); }
+
+      /* ── BOTTOM NAV ──────────────────────────── */
+      .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 200; display: flex; justify-content: space-around; align-items: stretch; background: var(--glass-strong); border-top: 1px solid var(--border); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); padding-bottom: env(safe-area-inset-bottom); }
+      .bottom-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; padding: 0.55rem 0.25rem; font-size: 0.62rem; color: var(--text-dim); text-decoration: none; }
+      .bottom-nav-item.active { color: var(--accent); }
+      .bottom-nav-item svg { width: 18px; height: 18px; }
+
+      @media (max-width: 1023px) {
+        body { padding-bottom: 64px; }
+        header.hero.top-bar { border-radius: 0; margin: -1rem -1rem 0; width: calc(100% + 2rem); }
+      }
+
       pre {
         white-space: pre-wrap;
         background: rgba(0, 0, 0, 0.2);
@@ -56,12 +76,27 @@
 
       @media (min-width: 1024px) {
         main.container { max-width: 800px !important; margin: 2rem auto !important; }
+        header.hero.top-bar { position: relative; border-radius: var(--radius); }
+        .top-bar-nav { display: flex; }
+        .bottom-nav { display: none; }
       }
     </style>
   </head>
   <body>
-    <main class="container">
-      <article style="margin-top: 1rem;">
+    <main class="container" style="margin-top: 1rem; flex: 1; display: flex; flex-direction: column; gap: 1rem;">
+      <header class="hero top-bar">
+        <div class="top-bar-brand">
+          <span class="brand-word">LISA</span><span class="brand-pro">PRO</span>
+        </div>
+        <span class="top-bar-title">Firmware Update</span>
+        <nav class="top-bar-nav">
+          <a href="/">Dashboard</a>
+          <a href="/info">Info</a>
+          <a href="/settings">Einstellungen</a>
+          <a href="/update" class="active">Update</a>
+        </nav>
+      </header>
+      <article>
         <header style="display: flex; justify-content: space-between; align-items: center;">
           <h2 style="display: flex; align-items: center; gap: 0.5rem;">
             <svg style="width:24px;height:24px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5 5 5 5-5m-5 5V3"/></svg>
@@ -123,10 +158,6 @@
           </div>
         </div>
       </article>
-
-      <div style="display: flex; gap: 1rem; justify-content: center; margin-bottom: 1.5rem;">
-        <a href="/" class="button">Zurück zum Dashboard</a>
-      </div>
 
       <footer class="site" style="margin-bottom: 1.5rem;">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
@@ -371,5 +402,25 @@
 
       init();
     </script>
+
+    <!-- Bottom Navigation (mobile only) -->
+    <nav class="bottom-nav">
+      <a href="/" class="bottom-nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>Dashboard</span>
+      </a>
+      <a href="/info" class="bottom-nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        <span>Info</span>
+      </a>
+      <a href="/settings" class="bottom-nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>Einstellungen</span>
+      </a>
+      <a href="/update" class="bottom-nav-item active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Update</span>
+      </a>
+    </nav>
   </body>
 </html>
