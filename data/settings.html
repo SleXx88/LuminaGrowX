@@ -41,11 +41,11 @@
             </div>
 
             <div style="display: flex; gap: 0.5rem; align-items: flex-end; margin-bottom: 1rem; flex-wrap: wrap;">
-              <div style="flex: 1; min-width: 200px;">
+              <div style="flex: 1; min-width: 180px;">
                 <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem;">Anzeigename / Hostname (max. 15 Zeichen)</label>
-                <input id="deviceName" name="name" maxlength="15" placeholder="z.B. Box1" style="margin:0;" />
+                <input id="deviceName" name="name" maxlength="15" placeholder="z.B. Box1" style="margin:0; width:100%;" />
               </div>
-              <button type="button" id="btnNameSave" class="primary" style="margin:0;">Speichern & Neustarten</button>
+              <button type="button" id="btnNameSave" class="primary" style="margin:0; align-self:flex-end;">Speichern & Neustarten</button>
             </div>
 
             <hr />
@@ -56,16 +56,16 @@
               <span id="wifiIpBadge" class="mono" style="font-size: 0.65rem; padding: 0.1rem 0.4rem; border-radius: 8px; margin-left: 0.5rem; vertical-align: middle; background: rgba(255,255,255,0.1); color: var(--text-dim);">0.0.0.0</span>
             </h4>
             <div style="display: flex; gap: 0.5rem; align-items: flex-end; margin-bottom: 1rem; flex-wrap: wrap;">
-              <div style="flex: 1; min-width: 200px;">
+              <div style="flex: 1; min-width: 180px;">
                 <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem;">Netzwerk (SSID)</label>
                 <div style="display:flex; gap:0.5rem;">
-                  <select id="wifiSSID" name="ssid" style="flex:1; margin:0">
+                  <select id="wifiSSID" name="ssid" style="flex:1; margin:0; min-width:0;">
                     <option value="" disabled selected>Suche Netzwerke...</option>
                   </select>
-                  <input id="ssidManual" placeholder="Manuelle SSID" class="hidden" style="flex:1; margin:0" />
+                  <input id="ssidManual" placeholder="Manuelle SSID" class="hidden" style="flex:1; margin:0; min-width:0;" />
                 </div>
               </div>
-              <button type="button" id="btnScan" style="margin:0;">WLAN Scan</button>
+              <button type="button" id="btnScan" style="margin:0; align-self:flex-end;">WLAN Scan</button>
             </div>
             
             <div class="grid">
@@ -136,12 +136,9 @@
 
             <hr />
 
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.5rem; margin-bottom: 0.75rem;">
-              <h4 style="margin:0;">
-                MQTT & Home Assistant 
-                <span id="mqttStatusBadge" class="mono" style="font-size: 0.65rem; padding: 0.1rem 0.4rem; border-radius: 8px; margin-left: 0.5rem; vertical-align: middle; background: rgba(255,255,255,0.1); color: var(--text-dim);">Unbekannt</span>
-              </h4>
-              <button type="button" class="outline" style="font-size: 0.75rem; padding: 0.2rem 0.6rem;" onclick="$('dlgMqttEntities').showModal()">Entitäten Übersicht</button>
+            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.5rem; margin-bottom: 0.75rem;">
+              <h4 style="margin:0;">MQTT & Home Assistant</h4>
+              <span id="mqttStatusBadge" class="mono" style="font-size: 0.65rem; padding: 0.1rem 0.4rem; border-radius: 8px; background: rgba(255,255,255,0.1); color: var(--text-dim);">Unbekannt</span>
             </div>
             <div style="margin-bottom: 1rem;">
               <label><input type="checkbox" id="mqttEnabled" role="switch" /> MQTT aktivieren</label>
@@ -166,7 +163,8 @@
                   <input id="mqttPass" type="password" placeholder="optional" style="margin:0;" />
                 </div>
               </div>
-              <div style="display:flex; justify-content: flex-end; margin-top: 0.5rem;">
+              <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem;">
+                <button type="button" class="outline" onclick="$('dlgMqttEntities').showModal()">Entitäten Übersicht</button>
                 <button id="btnMqttSave" type="button" class="primary">Speichern</button>
               </div>
             </div>
@@ -176,9 +174,9 @@
         </div>
       </article>
 
-      <div style="display: flex; gap: 1.5rem; padding: 0; margin-bottom: 1.5rem; justify-content: center;">
-        <a href="/" class="button" style="min-width: 120px;">Zurück</a>
-        <button id="btnSetup" class="outline secondary" style="min-width: 220px;">Inbetriebnahme Assistent starten</button>
+      <div style="display: flex; gap: 0.75rem; padding: 0; margin-bottom: 1.5rem; justify-content: center; flex-wrap: wrap;">
+        <a href="/" class="button">Zurück</a>
+        <button id="btnSetup" class="outline secondary">Inbetriebnahme Assistent starten</button>
       </div>
 
       <footer class="site" style="margin-bottom: 1.5rem;">
