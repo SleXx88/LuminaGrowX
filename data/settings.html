@@ -110,7 +110,7 @@
           <div class="settings-panel active" id="spanel-netz">
             <h3 class="settings-section-title">Gerätename</h3>
             <div class="instruction" style="margin-bottom: 0.75rem;">
-              Wird im Dashboard, in Benachrichtigungen und als Name in deinem Router (mDNS, z.B. <code>http://LisaPro.local</code>) verwendet.
+              Wird im Dashboard, in Benachrichtigungen und als Name in deinem Router (mDNS, z.B. <code>http://LisaPro.local</code>, je nach Router auch <code>.fritz.box</code> oder <code>.speedport.ip</code>) verwendet.<br>
               <strong>Reboot</strong> erforderlich. Keine Leerzeichen, max. 15 Zeichen.
             </div>
             <div style="display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap;">
@@ -547,7 +547,7 @@
       const name = $('deviceName').value.trim();
       if(!name){ showToast('Bitte Namen eingeben'); return; }
       if(name.includes(' ')){ showToast('Name darf keine Leerzeichen enthalten'); return; }
-      showToastHtml(`Name gespeichert. Das Gerät startet neu. Bitte in Kürze <a href="http://${name}.local/" target="_blank">http://${name}.local/</a> aufrufen.`);
+      showToastHtml(`Name gespeichert. Das Gerät startet neu. Bitte <a href="http://${name}.local/" target="_blank">http://${name}.local/</a> aufrufen (je nach Router z.B. <a href="http://${name}.fritz.box/" target="_blank">.fritz.box</a>, <a href="http://${name}.speedport.ip/" target="_blank">.speedport.ip</a> oder via IP).`);
       try{ await fetchJSON('/api/app', { method:'POST', body: JSON.stringify({ name, reboot: true }) }); }
       catch(e){ showToast('Fehler: ' + e.message); }
     });
@@ -572,7 +572,7 @@
       payload.static = useStatic ? { ip, mask, gw, dns } : null;
       payload.reboot = true;
       const displayHost = hostname || "LisaPro";
-      showToastHtml(`WLAN gespeichert. Das Gerät startet neu. Bitte in Kürze <a href="http://${displayHost}.local/" target="_blank">http://${displayHost}.local/</a> aufrufen.`);
+      showToastHtml(`WLAN gespeichert. Das Gerät startet neu. Bitte <a href="http://${displayHost}.local/" target="_blank">http://${displayHost}.local/</a> aufrufen (je nach Router z.B. <a href="http://${displayHost}.fritz.box/" target="_blank">.fritz.box</a>, <a href="http://${displayHost}.speedport.ip/" target="_blank">.speedport.ip</a> oder via IP).`);
       try{ fetch('/api/network', {method:'POST', body: JSON.stringify(payload)}); }catch(_){ }
     });
     $('btnNotifySave').addEventListener('click', async ()=>{

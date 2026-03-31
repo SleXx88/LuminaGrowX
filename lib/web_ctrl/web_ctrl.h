@@ -206,6 +206,11 @@ private:
   static void updateCheckTaskTrampoline_(void* arg);
   void updateCheckTaskRun_();
 
+  // Background WiFi connect (avoids blocking AsyncTCP task → WDT)
+  struct WifiConnectArgs { net_ctrl::NetCtrl* net; bool closeAPOnSuccess; WebCtrl* self; };
+  static void wifiConnectTask_(void* arg);
+  volatile bool wifiConnectRunning_ = false;
+
   // Manual LED Fading (for Setup/Manual tests)
   float targetDacPct_ = 0.0f;
   float currentDacPct_ = 0.0f;

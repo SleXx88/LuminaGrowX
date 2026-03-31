@@ -912,14 +912,20 @@ void WebCtrl::setupRoutes_() {
            });
 
   // WLAN Scan (asynchron gegen Watchdog-Crash)
-  http_.on("/api/wifi/scan", HTTP_GET, [](AsyncWebServerRequest* req){
+  http_.on("/api/wifi/scan", HTTP_GET, [this](AsyncWebServerRequest* req){
+    // Scan während laufendem Verbindungsaufbau sperren – WiFi.scanNetworks()
+    // kollidiert mit WiFi.begin() und liefert nur -2 zurück → endloser Poll
+    if (wifiConnectRunning_) {
+      req->send(503, "application/json", "{\"status\":\"busy\",\"reason\":\"connecting\"}");
+      return;
+    }
     int n = WiFi.scanComplete();
     if (n == -2) {
-      // Scan nicht gestartet oder fehlgeschlagen -> neu anstoÃŸen
+      // Scan nicht gestartet oder fehlgeschlagen -> neu anstoßen
       WiFi.scanNetworks(true);
       req->send(202, "application/json", "{\"status\":\"started\"}");
     } else if (n == -1) {
-      // Scan lÃ¤uft noch
+      // Scan läuft noch
       req->send(202, "application/json", "{\"status\":\"running\"}");
     } else {
       // Ergebnis liegt vor
@@ -1143,16 +1149,14 @@ void WebCtrl::setupRoutes_() {
              bool connectNow = doc["connect_now"] | true;
 
              if (net_) net_->saveConfig(nc);
-             bool connectedNow = false;
-             if (anyNetFieldTouched && net_ && connectNow) {
-               // Sofortiger Verbindungsversuch ohne Reboot
-               // Im Setup-Modus (is_done=false) soll der AP aktiv bleiben (closeAPOnSuccess = false)
-               connectedNow = net_->reconnectSTA(setup_flag::is_done() /*close AP on success*/);
+             if (anyNetFieldTouched && net_ && connectNow && !wifiConnectRunning_) {
+               // Verbindungsversuch in separatem Task – verhindert WDT-Reset durch
+               // blockierendes delay() im AsyncTCP-Callback-Kontext
+               wifiConnectRunning_ = true;
+               auto* args = new WifiConnectArgs{ net_, setup_flag::is_done(), this };
+               xTaskCreatePinnedToCore(wifiConnectTask_, "wifi_conn", 4096, args, 1, nullptr, 0);
              }
-             // Wenn erfolgreich direkt verbunden: Reboot unterdrÃ¼cken, sonst optional rebooten
-             bool doReboot = (!connectedNow) && requestedReboot;
              req->send(200, "application/json", "{\"ok\":true}");
-             if (doReboot) rebootAt_ = millis() + 800;
            });
 
   http_.on("/api/settings/profi", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
@@ -1954,6 +1958,14 @@ void WebCtrl::startApplyUploadedJob_() {
 
 void WebCtrl::tofCalibTaskTrampoline_(void* arg) {
   static_cast<WebCtrl*>(arg)->tofCalibTaskRun_();
+  vTaskDelete(nullptr);
+}
+
+void WebCtrl::wifiConnectTask_(void* arg) {
+  auto* a = static_cast<WifiConnectArgs*>(arg);
+  a->net->reconnectSTA(a->closeAPOnSuccess);
+  a->self->wifiConnectRunning_ = false;
+  delete a;
   vTaskDelete(nullptr);
 }
 
