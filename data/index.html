@@ -263,6 +263,16 @@
         .status-strip { grid-template-columns: 1fr 1fr; }
       }
 
+      /* Sehr schmale Displays (Smartphones) */
+      @media (max-width: 420px) {
+        header.hero.top-bar { padding: 0.5rem 0.3rem; gap: 0.3rem; }
+        .top-bar-brand { font-size: 0.95rem; }
+        .top-bar-center { gap: 0.15rem; }
+        .top-bar-center .badge { font-size: 0.65rem !important; padding: 0.15rem 0.25rem !important; }
+        .top-bar-center .icon, .top-bar-center .icon svg { width: 12px !important; height: 12px !important; }
+        .fw-stack { gap: 0.15rem; }
+      }
+
       /* Desktop layout */
       @media (min-width: 1024px) {
         main.container { max-width: 98% !important; width: 98% !important; margin: 1rem auto !important; }
@@ -327,7 +337,7 @@
             </div>
           </div>
           <div class="strip-secondary-row mono">
-            VPD <span id="stVpd">-</span> kPa &nbsp;·&nbsp; TP <span id="stDew">-</span>°C
+            <span style="white-space: nowrap;">VPD <span id="stVpd">-</span> kPa</span> &nbsp;· <span style="white-space: nowrap;">TP <span id="stDew">-</span>°C</span>
           </div>
         </div>
 
