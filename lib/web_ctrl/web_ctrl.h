@@ -173,6 +173,7 @@ private:
 
   // Temporary file for package upload/download
   String pkgTempPath_ = "/.update_pkg.tar";
+  File uploadFile_; // kept open across chunks during manual upload
 
   // Update job state
   bool updateJobRunning_ = false;

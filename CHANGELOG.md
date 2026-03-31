@@ -2,6 +2,16 @@
 
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
+## [V1.2.0] - 2026-03-31
+### Design & Benutzeroberfläche (UI)
+*   **Komplettes UI-Redesign:** Die gesamte Weboberfläche wurde umfassend überarbeitet, angepasst und optisch verschönert. Das neue Design sorgt für ein noch intuitiveres, moderneres und angenehmeres Bediengefühl.
+
+### Update-System & Stabilität
+*   **Zuverlässigere Update-Anzeige:** Ein Fehler wurde behoben, bei dem fälschlicherweise ständig ein neues Update signalisiert wurde, nur weil sich die Groß- und Kleinschreibung der Version unterschied (z.B. "v1.1.0" vs. "V1.1.0").
+*   **Schnellerer & stabilerer Firmware-Upload:** Der Upload-Prozess für manuelle Updates wurde tiefgreifend optimiert. Die System-Datei wird nun in einem durchgehenden Rutsch verarbeitet, anstatt sie bei jedem kleinen Datenpaket (Chunk) neu zu öffnen und zu schließen. Das verhindert Verbindungsabbrüche und macht den Upload spürbar schneller.
+*   **Sicherer Update-Start:** Ein seltener Timing-Fehler ("Race Condition") beim Starten der Installation wurde behoben. Der Update-Prozess läuft nun absolut sauber und ohne Überschneidungen an.
+*   **Bessere Datenkommunikation:** Ein technischer Fehler im Hintergrund (falsches Format beim "Content-Type") wurde korrigiert, was die allgemeine Zuverlässigkeit der Datenübertragung zwischen Browser und Box verbessert.
+
 ## [V1.1.0] - 2026-03-24
 ### Performance & Regelungs-Optimierung
 *   **Keine Einbrüche mehr:** Der periodische Abfall der Lüfterleistung auf 35% wurde behoben. Die Steuerung pausiert nun nur noch bei echten Phasenwechseln, nicht mehr bei der minütlichen Hintergrund-Synchronisation.

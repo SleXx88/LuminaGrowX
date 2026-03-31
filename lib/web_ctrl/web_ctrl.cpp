@@ -1824,8 +1824,8 @@ void WebCtrl::registerUpdateRoutes_() {
       resp["latest"] = latestTag;
       resp["tar_url"] = ghUrl;
       resp["changelog"] = changelog;
-      resp["hasUpdate"] = (latestTag.length() && latestTag != String(FW_VERSION));
-      
+      { String a = latestTag; String b = FW_VERSION; a.toLowerCase(); b.toLowerCase(); resp["hasUpdate"] = (a.length() && a != b); }
+
       // Globalen Status für UI und MQTT aktualisieren
       this->latestKnownTag_ = latestTag;
       this->latestKnownHasUpdate_ = resp["hasUpdate"];
@@ -1847,8 +1847,8 @@ void WebCtrl::registerUpdateRoutes_() {
         String tar = String((const char*)man["tar_url"]);
         resp["latest"] = latest;
         resp["tar_url"] = tar;
-        resp["hasUpdate"] = (latest.length() && latest != String(FW_VERSION));
-        
+        { String a = latest; String b = FW_VERSION; a.toLowerCase(); b.toLowerCase(); resp["hasUpdate"] = (a.length() && a != b); }
+
         // Globalen Status für UI und MQTT aktualisieren
         this->latestKnownTag_ = latest;
         this->latestKnownHasUpdate_ = resp["hasUpdate"];
@@ -1876,10 +1876,9 @@ void WebCtrl::registerUpdateRoutes_() {
       bool fwUpd=false; int filesUpd=0; String err;
       bool saved = handlePackageUploadEnd_(fwUpd, filesUpd, err);
       if (!saved) { JsonDocument resp; resp["ok"]=false; resp["error"]=err; String out; serializeJson(resp,out); req->send(500,"application/json",out); return; }
-      // Wenn wir direkt aus der Upload-Phase kommen, erlaube den Ãœbergang ins Anwenden
+      // Wenn ein anderer Job läuft (nicht der Upload selbst), ablehnen
       if (updateJobRunning_ && updatePhase_ != "uploading") { req->send(409, "application/json", "{\"error\":\"update running\"}"); return; }
-      // Upload ist abgeschlossen, beende Upload-Phase und starte Apply-Job
-      updateJobRunning_ = false;
+      // Upload-Phase beenden und Apply-Job atomar starten (kein Fenster mit running=false)
       startApplyUploadedJob_();
       req->send(202, "application/json", "{\"started\":true}");
     },
@@ -1947,7 +1946,7 @@ void WebCtrl::startRemoteUpdateJob_() {
 }
 
 void WebCtrl::startApplyUploadedJob_() {
-  if (updateJobRunning_) return;
+  // Erlaubt Übergang aus "uploading"-Phase heraus; andere laufende Jobs wurden vorher abgelehnt
   updateJobRunning_ = true; updatePhase_ = "applying"; updateMsg_ = "apply uploaded"; updateOk_ = false; updateFwUpdated_ = false; updateFilesUpdated_ = 0; updateErr_ = "";
   health::state().control_paused = true;
   xTaskCreatePinnedToCore(&WebCtrl::updateTaskTrampoline_, "upd_apply", 12288, this, 1, nullptr, 0);
@@ -2082,14 +2081,15 @@ String WebCtrl::updateProgressJson_() {
 }
 
 bool WebCtrl::handlePackageUploadBegin_() {
+  if (uploadFile_) uploadFile_.close();
   LittleFS.remove(pkgTempPath_.c_str());
-  File f = LittleFS.open(pkgTempPath_.c_str(), FILE_WRITE);
-  if (!f) return false; f.close(); return true;
+  uploadFile_ = LittleFS.open(pkgTempPath_.c_str(), FILE_WRITE);
+  return (bool)uploadFile_;
 }
 
 bool WebCtrl::handlePackageUploadWrite_(const uint8_t* data, size_t len) {
-  File f = LittleFS.open(pkgTempPath_.c_str(), FILE_APPEND);
-  if (!f) return false; size_t w = f.write(data, len); f.close(); return w == len;
+  if (!uploadFile_) return false;
+  return uploadFile_.write(data, len) == len;
 }
 
 bool WebCtrl::downloadToFile_(const String& url, const char* path) {
@@ -2192,10 +2192,10 @@ bool WebCtrl::isSafeAssetPath_(const String& name) {
 }
 
 bool WebCtrl::handlePackageUploadEnd_(bool& fwUpdated, int& filesUpdated, String& err) {
-  // Nur Upload finalisieren; das Anwenden erfolgt asynchron in startApplyUploadedJob_()
+  // Datei schließen bevor der Apply-Job sie öffnet
+  if (uploadFile_) uploadFile_.close();
   fwUpdated=false; filesUpdated=0; err="";
   if (!LittleFS.exists(pkgTempPath_.c_str())) { err="temp not found"; return false; }
-  // Paket ist vollstÃ¤ndig hochgeladen und liegt unter pkgTempPath_; Anwendung startet asynchron
   return true;
 }
 
