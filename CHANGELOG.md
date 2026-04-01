@@ -2,6 +2,10 @@
 
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
+## [V1.2.2] - 2026-04-01
+### Update-System & Stabilität
+*   **Bug beim Annähern der Pflanze:** Ein Fehler wurde behoben, bei dem das Annähern an die Pflanze und beim Erreichen der maximalen physischen Fahrlänge der Stepper versuchte weiter zu fahren.
+
 ## [V1.2.1] - 2026-04-01
 ### Design & Benutzeroberfläche (UI)
 *   **UI-Bug für schmale Smartphones behoben:** Ein Skalierungsfehler sorgte dafür, dass auf einem schmalen Smartphone-Bildschirm der Header nicht vollumfänglich sichtbar war.

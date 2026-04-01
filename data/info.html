@@ -233,6 +233,10 @@
                 <div class="tech-val mono" id="valLedDist">- mm</div>
               </div>
               <div class="tech-card">
+                <div class="tech-label">Pflanzenhöhe</div>
+                <div class="tech-val mono" id="valPlantHeight">- mm</div>
+              </div>
+              <div class="tech-card">
                 <div class="tech-label">ToF Roh</div>
                 <div class="tech-val mono" id="valTof">- mm</div>
               </div>
@@ -460,6 +464,7 @@
         $("valBuild").textContent = s.build || "-";
 
         if (s.led_dist_mm != null) $("valLedDist").textContent = s.led_dist_mm + " mm";
+        $("valPlantHeight").textContent = (s.plant_height_mm != null) ? s.plant_height_mm + " mm" : "- mm";
         if (s.tof_mm != null) $("valTof").textContent = s.tof_mm + " mm";
         if (s.tof_offset != null) $("valTofOff").textContent = s.tof_offset + " mm";
         if (s.cabinet_height != null) $("valCabinet").textContent = s.cabinet_height + " cm";

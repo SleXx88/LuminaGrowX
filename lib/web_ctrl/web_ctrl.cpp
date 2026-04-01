@@ -53,8 +53,10 @@ bool WebCtrl::loadAppCfg(AppCfg& out) {
   else out.name = "LisaPro";
   out.fanCirc = prefs.getFloat("fanCirc", 50.0f);
   out.cabinetHeight = (uint16_t)prefs.getUInt("cabinet", 80);
+  out.potHeight_mm       = (uint16_t)prefs.getUInt("potHeight", 230);
+  out.substrateOffset_mm = (int16_t)prefs.getInt("substrOff", 15);
   prefs.end();
-  app_ = out; 
+  app_ = out;
   if (ctrl_) ctrl_->setGlobalFanCirc(out.fanCirc);
   return true;
 }
@@ -65,6 +67,8 @@ bool WebCtrl::saveAppCfg(const AppCfg& c) {
   prefs.putString("name", c.name);
   prefs.putFloat("fanCirc", c.fanCirc);
   prefs.putUInt("cabinet", (uint32_t)c.cabinetHeight);
+  prefs.putUInt("potHeight", (uint32_t)c.potHeight_mm);
+  prefs.putInt("substrOff",  (int32_t)c.substrateOffset_mm);
   prefs.end();
   app_ = c;
   if (ctrl_) ctrl_->setGlobalFanCirc(c.fanCirc);
@@ -653,6 +657,7 @@ void WebCtrl::setupRoutes_() {
   http_.on("/custom.css", HTTP_GET, [this](AsyncWebServerRequest* req){ sendFile_(req, "/custom.css", "text/css"); });
   http_.on("/bg.jpg", HTTP_GET, [this](AsyncWebServerRequest* req){ sendFile_(req, "/bg.jpg", "image/jpeg"); });
   http_.on("/CHANGELOG.md", HTTP_GET, [this](AsyncWebServerRequest* req){ sendFile_(req, "/CHANGELOG.md", "text/plain; charset=utf-8"); });
+  http_.on("/pots.json", HTTP_GET, [this](AsyncWebServerRequest* req){ sendFile_(req, "/pots.json", "application/json"); });
 
   // Setup-Seite und APIs
   http_.on("/setup", HTTP_GET, [this](AsyncWebServerRequest* req){
@@ -1096,6 +1101,8 @@ void WebCtrl::setupRoutes_() {
              if (!doc["seed"].isNull()) { c.seed = String((const char*)doc["seed"]); changed = true; }
              if (!doc["fanCirc"].isNull()) { c.fanCirc = doc["fanCirc"].as<float>(); changed = true; }
              if (!doc["cabinet"].isNull()) { c.cabinetHeight = (uint16_t)doc["cabinet"].as<uint16_t>(); changed = true; }
+             if (!doc["potHeight_mm"].isNull()) { c.potHeight_mm = (uint16_t)doc["potHeight_mm"].as<uint16_t>(); changed = true; }
+             if (!doc["substrateOffset_mm"].isNull()) { c.substrateOffset_mm = (int16_t)doc["substrateOffset_mm"].as<int16_t>(); changed = true; }
              if (!doc["name"].isNull()) { 
                  c.name = String((const char*)doc["name"]); 
                  changed = true;
@@ -1410,6 +1417,21 @@ void WebCtrl::addTofDataToJson_(JsonVariant doc) {
   }
 }
 
+// Berechnet Pflanzenhöhe in mm; gibt -1 zurück wenn Bedingungen nicht erfüllt.
+// ledDistMm = tofRaw + TOF_LED_OFFSET_MM (Abstand vom LED-Panel zur Pflanze)
+// stepperPosMm = 0 → LED ist 35mm unter Decke
+static int calcPlantHeight_(uint16_t cabinetCm, float stepperPosMm, int ledDistMm,
+                             uint16_t potHeightMm, int16_t substrateOffsetMm) {
+  int cabinetInnerMm = (cabinetCm == 80) ? 760 : (cabinetCm == 100 ? 960 : 0);
+  if (cabinetInnerMm == 0 || ledDistMm <= 0) return -1;
+  int plantTop = cabinetInnerMm - (int)stepperPosMm - 35 - ledDistMm;
+  if (plantTop <= 0) return -1;
+  int soilSurface = (int)potHeightMm - (int)substrateOffsetMm;
+  if (soilSurface < 0) soilSurface = 0;
+  int ph = plantTop - soilSurface;
+  return (ph > 0) ? ph : -1;
+}
+
 void WebCtrl::addStepperStatusToJson_(JsonVariant doc) {
   if (step_) {
     auto st = step_->status();
@@ -1613,6 +1635,23 @@ String WebCtrl::makeStatusJson_() {
 
   addTofDataToJson_(doc);
 
+  // Pflanzenhöhe berechnen
+  {
+    bool canCalc = grow_.started
+                && !health::state().control_paused
+                && step_ != nullptr && ctrl_ != nullptr;
+    if (canCalc) { auto st = step_->status(); canCalc = !st.isMoving && !st.isHoming; }
+    int ph = -1;
+    if (canCalc) {
+      int tofRaw = ctrl_->lastTofMm();
+      int ledDist = (tofRaw > 0) ? (tofRaw + lumina::plant::TOF_LED_OFFSET_MM) : -1;
+      ph = calcPlantHeight_(app_.cabinetHeight, step_->status().position_mm, ledDist,
+                            app_.potHeight_mm, app_.substrateOffset_mm);
+    }
+    if (ph > 0) doc["plant_height_mm"] = ph;
+    else        doc["plant_height_mm"] = nullptr;
+  }
+
   // Grow block
   JsonObject g = doc["grow"].to<JsonObject>();
   g["started"] = grow_.started;
@@ -1689,6 +1728,8 @@ String WebCtrl::makeStatusJson_() {
   doc["seed"] = app_.seed;
   doc["device_name"] = app_.name;
   doc["cabinet_height"] = app_.cabinetHeight;
+  doc["pot_height_mm"] = app_.potHeight_mm;
+  doc["substrate_offset_mm"] = app_.substrateOffset_mm;
   doc["fw"] = FW_VERSION;
   doc["build"] = String(__DATE__) + String(" ") + String(__TIME__);
   doc["ts"] = (uint64_t)millis();

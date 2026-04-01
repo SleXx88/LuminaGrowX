@@ -436,6 +436,7 @@
               <button class="tab-btn" data-tab="door">Tür-Aktionen</button>
               <button class="tab-btn" data-tab="silent">Silent-Modus</button>
               <button class="tab-btn" data-tab="phases">Phasen</button>
+              <button class="tab-btn" data-tab="pot">Topf</button>
             </div>
 
             <!-- TAB: Tür-Aktionen -->
@@ -570,6 +571,42 @@
                 <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
                   <button id="btnResetPhases" class="outline secondary">Werkseinstellungen</button>
                   <button id="btnSavePhases" class="primary">Speichern</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB: Topf-Konfiguration -->
+            <div class="tab-panel hidden" id="tab-pot">
+              <div style="display: grid; gap: 0.75rem;">
+                <p style="font-size: 0.8rem; color: var(--text-dim); margin: 0;">
+                  Änderungen nur möglich wenn Grow pausiert oder Tür offen.
+                </p>
+                <div class="mode-settings-block">
+                  <strong class="mode-label">Topfgröße</strong>
+                  <div class="mode-inputs-list">
+                    <div class="input-row">
+                      <label>Topf</label>
+                      <select id="potSel" style="flex: 1; min-width: 0;"></select>
+                    </div>
+                    <div class="input-row" id="potCustomRow" style="display: none;">
+                      <label>Eigene Höhe</label>
+                      <input type="number" id="potCustomMm" min="50" max="600" value="230">
+                      <span class="unit">mm</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="mode-settings-block">
+                  <strong class="mode-label">Substrat</strong>
+                  <div class="mode-inputs-list">
+                    <div class="input-row">
+                      <label>Unter Topfrand</label>
+                      <input type="number" id="potSubstrOff" min="-50" max="100" value="15">
+                      <span class="unit">mm</span>
+                    </div>
+                  </div>
+                </div>
+                <div style="display: flex; justify-content: flex-end;">
+                  <button id="btnPotSave">Speichern</button>
                 </div>
               </div>
             </div>
@@ -1076,6 +1113,11 @@
           el.classList.remove('ok', 'err');
           el.classList.add(mods[key] === false ? 'err' : 'ok');
         });
+
+        // Topf-Konfiguration aktualisieren
+        if (s.pot_height_mm != null) applyPotStatus(s.pot_height_mm, s.substrate_offset_mm != null ? s.substrate_offset_mm : 15);
+        const potEditable = !s.grow?.started || !!s.door_open || !!(s.health && s.health.control_paused);
+        ["potSel","potCustomMm","potSubstrOff","btnPotSave"].forEach(id => { const el = $(id); if (el) el.disabled = !potEditable; });
       }
 
       async function fetchJSON(url, options) { const r = await fetch(url, Object.assign({ headers: { "Content-Type": "application/json" } }, options || {})); if (!r.ok) throw new Error(r.status); return await r.json(); }
@@ -1101,6 +1143,58 @@
         const active = !!(live.lastStatus && live.lastStatus.drying && live.lastStatus.drying.active);
         try { await fetch("/api/drying", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: active ? "stop" : "start" }) }); } catch(_) {}
       });
+
+      // Topf-Konfiguration
+      let potsData = [];
+      async function loadPotsJson() {
+        try {
+          const r = await fetch("/pots.json");
+          potsData = await r.json();
+          const sel = $("potSel");
+          sel.innerHTML = "";
+          for (const p of potsData) {
+            const opt = document.createElement("option");
+            opt.value = p.height_mm;
+            opt.textContent = p.name;
+            sel.appendChild(opt);
+          }
+        } catch(_) {}
+      }
+      function applyPotStatus(potH, subO) {
+        if (!potsData.length) return;
+        const sel = $("potSel");
+        let found = false;
+        for (const opt of sel.options) {
+          if (parseInt(opt.value) === potH) { opt.selected = true; found = true; break; }
+        }
+        if (!found) {
+          for (const opt of sel.options) {
+            if (parseInt(opt.value) === -1) { opt.selected = true; break; }
+          }
+          $("potCustomMm").value = potH;
+        }
+        $("potCustomRow").style.display = parseInt(sel.value) === -1 ? "" : "none";
+        $("potSubstrOff").value = subO;
+      }
+      async function savePotConfig() {
+        const sel = $("potSel");
+        const isCustom = parseInt(sel.value) === -1;
+        const potH = isCustom ? parseInt($("potCustomMm").value) : parseInt(sel.value);
+        const subO = parseInt($("potSubstrOff").value);
+        if (isNaN(potH) || potH <= 0) return;
+        try {
+          await fetch("/api/app", {
+            method: "POST",
+            headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({potHeight_mm: potH, substrateOffset_mm: subO})
+          });
+        } catch(_) {}
+      }
+      loadPotsJson();
+      $("potSel").addEventListener("change", function() {
+        $("potCustomRow").style.display = parseInt(this.value) === -1 ? "" : "none";
+      });
+      $("btnPotSave").addEventListener("click", savePotConfig);
 
       $("btnDoorActionsSave").addEventListener("click", saveDoorActions);
       $("doorLiftPanel").addEventListener("change", updateDoorApproachState);

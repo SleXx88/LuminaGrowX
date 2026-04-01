@@ -771,7 +771,19 @@ void PlantCtrl::distanceTick_(uint32_t now) {
     bool speedChanged = fabsf(targetHz - lastTargetHz) > 50.0f;
 
     if (adjustSmoothedErr_ > 0) {
-      // Zu weit weg -> runterfahren
+      // Zu weit weg -> runterfahren, aber nur wenn physisches Maximum noch nicht erreicht
+      const float positionMm   = step_->status().position_mm;
+      const float maxTravelMm  = step_->getMaxTravelMm();
+      if (positionMm >= maxTravelMm - lumina::plant::ADJUST_HYST_MM) {
+        // Physisches Ende erreicht, Pflanze ist zu klein -> Annäherung abbrechen
+        step_->stop();
+        adjustActive_       = false;
+        adjustFirstMeasure_ = true;
+        tof_->disable();
+        Serial.printf("[DIST] Physisches Maximum erreicht (pos=%.1fmm, max=%.1fmm) -> Annäherung abgebrochen\n",
+                      positionMm, maxTravelMm);
+        return;
+      }
       if (!step_->status().isMoving || step_->status().isMovingUp) {
         Serial.printf("[DIST] jogDown: err=%.1fmm tof=%dmm ziel=%.0fmm hz=%.0f\n",
                       adjustSmoothedErr_, lastTofMm_, targetDistanceMm_(), targetHz);
