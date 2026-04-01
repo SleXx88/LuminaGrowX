@@ -14,6 +14,7 @@ Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 *   **Tab-Reihenfolge im Grow-Bereich:** Die Tabs sind jetzt logisch geordnet: Topf → Sorte → Pflanzen-Alter → Tür-Aktionen → Silent-Modus → Phasen.
 *   **Visuelle Speicher-Rückmeldung:** Alle Speichern-Buttons zeigen nach dem Klick für 2 Sekunden eine farbige Rückmeldung — **grün „✓ Gespeichert"** bei Erfolg oder **rot „✗ Fehler"** wenn etwas schiefgelaufen ist. Die störenden Browser-Dialoge (Alert-Boxen) wurden damit vollständig entfernt.
 *   **Topfauswahl-Bug behoben:** Nach dem Speichern von „Benutzerdefiniert" als Topfgröße springt das Dropdown nicht mehr automatisch auf einen anderen Eintrag zurück. Das System merkt sich jetzt zuverlässig, ob eine individuelle Höhe eingetragen war — auch nach einem Seitenneuladen.
+*   **MQTT-Entitäten-Übersicht vervollständigt:** In den Einstellungen unter „Home Assistant Entitäten" sind jetzt alle 44 Entitäten vollständig aufgeführt — darunter Pflanzenhöhe, beide Lüfter (Abluft und Umluft), VPD, Taupunkt, Sorte, Stepper-Status, Modul-Gesundheitsstatus, WLAN-Status und mehr. Jeder Eintrag zeigt zusätzlich den vollständigen HA-Entitätsnamen (z. B. `sensor.lisapro1_pflanzenhohe`), der per Klick in die Zwischenablage kopiert werden kann.
 
 ### Update-System & Stabilität
 *   **Bug beim Annähern der Pflanze:** Ein Fehler wurde behoben, bei dem das Annähern an die Pflanze und beim Erreichen der maximalen physischen Fahrlänge der Stepper versuchte weiter zu fahren.

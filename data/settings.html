@@ -36,11 +36,13 @@
 
     /* ENTITY LIST */
     .entity-list { font-size: 0.8rem; list-style: none; padding: 0; margin: 0; }
-    .entity-item { display: flex; justify-content: space-between; padding: 0.25rem 0.5rem; border-bottom: 1px solid rgba(255,255,255,0.05); }
+    .entity-item { display: flex; flex-wrap: wrap; align-items: baseline; padding: 0.3rem 0.5rem; border-bottom: 1px solid rgba(255,255,255,0.05); gap: 0.25rem 0.5rem; }
     .entity-item:last-child { border-bottom: none; }
-    .entity-comp { color: var(--accent); font-weight: bold; width: 100px; }
-    .entity-name { flex: 1; }
+    .entity-comp { color: var(--accent); font-weight: bold; width: 90px; flex-shrink: 0; }
+    .entity-name { flex: 1; min-width: 120px; }
     .entity-id { color: var(--text-dim); font-family: monospace; font-size: 0.7rem; }
+    .entity-full-id { display: block; width: 100%; font-family: monospace; font-size: 0.7rem; color: rgba(255,255,255,0.45); cursor: pointer; user-select: all; padding: 0.1rem 0.25rem; background: rgba(255,255,255,0.04); border-radius: 4px; margin-top: 0.15rem; }
+    .entity-full-id:hover { color: var(--accent); background: rgba(255,255,255,0.08); }
 
     /* GRID */
     .form-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; margin-bottom: 1rem; }
@@ -389,36 +391,66 @@
     async function fetchJSON(url, options){ const r=await fetch(url, Object.assign({headers:{'Content-Type':'application/json'}}, options||{})); if(!r.ok) throw new Error(r.status+' '+r.statusText); return await r.json().catch(()=> ({})); }
     let currentSSID = "";
     const MQTT_ENTITIES = [
-      { c: 'sensor', id: 'temp_c', n: 'Temperatur', cat: 'env' },
-      { c: 'sensor', id: 'humi_rh', n: 'Luftfeuchtigkeit', cat: 'env' },
-      { c: 'sensor', id: 'vpd_kpa', n: 'VPD', cat: 'env' },
-      { c: 'sensor', id: 'dew_c', n: 'Taupunkt', cat: 'env' },
-      { c: 'sensor', id: 'temp_out_c', n: 'Temp Außen', cat: 'env' },
-      { c: 'sensor', id: 'humi_out_rh', n: 'RH Außen', cat: 'env' },
-      { c: 'sensor', id: 'tof_mm', n: 'Abstand', cat: 'env' },
-      { c: 'sensor', id: 'light_pct', n: 'Licht (%)', cat: 'act' },
-      { c: 'sensor', id: 'fan_pct', n: 'Lüfter (%)', cat: 'act' },
-      { c: 'sensor', id: 'fan_rpm', n: 'Lüfter (RPM)', cat: 'act' },
-      { c: 'binary_sensor', id: 'light_on', n: 'Licht Status', cat: 'act' },
-      { c: 'binary_sensor', id: 'fan_on', n: 'Lüfter Status', cat: 'act' },
-      { c: 'binary_sensor', id: 'pump_on', n: 'Pumpe Status', cat: 'act' },
-      { c: 'binary_sensor', id: 'door_open', n: 'Tür Status', cat: 'act' },
-      { c: 'sensor', id: 'grow.day', n: 'Grow Tag', cat: 'act' },
-      { c: 'sensor', id: 'grow.phase', n: 'Grow Phase', cat: 'act' },
-      { c: 'sensor', id: 'health.state', n: 'System Status', cat: 'sys' },
-      { c: 'sensor', id: 'ip', n: 'IP Adresse', cat: 'sys' },
-      { c: 'sensor', id: 'rssi', n: 'WLAN Signal', cat: 'sys' },
-      { c: 'sensor', id: 'uptime_s', n: 'Laufzeit', cat: 'sys' },
+      // Umgebungssensoren
+      { c: 'sensor', id: 'temp_c',         n: 'Temperatur (innen)',    cat: 'env' },
+      { c: 'sensor', id: 'humi_rh',        n: 'Luftfeuchtigkeit (innen)', cat: 'env' },
+      { c: 'sensor', id: 'vpd_kpa',        n: 'VPD',                   cat: 'env' },
+      { c: 'sensor', id: 'dew_c',          n: 'Taupunkt',              cat: 'env' },
+      { c: 'sensor', id: 'temp_out_c',     n: 'Temperatur (außen)',    cat: 'env' },
+      { c: 'sensor', id: 'humi_out_rh',    n: 'Luftfeuchtigkeit (außen)', cat: 'env' },
+      { c: 'sensor', id: 'tof_mm',         n: 'LED-Abstand zur Pflanze', cat: 'env' },
+      { c: 'sensor', id: 'plant_height_mm',n: 'Pflanzenhöhe',          cat: 'env' },
+      // Aktoren & Status
+      { c: 'sensor', id: 'light_pct',      n: 'Licht (%)',             cat: 'act' },
+      { c: 'binary_sensor', id: 'light_on',n: 'LED Beleuchtung',       cat: 'act' },
+      { c: 'sensor', id: 'fan_pct',        n: 'Abluft-Lüfter (%)',     cat: 'act' },
+      { c: 'sensor', id: 'fan_rpm',        n: 'Abluft-Lüfter (RPM)',   cat: 'act' },
+      { c: 'sensor', id: 'fan2_pct',       n: 'Umluft-Lüfter (%)',     cat: 'act' },
+      { c: 'sensor', id: 'fan2_rpm',       n: 'Umluft-Lüfter (RPM)',   cat: 'act' },
+      { c: 'sensor', id: 'fan3_pct',       n: 'Lüfter 3 (%)',          cat: 'act' },
+      { c: 'binary_sensor', id: 'fan_on',  n: 'Lüfter Status',         cat: 'act' },
+      { c: 'binary_sensor', id: 'pump_on', n: 'Pumpe (Luft)',          cat: 'act' },
+      { c: 'binary_sensor', id: 'door_open',n: 'Tür',                  cat: 'act' },
+      { c: 'sensor', id: 'stepper.pos_mm', n: 'Lampen-Höhe (mm)',      cat: 'act' },
+      { c: 'binary_sensor', id: 'stepper.moving', n: 'Motor fährt',    cat: 'act' },
+      { c: 'binary_sensor', id: 'stepper.homing', n: 'Referenzfahrt',  cat: 'act' },
+      { c: 'sensor', id: 'grow.phase',     n: 'Grow-Phase',            cat: 'act' },
+      { c: 'sensor', id: 'grow.day',       n: 'Grow-Tag',              cat: 'act' },
+      { c: 'sensor', id: 'seed',           n: 'Sorte',                 cat: 'act' },
+      // System & Diagnose
+      { c: 'sensor', id: 'health.state',   n: 'System Status',         cat: 'sys' },
+      { c: 'binary_sensor', id: 'health.modules.dac',     n: 'Modul: LED-Treiber',  cat: 'sys' },
+      { c: 'binary_sensor', id: 'health.modules.sht_in',  n: 'Modul: SHT Innen',    cat: 'sys' },
+      { c: 'binary_sensor', id: 'health.modules.sht_out', n: 'Modul: SHT Außen',    cat: 'sys' },
+      { c: 'binary_sensor', id: 'health.modules.tof',     n: 'Modul: ToF-Sensor',   cat: 'sys' },
+      { c: 'binary_sensor', id: 'health.modules.rtc',     n: 'Modul: Echtzeituhr',  cat: 'sys' },
+      { c: 'binary_sensor', id: 'stepper.uart_ok', n: 'Motor UART OK', cat: 'sys' },
+      { c: 'sensor', id: 'esp_temp',       n: 'Chip-Temperatur',       cat: 'sys' },
+      { c: 'sensor', id: 'ip',             n: 'IP-Adresse',            cat: 'sys' },
+      { c: 'sensor', id: 'ssid',           n: 'WLAN SSID',             cat: 'sys' },
+      { c: 'binary_sensor', id: 'wifi_connected', n: 'WLAN verbunden', cat: 'sys' },
+      { c: 'binary_sensor', id: 'internet_ok',    n: 'Internet OK',    cat: 'sys' },
+      { c: 'sensor', id: 'rssi',           n: 'WLAN Signal (dBm)',     cat: 'sys' },
+      { c: 'sensor', id: 'uptime_s',       n: 'Laufzeit (s)',          cat: 'sys' },
+      { c: 'sensor', id: 'grow.total_days',n: 'Gesamttage',            cat: 'sys' },
       { c: 'binary_sensor', id: 'update_available', n: 'Update verfügbar', cat: 'sys' },
-      { c: 'button', id: 'start_update', n: 'Update starten', cat: 'sys' }
+      { c: 'sensor', id: 'upd_latest',     n: 'Neueste Version',       cat: 'sys' },
+      { c: 'sensor', id: 'upd_progress',   n: 'Update Fortschritt (%)', cat: 'sys' },
+      { c: 'button', id: 'start_update',   n: 'Update starten',        cat: 'sys' }
     ];
-    function renderEntities() {
+    function sanitizeHaId(id) {
+      return id.toLowerCase().replace(/\./g, '_').replace(/[^a-z0-9_]/g, '_');
+    }
+    function renderEntities(devName) {
+      const dn = (devName || 'lisapro').toLowerCase().replace(/[^a-z0-9]/g, '');
       const env = $('listEnv'), act = $('listAct'), sys = $('listSys');
       env.innerHTML = ''; act.innerHTML = ''; sys.innerHTML = '';
       MQTT_ENTITIES.forEach(e => {
+        const sanId = sanitizeHaId(e.id);
+        const fullId = e.c + '.' + dn + '_' + sanId;
         const li = document.createElement('li');
         li.className = 'entity-item';
-        li.innerHTML = `<span class="entity-comp">${e.c}</span><span class="entity-name">${e.n}</span><span class="entity-id">${e.id}</span>`;
+        li.innerHTML = `<span class="entity-comp">${e.c}</span><span class="entity-name">${e.n}</span><span class="entity-id">${e.id}</span><span class="entity-full-id" title="Klicken zum Kopieren" onclick="navigator.clipboard.writeText('${fullId}')">${fullId}</span>`;
         if(e.cat === 'env') env.appendChild(li);
         else if(e.cat === 'act') act.appendChild(li);
         else sys.appendChild(li);
@@ -432,6 +464,7 @@
         else if (j && j.app && j.app.name) { devName = j.app.name; }
         $('deviceName').value = devName;
         if($('haDeviceName')) $('haDeviceName').textContent = devName;
+        renderEntities(devName);
         if (j && j.notify){
           $('notifyEnabled').checked = !!j.notify.enabled;
           $('notifyPhone').value = j.notify.phone || '';
@@ -655,7 +688,7 @@
         document.querySelectorAll('.settings-panel').forEach(p => p.classList.toggle('active', p.id === 'spanel-' + btn.dataset.tab));
       });
     });
-    loadInfo(); updateSetupButton(); updateLiveStatus(); renderEntities();
+    loadInfo(); updateSetupButton(); updateLiveStatus();
     setInterval(updateLiveStatus, 5000);
   </script>
 </body>
