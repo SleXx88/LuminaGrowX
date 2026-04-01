@@ -15,6 +15,10 @@
         padding: 0.6rem 1rem; gap: 0.75rem;
         border-radius: 0 0 var(--radius) var(--radius);
         position: sticky; top: 0; z-index: 100;
+        outline: none !important;
+        box-shadow: none !important;
+        border: none !important;
+        -webkit-tap-highlight-color: transparent;
       }
       .top-bar-brand { display: inline-flex; align-items: baseline; gap: 0.15rem; font-size: 1.15rem; font-weight: 800; letter-spacing: 0.04em; white-space: nowrap; flex-shrink: 0; }
       .top-bar-title { font-size: 0.85rem; color: var(--text-dim); flex: 1; text-align: center; }
@@ -88,7 +92,7 @@
       .bottom-nav-item svg { width: 18px; height: 18px; }
 
       @media (max-width: 1023px) {
-        body { padding-bottom: 64px; }
+        body { padding-bottom: 96px; padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
         header.hero.top-bar { border-radius: 0; margin: -1rem -1rem 0; width: calc(100% + 2rem); }
       }
       @media (min-width: 1024px) {
@@ -351,7 +355,7 @@
           </section>
 
           <section style="margin-bottom: 1.5rem;">
-            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">2. Hinweis zum Produkt (DIY-Bausatz)</h4>
+            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">2. Hinweis zum Produkt</h4>
             <p>
               Bei der Growbox "LisaPro" handelt es sich um einen technischen Bausatz. Die LisaPro Growbox ist ein Produkt von <strong>MutualGarden.de</strong>. Da der Zusammenbau, die Verkabelung und die Inbetriebnahme durch den Kunden (Endnutzer) erfolgt, liegt die Verantwortung für die elektrische Sicherheit und die bauliche Integrität vollständig beim ausführenden Nutzer.
             </p>

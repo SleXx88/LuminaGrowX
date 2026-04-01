@@ -4,12 +4,14 @@ Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
 ## [V1.2.1] - 2026-04-01
 ### Design & Benutzeroberfläche (UI)
-*   **UI-Bug für schmale Smartphones behoben:** Ein Skalierungsfehler sorgte dafür, dass auf einem schmalen Smartphonebildschirm der Header nicht vollumfänglich sichtbar war.
+*   **UI-Bug für schmale Smartphones behoben:** Ein Skalierungsfehler sorgte dafür, dass auf einem schmalen Smartphone-Bildschirm der Header nicht vollumfänglich sichtbar war.
+*   **UI-Bug im Footer:** Ein Skalierungsfehler sorgte dafür, dass der Footer von der Navigationsleiste in der mobilen Ansicht überdeckt wurde.
+*   **UI-Bug im Header:** Ein Grafikartefakt (Frame) sorgte dafür, dass der Header von einem blauen Frame ummantelt wurde.
 
 ### Update-System & Stabilität
-*   **Bug in den Tür-Aktionen behoben:** Ein Fehler wurde behoben, bei dem die Checkbox "LED-Panel anheben (10cm)"
-" aktiviert war und die LED nach dem schließen der Tür nicht mehr in die ursprüngliche Position gefahren ist.
-*   **mDNS und IP:** Der Netzwerkzugriff auf das LisaPro Dashboard erfolgt jetzt sekundär über mDNS (z. B. lisapro.local) da dieser Punkt abhängig des eingesetzten Routers des Users ist. Primär wird jetzt der direkte Zugriff über die IP Adresse im Inbetriebnahmeassistent erfolgen. **Hinweis:** Es wird empfohlen die konsistente Erreichbarkeit über eine statische IP Adressvergabe einzustellen.
+*   **Bug in den Tür-Aktionen behoben:** Ein Fehler wurde behoben, bei dem die Checkbox "LED-Panel anheben (10cm)" aktiviert war und die LED nach dem Schließen der Tür nicht mehr in die ursprüngliche Position gefahren ist.
+*   **mDNS und IP:** Der Netzwerkzugriff auf das LisaPro-Dashboard erfolgt jetzt sekundär über mDNS (z. B. lisapro.local), da dieser Punkt abhängig vom eingesetzten Router des Users ist. Primär wird jetzt der direkte Zugriff über die IP-Adresse im Inbetriebnahme-Assistenten erfolgen. **Hinweis:** Es wird empfohlen, die konsistente Erreichbarkeit über eine statische IP-Adressvergabe sicherzustellen.
+*   **Inbetriebnahme-Assistent:** Der Aufbau der WLAN-Verbindung erfolgt jetzt direkt in Schritt 13.
 
 ## [V1.2.0] - 2026-03-31
 ### Design & Benutzeroberfläche (UI)

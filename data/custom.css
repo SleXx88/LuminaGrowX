@@ -547,3 +547,11 @@ footer.site { padding: 0.9rem 1.1rem; }
 @media (min-width: 1024px) {
   html { font-size: 15px; }
 }
+
+/* ── 11. Bottom-Nav Footer-Abstand (mobil) ─────────────────── */
+/* Verhindert, dass die fixed Bottom-Nav den Footer überdeckt   */
+@media (max-width: 1023px) {
+  footer.site {
+    margin-bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
