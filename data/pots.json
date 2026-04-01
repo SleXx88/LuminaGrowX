@@ -1,13 +1,4 @@
 [
-  {"name": "Anzuchttopf 0.5L (~80mm)", "height_mm": 80},
-  {"name": "1L Topf (~120mm)", "height_mm": 120},
-  {"name": "2L Topf (~150mm)", "height_mm": 150},
-  {"name": "3L Topf (~175mm)", "height_mm": 175},
-  {"name": "5L Topf (~200mm)", "height_mm": 200},
-  {"name": "7L Topf (~220mm)", "height_mm": 220},
-  {"name": "11L Topf Standard (230mm)", "height_mm": 230},
-  {"name": "18L Topf (~280mm)", "height_mm": 280},
-  {"name": "25L Topf (~310mm)", "height_mm": 310},
-  {"name": "KRATKY", "height_mm": 230},
-  {"name": "Benutzerdefiniert", "height_mm": -1}
+  {"name": "Benutzerdefiniert", "height_mm": -1},
+  {"name": "KRATKY", "height_mm": 230}
 ]

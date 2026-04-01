@@ -3,6 +3,18 @@
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
 ## [V1.2.2] - 2026-04-01
+### Neue Funktionen
+*   **Pflanzenhöhe:** Die LisaPro berechnet nun automatisch die aktuelle Höhe deiner Pflanze und zeigt sie auf der Info-Seite an. Dafür werden die Position des LED-Panels, der ToF-Abstandssensor sowie die eingestellte Topfgröße und der Substratversatz berücksichtigt. Die Pflanzenhöhe wird auch an Home Assistant übermittelt (wenn MQTT aktiv ist).
+*   **Topf-Konfiguration:** Im Grow-Bereich gibt es jetzt den neuen Tab **„Topf"**. Dort kannst du aus einer Liste gängiger Topfgrößen wählen oder eine eigene Höhe eintragen. Zusätzlich lässt sich angeben, wie weit das Substrat unter dem Topfrand liegt — das sorgt für eine noch präzisere Pflanzenhöhen-Berechnung. Änderungen sind nur möglich, wenn der Grow pausiert oder die Tür offen ist.
+*   **Sorte:** Die Sortenbezeichnung (Strain) hat jetzt einen eigenen Tab **„Sorte"** im Grow-Bereich mit eigenem Speichern-Button. Das Textfeld wurde aus dem Hauptbereich herausgelöst.
+*   **Pflanzen-Alter:** Der neue Tab **„Pflanzen-Alter"** ersetzt das frühere „Start-Tag"-Feld. Hier kannst du vor dem Growstart angeben, wie alt deine Pflanze bereits ist — zum Beispiel wenn sie in einem anderen Topf vorgezogen wurde. Während der laufende Grow den Tag täglich hochzählt, kannst du das Alter hier auch nachträglich korrigieren. Die Bearbeitung ist nur möglich, wenn die Regelung pausiert oder der Grow noch nicht gestartet ist. Das Pflanzen-Alter startet den Grow **nicht** — das passiert ausschließlich über den START-Button.
+*   **Hinweistext vor dem Start:** Solange der Grow noch nicht läuft oder pausiert ist, erscheint ein kurzer Hinweis, alle Parameter (Sorte, Topf, Alter) in den Tabs zu prüfen, bevor der Grow gestartet wird.
+
+### Benutzeroberfläche (UI)
+*   **Tab-Reihenfolge im Grow-Bereich:** Die Tabs sind jetzt logisch geordnet: Topf → Sorte → Pflanzen-Alter → Tür-Aktionen → Silent-Modus → Phasen.
+*   **Visuelle Speicher-Rückmeldung:** Alle Speichern-Buttons zeigen nach dem Klick für 2 Sekunden eine farbige Rückmeldung — **grün „✓ Gespeichert"** bei Erfolg oder **rot „✗ Fehler"** wenn etwas schiefgelaufen ist. Die störenden Browser-Dialoge (Alert-Boxen) wurden damit vollständig entfernt.
+*   **Topfauswahl-Bug behoben:** Nach dem Speichern von „Benutzerdefiniert" als Topfgröße springt das Dropdown nicht mehr automatisch auf einen anderen Eintrag zurück. Das System merkt sich jetzt zuverlässig, ob eine individuelle Höhe eingetragen war — auch nach einem Seitenneuladen.
+
 ### Update-System & Stabilität
 *   **Bug beim Annähern der Pflanze:** Ein Fehler wurde behoben, bei dem das Annähern an die Pflanze und beim Erreichen der maximalen physischen Fahrlänge der Stepper versuchte weiter zu fahren.
 

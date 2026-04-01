@@ -55,6 +55,7 @@ bool WebCtrl::loadAppCfg(AppCfg& out) {
   out.cabinetHeight = (uint16_t)prefs.getUInt("cabinet", 80);
   out.potHeight_mm       = (uint16_t)prefs.getUInt("potHeight", 230);
   out.substrateOffset_mm = (int16_t)prefs.getInt("substrOff", 15);
+  out.potCustom          = prefs.getBool("potCustom", false);
   prefs.end();
   app_ = out;
   if (ctrl_) ctrl_->setGlobalFanCirc(out.fanCirc);
@@ -69,6 +70,7 @@ bool WebCtrl::saveAppCfg(const AppCfg& c) {
   prefs.putUInt("cabinet", (uint32_t)c.cabinetHeight);
   prefs.putUInt("potHeight", (uint32_t)c.potHeight_mm);
   prefs.putInt("substrOff",  (int32_t)c.substrateOffset_mm);
+  prefs.putBool("potCustom", c.potCustom);
   prefs.end();
   app_ = c;
   if (ctrl_) ctrl_->setGlobalFanCirc(c.fanCirc);
@@ -1103,6 +1105,7 @@ void WebCtrl::setupRoutes_() {
              if (!doc["cabinet"].isNull()) { c.cabinetHeight = (uint16_t)doc["cabinet"].as<uint16_t>(); changed = true; }
              if (!doc["potHeight_mm"].isNull()) { c.potHeight_mm = (uint16_t)doc["potHeight_mm"].as<uint16_t>(); changed = true; }
              if (!doc["substrateOffset_mm"].isNull()) { c.substrateOffset_mm = (int16_t)doc["substrateOffset_mm"].as<int16_t>(); changed = true; }
+             if (!doc["potCustom"].isNull()) { c.potCustom = doc["potCustom"].as<bool>(); changed = true; }
              if (!doc["name"].isNull()) { 
                  c.name = String((const char*)doc["name"]); 
                  changed = true;
@@ -1327,6 +1330,16 @@ void WebCtrl::setupRoutes_() {
              } else if (action == "stop") {
                grow_.started = false; grow_.start_epoch = 0; saveGrow(grow_);
                if (ctrl_) ctrl_->setGrowActive(false);
+               req->send(200, "application/json", "{\"ok\":true}");
+               if (ws_.count() > 0) ws_.textAll(makeStatusJson_());
+             } else if (action == "adjust_day") {
+               // Nur start_epoch anpassen – kein Grow-Start, kein Grow-Stop
+               if (!grow_.started) { req->send(400, "application/json", "{\"error\":\"grow not started\"}"); return; }
+               if (!doc["start_epoch"].isNull()) {
+                 grow_.start_epoch = doc["start_epoch"].as<uint32_t>();
+                 saveGrow(grow_);
+                 syncControllerStage_();
+               }
                req->send(200, "application/json", "{\"ok\":true}");
                if (ws_.count() > 0) ws_.textAll(makeStatusJson_());
              } else {
@@ -1730,6 +1743,7 @@ String WebCtrl::makeStatusJson_() {
   doc["cabinet_height"] = app_.cabinetHeight;
   doc["pot_height_mm"] = app_.potHeight_mm;
   doc["substrate_offset_mm"] = app_.substrateOffset_mm;
+  doc["pot_custom"] = app_.potCustom;
   doc["fw"] = FW_VERSION;
   doc["build"] = String(__DATE__) + String(" ") + String(__TIME__);
   doc["ts"] = (uint64_t)millis();

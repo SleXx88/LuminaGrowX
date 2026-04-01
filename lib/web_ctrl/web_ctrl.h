@@ -27,6 +27,7 @@ struct AppCfg {
   uint16_t cabinetHeight = 0; // Korpus-Höhe (80 oder 100, 0 = nicht gesetzt)
   uint16_t potHeight_mm = 230;      // Topfhöhe in mm
   int16_t  substrateOffset_mm = 15; // Substrat unter Topfrand in mm
+  bool     potCustom = false;       // true = "Benutzerdefiniert" gewählt
 };
 struct GrowState { bool started=false; uint32_t start_epoch=0; uint16_t total_days=90; bool profi_mode=false; };
 struct DryingState { bool active=false; uint32_t start_epoch=0; };
