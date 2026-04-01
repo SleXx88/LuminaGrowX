@@ -2,6 +2,15 @@
 
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
+## [V1.2.1] - 2026-04-01
+### Design & Benutzeroberfläche (UI)
+*   **UI-Bug für schmale Smartphones behoben:** Ein Skalierungsfehler sorgte dafür, dass auf einem schmalen Smartphonebildschirm der Header nicht vollumfänglich sichtbar war.
+
+### Update-System & Stabilität
+*   **Bug in den Tür-Aktionen behoben:** Ein Fehler wurde behoben, bei dem die Checkbox "LED-Panel anheben (10cm)"
+" aktiviert war und die LED nach dem schließen der Tür nicht mehr in die ursprüngliche Position gefahren ist.
+*   **mDNS und IP:** Der Netzwerkzugriff auf das LisaPro Dashboard erfolgt jetzt sekundär über mDNS (z. B. lisapro.local) da dieser Punkt abhängig des eingesetzten Routers des Users ist. Primär wird jetzt der direkte Zugriff über die IP Adresse im Inbetriebnahmeassistent erfolgen. **Hinweis:** Es wird empfohlen die konsistente Erreichbarkeit über eine statische IP Adressvergabe einzustellen.
+
 ## [V1.2.0] - 2026-03-31
 ### Design & Benutzeroberfläche (UI)
 *   **Komplettes UI-Redesign:** Die gesamte Weboberfläche wurde umfassend überarbeitet, angepasst und optisch verschönert. Das neue Design sorgt für ein noch intuitiveres, moderneres und angenehmeres Bediengefühl.

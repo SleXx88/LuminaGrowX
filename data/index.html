@@ -731,6 +731,16 @@
       let profiUserChange = false; // Flag für manuelle Änderung am Profi-Modus
       let growDayUserChange = false; // Flag für manuelle Änderung am Grow-Tag
 
+      function updateDoorApproachState() {
+        const approach = $("doorApproachOnClose");
+        if ($("doorLiftPanel").checked) {
+          approach.checked = true;
+          approach.disabled = true;
+        } else {
+          approach.disabled = false;
+        }
+      }
+
       async function loadDoorActions() {
         try {
           const j = await fetchJSON("/api/settings/door_actions");
@@ -739,6 +749,7 @@
           $("doorPumpOff").checked          = !!j.pumpOff;
           $("doorLiftPanel").checked        = !!j.liftPanel;
           $("doorApproachOnClose").checked  = !!j.approachOnClose;
+          updateDoorApproachState();
         } catch(_) {}
       }
 
@@ -1088,6 +1099,7 @@
       });
 
       $("btnDoorActionsSave").addEventListener("click", saveDoorActions);
+      $("doorLiftPanel").addEventListener("change", updateDoorApproachState);
       $("btnSilentSaveMain").addEventListener("click", saveSilentSettings);
       $("btnSavePhases").addEventListener("click", savePhases);
       $("phaseSel").addEventListener("change", renderPhase);
