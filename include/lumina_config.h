@@ -139,6 +139,16 @@ namespace lumina
     constexpr float FAN_MAX_PERCENT = 100.0f;
   }
 
+  // --- Cannabis: Höhenbasierte Blüteauslösung & Legal-Mode ---
+  namespace cannabis
+  {
+    constexpr int HEIGHT_INDICA_MM      = 130;   // 13 cm – Blüte-Trigger für Indica
+    constexpr int HEIGHT_SATIVA_MM      = 100;   // 10 cm – Blüte-Trigger für Sativa
+    constexpr int HEIGHT_DEBOUNCE_COUNT = 3;     // 3× syncControllerStage_ (~3 min)
+    constexpr int LEGAL_LED_CAP_DAY     = 16;    // Tage nach Blütestart
+    constexpr float LEGAL_LED_MAX_PCT   = 70.0f; // Max LED % im Legal-Mode
+  }
+
   // --- Plant distance / door / ToF parameters ---
   namespace plant
   {

@@ -70,6 +70,13 @@ bool GrowProcess::loadFromFile(const char* path) {
     return true;
 }
 
+const GrowStep* GrowProcess::getStepByPhase(const char* phase) const {
+    for (const auto& step : steps_) {
+        if (step.phase == phase) return &step;
+    }
+    return nullptr;
+}
+
 const GrowStep* GrowProcess::getStepForDay(int day) const {
     for (const auto& step : steps_) {
         if (day >= step.dayStart && day <= step.dayEnd) {

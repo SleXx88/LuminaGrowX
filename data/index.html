@@ -465,6 +465,30 @@
             <!-- TAB: Sorte -->
             <div class="tab-panel hidden" id="tab-strain">
               <div style="display: grid; gap: 0.75rem;">
+                <!-- Pflanzenart -->
+                <div class="mode-settings-block" id="plantTypeBlock">
+                  <strong class="mode-label">Pflanzenart</strong>
+                  <div class="mode-inputs-list">
+                    <div class="input-row">
+                      <label><input type="radio" name="plantType" id="ptCannabis" value="1"> Cannabis</label>
+                      <label style="margin-left:1rem;"><input type="radio" name="plantType" id="ptCustom" value="0" checked> Benutzerdefiniert</label>
+                    </div>
+                  </div>
+                </div>
+                <!-- Cannabis-Optionen (nur sichtbar wenn Cannabis + !Profi) -->
+                <div class="mode-settings-block hidden" id="cannabisBlock" style="border-left:2px solid var(--accent); padding-left:1rem; margin-left:0.2rem;">
+                  <strong class="mode-label">Cannabis-Typ</strong>
+                  <div class="mode-inputs-list">
+                    <div class="input-row">
+                      <label><input type="radio" name="cannabisType" id="ctIndica" value="0" checked> INDICA</label>
+                      <label style="margin-left:1rem;"><input type="radio" name="cannabisType" id="ctSativa" value="1"> SATIVA</label>
+                    </div>
+                    <div class="input-row" style="margin-top:0.5rem;">
+                      <label><input type="checkbox" id="legalMode" checked> Legal-Mode (50g) &mdash; LED max 70% ab Tag 16 der Bl&uuml;te</label>
+                    </div>
+                  </div>
+                </div>
+                <!-- Sortenname -->
                 <div class="mode-settings-block">
                   <strong class="mode-label">Sorte / Strain</strong>
                   <div class="mode-inputs-list">
@@ -1062,6 +1086,15 @@
           $("growTitle").textContent = s.grow.started ? ("Tag " + s.grow.day + " - " + (s.grow.phase || "")) : "Noch nicht gestartet";
           if (s.grow.started) {
             if (s.seed) $("growTitle").innerHTML += `<div style="font-size: 0.9rem; opacity: 0.8; font-weight: normal; margin-top: 0.2rem;">Sorte: <strong>${s.seed}</strong></div>`;
+            if (s.grow.flower_trigger == 1 && s.grow.flower_epoch) {
+              $("growTitle").innerHTML += `<div style="font-size:0.85rem; opacity:0.8; margin-top:0.15rem;">Bl&uuml;te ausgel&ouml;st durch H&ouml;he am ${new Date(s.grow.flower_epoch*1000).toLocaleDateString()}</div>`;
+            }
+            if (s.grow.flower_epoch && s.grow.flower_day != null) {
+              $("growTitle").innerHTML += `<div style="font-size:0.85rem; opacity:0.8; margin-top:0.1rem;">Tag ${s.grow.flower_day} der Bl&uuml;te</div>`;
+            }
+            if (s.grow.legal_led_cap_active) {
+              $("growTitle").innerHTML += `<div style="font-size:0.85rem; color:var(--accent); margin-top:0.1rem;">Legal-Mode: LED auf 70% begrenzt</div>`;
+            }
           }
           $("totalDays").textContent = (s.grow.total_days != null ? s.grow.total_days : 90);
           $("growStart").textContent = s.grow.start_epoch ? new Date(s.grow.start_epoch * 1000).toLocaleDateString() : "-";
@@ -1165,8 +1198,28 @@
         if (s.pot_height_mm != null) applyPotStatus(s.pot_height_mm, s.substrate_offset_mm != null ? s.substrate_offset_mm : 15, !!s.pot_custom);
         ["potSel","potCustomMm","potSubstrOff","btnPotSave"].forEach(id => { const el = $(id); if (el) el.disabled = !potEditable; });
 
-        // Sorte aktualisieren (nur wenn User nicht gerade selbst geändert hat)
+        // Sorte / Pflanzenart aktualisieren (nur wenn User nicht gerade selbst geändert hat)
         if (!seedUserChange && s.seed != null) { const el = $("seedInp"); if (el) el.value = s.seed; }
+        if (typeof strainUserChange !== 'undefined' && !strainUserChange) {
+          const isProfi = !!s.grow?.profi_mode;
+          const ptBlock = $("plantTypeBlock");
+          if (ptBlock) ptBlock.classList.toggle("hidden", isProfi);
+          if (s.plant_type != null) {
+            $("ptCannabis").checked = (s.plant_type == 1);
+            $("ptCustom").checked = (s.plant_type != 1);
+          }
+          const cbBlock = $("cannabisBlock");
+          if (cbBlock) cbBlock.classList.toggle("hidden", isProfi || s.plant_type != 1);
+          if (s.cannabis_type != null) {
+            $("ctIndica").checked = (s.cannabis_type == 0);
+            $("ctSativa").checked = (s.cannabis_type == 1);
+          }
+          if (s.legal_mode != null) $("legalMode").checked = !!s.legal_mode;
+          // Im Profi-Modus: Strain-Eingabefelder für Pflanzenart/Cannabis deaktivieren
+          ["ptCannabis","ptCustom","ctIndica","ctSativa","legalMode"].forEach(id => {
+            const el = $(id); if (el) el.disabled = isProfi;
+          });
+        }
 
         // Hinweistext anzeigen wenn Grow noch nicht gestartet oder pausiert
         const showHint = !s.grow?.started || !!(s.health && s.health.control_paused);
@@ -1276,17 +1329,33 @@
         } catch(_) { showSaveResult("btnPotSave", false); }
       });
 
-      // Sorte
-      $("seedInp").addEventListener("input", () => { seedUserChange = true; });
+      // Sorte / Pflanzenart
+      let strainUserChange = false;
+      $("seedInp").addEventListener("input", () => { seedUserChange = true; strainUserChange = true; });
+      document.querySelectorAll('input[name="plantType"]').forEach(r => {
+        r.addEventListener("change", () => {
+          strainUserChange = true;
+          $("cannabisBlock").classList.toggle("hidden", $("ptCustom").checked);
+        });
+      });
+      document.querySelectorAll('input[name="cannabisType"]').forEach(r => {
+        r.addEventListener("change", () => { strainUserChange = true; });
+      });
+      $("legalMode").addEventListener("change", () => { strainUserChange = true; });
       $("btnStrainSave").addEventListener("click", async () => {
         try {
           const r = await fetch("/api/app", {
             method: "POST",
             headers: {"Content-Type":"application/json"},
-            body: JSON.stringify({seed: $("seedInp").value.trim()})
+            body: JSON.stringify({
+              seed: $("seedInp").value.trim(),
+              plantType: $("ptCannabis").checked ? 1 : 0,
+              cannabisType: $("ctSativa").checked ? 1 : 0,
+              legalMode: $("legalMode").checked
+            })
           });
           showSaveResult("btnStrainSave", r.ok);
-          if (r.ok) seedUserChange = false;
+          if (r.ok) { seedUserChange = false; strainUserChange = false; }
         } catch(_) { showSaveResult("btnStrainSave", false); }
       });
 

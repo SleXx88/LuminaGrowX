@@ -56,6 +56,9 @@ bool WebCtrl::loadAppCfg(AppCfg& out) {
   out.potHeight_mm       = (uint16_t)prefs.getUInt("potHeight", 230);
   out.substrateOffset_mm = (int16_t)prefs.getInt("substrOff", 15);
   out.potCustom          = prefs.getBool("potCustom", false);
+  out.plantType          = prefs.getUChar("plantType", 0);
+  out.cannabisType       = prefs.getUChar("cannabisTyp", 0);
+  out.legalMode          = prefs.getBool("legalMode", true);
   prefs.end();
   app_ = out;
   if (ctrl_) ctrl_->setGlobalFanCirc(out.fanCirc);
@@ -71,6 +74,9 @@ bool WebCtrl::saveAppCfg(const AppCfg& c) {
   prefs.putUInt("potHeight", (uint32_t)c.potHeight_mm);
   prefs.putInt("substrOff",  (int32_t)c.substrateOffset_mm);
   prefs.putBool("potCustom", c.potCustom);
+  prefs.putUChar("plantType", c.plantType);
+  prefs.putUChar("cannabisTyp", c.cannabisType);
+  prefs.putBool("legalMode", c.legalMode);
   prefs.end();
   app_ = c;
   if (ctrl_) ctrl_->setGlobalFanCirc(c.fanCirc);
@@ -84,6 +90,8 @@ bool WebCtrl::loadGrow(GrowState& out) {
   out.start_epoch = prefs.getUInt("start_epoch", 0);
   out.total_days = (uint16_t)prefs.getUInt("total_days", 90);
   out.profi_mode = prefs.getBool("profi_mode", false);
+  out.flower_epoch = prefs.getUInt("flower_ep", 0);
+  out.flower_trigger = prefs.getUChar("flower_tr", 0);
   prefs.end();
   grow_ = out; return true;
 }
@@ -94,6 +102,8 @@ bool WebCtrl::saveGrow(const GrowState& g) {
   prefs.putUInt("start_epoch", g.start_epoch);
   prefs.putUInt("total_days", (uint32_t)g.total_days);
   prefs.putBool("profi_mode", g.profi_mode);
+  prefs.putUInt("flower_ep", g.flower_epoch);
+  prefs.putUChar("flower_tr", g.flower_trigger);
   prefs.end();
   grow_ = g; return true;
 }
@@ -133,6 +143,10 @@ bool WebCtrl::saveNotify(const NotifyCfg& n) {
   prefs.end();
   notify_ = n; return true;
 }
+
+// Forward-Deklaration (Definition weiter unten in makeStatusJson_-Nähe)
+static int calcPlantHeight_(uint16_t cabinetCm, float stepperPosMm, int ledDistMm,
+                             uint16_t potHeightMm, int16_t substrateOffsetMm);
 
 void WebCtrl::syncControllerStage_() {
   if (!ctrl_ || !grow_.started || !grow_.start_epoch) return;
@@ -178,24 +192,102 @@ void WebCtrl::syncControllerStage_() {
     if (step) {
       if (step->phase == "Vegetative") stage = vpd_calc::GrowthStage::Vegetative;
       else if (step->phase == "Flowering") stage = vpd_calc::GrowthStage::Flowering;
-      
+
+      // --- Höhenbasierte Blüteauslösung (Cannabis, Normal-Modus) ---
+      if (app_.plantType == 1 && stage != vpd_calc::GrowthStage::Flowering && grow_.flower_epoch == 0) {
+        bool canCalc = step_ != nullptr && ctrl_ != nullptr && !health::state().control_paused;
+        if (canCalc) { auto st = step_->status(); canCalc = !st.isMoving && !st.isHoming; }
+        if (canCalc) {
+          int tofRaw = ctrl_->lastTofMm();
+          int ledDist = (tofRaw > 0) ? (tofRaw + lumina::plant::TOF_LED_OFFSET_MM) : -1;
+          int ph = calcPlantHeight_(app_.cabinetHeight, step_->status().position_mm, ledDist,
+                                    app_.potHeight_mm, app_.substrateOffset_mm);
+          int threshold = (app_.cannabisType == 1)
+            ? lumina::cannabis::HEIGHT_SATIVA_MM
+            : lumina::cannabis::HEIGHT_INDICA_MM;
+          if (ph > 0 && ph >= threshold) {
+            heightTriggerCount_++;
+            if (heightTriggerCount_ >= lumina::cannabis::HEIGHT_DEBOUNCE_COUNT) {
+              stage = vpd_calc::GrowthStage::Flowering;
+              grow_.flower_epoch = (uint32_t)now;
+              grow_.flower_trigger = 1;
+              saveGrow(grow_);
+              heightTriggerCount_ = 0;
+              Serial.printf("[WEB] Height-triggered flowering at %dmm (threshold %dmm)\n", ph, threshold);
+            }
+          } else {
+            heightTriggerCount_ = 0;
+          }
+        }
+      }
+
+      // --- Tagebasiertes Blüte-Epoch Tracking ---
+      if (stage == vpd_calc::GrowthStage::Flowering && grow_.flower_epoch == 0) {
+        grow_.flower_epoch = (uint32_t)now;
+        grow_.flower_trigger = 0;
+        saveGrow(grow_);
+      }
+
       if (ctrl_->getStage() != stage) {
         ctrl_->setStage(stage);
       }
       ctrl_->setCurrentGrowDay((uint16_t)day);
-      
+
       // Interpolierte Werte berechnen
-      float led = grow_proc_.getLedPercent((int)day);
-      float distMm = grow_proc_.getTargetDistanceMm((int)day);
-      float fExhMin = grow_proc_.getFanExhaustMin((int)day);
-      float fExhMax = grow_proc_.getFanExhaustMax((int)day);
-      float fCirc = grow_proc_.getFanCirc((int)day);
-      
-      ctrl_->setDynamicGrowSettings(led, step->vpdMin, step->vpdMax, distMm, step->lightHours,
+      float led, distMm, fExhMin, fExhMax, fCirc;
+      const grow_process::GrowStep* activeStep = step;
+
+      // --- Höhebasierte Blüte: Interpolation remappen ---
+      if (grow_.flower_trigger == 1 && grow_.flower_epoch > 0
+          && stage == vpd_calc::GrowthStage::Flowering) {
+        const grow_process::GrowStep* flowerStep = grow_proc_.getStepByPhase("Flowering");
+        if (flowerStep) {
+          activeStep = flowerStep;
+          uint32_t daysSinceFlower = (uint32_t)((now - grow_.flower_epoch) / 86400UL);
+          int remappedDay = flowerStep->dayStart + (int)daysSinceFlower;
+          if (remappedDay > flowerStep->dayEnd) remappedDay = flowerStep->dayEnd;
+          led     = grow_proc_.interpolate(flowerStep->ledStart, flowerStep->ledEnd,
+                                           flowerStep->dayStart, flowerStep->dayEnd, remappedDay);
+          distMm  = grow_proc_.interpolate(flowerStep->distStart, flowerStep->distEnd,
+                                           flowerStep->dayStart, flowerStep->dayEnd, remappedDay);
+          fExhMin = flowerStep->fanExhaustMin;
+          fExhMax = flowerStep->fanExhaustMax;
+          fCirc   = flowerStep->fanCirc;
+        } else {
+          led     = grow_proc_.getLedPercent((int)day);
+          distMm  = grow_proc_.getTargetDistanceMm((int)day);
+          fExhMin = grow_proc_.getFanExhaustMin((int)day);
+          fExhMax = grow_proc_.getFanExhaustMax((int)day);
+          fCirc   = grow_proc_.getFanCirc((int)day);
+        }
+      } else {
+        led     = grow_proc_.getLedPercent((int)day);
+        distMm  = grow_proc_.getTargetDistanceMm((int)day);
+        fExhMin = grow_proc_.getFanExhaustMin((int)day);
+        fExhMax = grow_proc_.getFanExhaustMax((int)day);
+        fCirc   = grow_proc_.getFanCirc((int)day);
+      }
+
+      // --- Legal-Mode LED-Cap ---
+      if (app_.legalMode && app_.plantType == 1 && grow_.flower_epoch > 0) {
+        uint32_t daysSinceFlower = (uint32_t)((now - grow_.flower_epoch) / 86400UL);
+        if (daysSinceFlower >= (uint32_t)lumina::cannabis::LEGAL_LED_CAP_DAY) {
+          if (led > lumina::cannabis::LEGAL_LED_MAX_PCT) {
+            led = lumina::cannabis::LEGAL_LED_MAX_PCT;
+          }
+        }
+      }
+
+      ctrl_->setDynamicGrowSettings(led, activeStep->vpdMin, activeStep->vpdMax, distMm, activeStep->lightHours,
                                     fExhMin, fExhMax, fCirc,
-                                    step->sunriseMin, step->sunsetMin);
-      
-      ctrl_->setGrowMessages(grow_proc_.getMessage((int)day));
+                                    activeStep->sunriseMin, activeStep->sunsetMin);
+
+      // Grow-Message
+      if (grow_.flower_trigger == 1 && stage == vpd_calc::GrowthStage::Flowering) {
+        ctrl_->setGrowMessages("Blütephase (ausgelöst durch Pflanzenhöhe)");
+      } else {
+        ctrl_->setGrowMessages(grow_proc_.getMessage((int)day));
+      }
       return;
     }
   }
@@ -1106,6 +1198,9 @@ void WebCtrl::setupRoutes_() {
              if (!doc["potHeight_mm"].isNull()) { c.potHeight_mm = (uint16_t)doc["potHeight_mm"].as<uint16_t>(); changed = true; }
              if (!doc["substrateOffset_mm"].isNull()) { c.substrateOffset_mm = (int16_t)doc["substrateOffset_mm"].as<int16_t>(); changed = true; }
              if (!doc["potCustom"].isNull()) { c.potCustom = doc["potCustom"].as<bool>(); changed = true; }
+             if (!doc["plantType"].isNull()) { c.plantType = doc["plantType"].as<uint8_t>(); changed = true; }
+             if (!doc["cannabisType"].isNull()) { c.cannabisType = doc["cannabisType"].as<uint8_t>(); changed = true; }
+             if (!doc["legalMode"].isNull()) { c.legalMode = doc["legalMode"].as<bool>(); changed = true; }
              if (!doc["name"].isNull()) { 
                  c.name = String((const char*)doc["name"]); 
                  changed = true;
@@ -1328,7 +1423,10 @@ void WebCtrl::setupRoutes_() {
                req->send(200, "application/json", "{\"ok\":true}");
                if (ws_.count() > 0) ws_.textAll(makeStatusJson_());
              } else if (action == "stop") {
-               grow_.started = false; grow_.start_epoch = 0; saveGrow(grow_);
+               grow_.started = false; grow_.start_epoch = 0;
+               grow_.flower_epoch = 0; grow_.flower_trigger = 0;
+               heightTriggerCount_ = 0;
+               saveGrow(grow_);
                if (ctrl_) ctrl_->setGrowActive(false);
                req->send(200, "application/json", "{\"ok\":true}");
                if (ws_.count() > 0) ws_.textAll(makeStatusJson_());
@@ -1706,6 +1804,23 @@ String WebCtrl::makeStatusJson_() {
   if (ctrl_) {
     g["msg"] = ctrl_->getGrowMessage();
   }
+  g["flower_epoch"] = grow_.flower_epoch;
+  g["flower_trigger"] = grow_.flower_trigger;
+  if (grow_.flower_epoch > 0) {
+    time_t nowFl = time(nullptr);
+    uint32_t flDay = (nowFl >= (time_t)grow_.flower_epoch) ? (uint32_t)((nowFl - grow_.flower_epoch) / 86400UL) : 0;
+    g["flower_day"] = flDay;
+    g["legal_led_cap_active"] = (app_.legalMode && app_.plantType == 1
+                                 && flDay >= (uint32_t)lumina::cannabis::LEGAL_LED_CAP_DAY);
+  } else {
+    g["flower_day"] = 0;
+    g["legal_led_cap_active"] = false;
+  }
+
+  // Plant config
+  doc["plant_type"] = app_.plantType;
+  doc["cannabis_type"] = app_.cannabisType;
+  doc["legal_mode"] = app_.legalMode;
 
   // Drying block
   JsonObject dry = doc["drying"].to<JsonObject>();

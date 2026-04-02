@@ -47,6 +47,7 @@ public:
     // Pfad auf /grow_ablauf.json korrigiert (Root der LittleFS Partition)
     bool loadFromFile(const char* path = "/grow_ablauf.json");
     const GrowStep* getStepForDay(int day) const;
+    const GrowStep* getStepByPhase(const char* phase) const;
     
     // Interpolierte Werte berechnen
     float getLedPercent(int day) const;
@@ -60,12 +61,12 @@ public:
     
     bool isLoaded() const { return loaded_; }
 
+    // Lineare Interpolation (public für Remapping bei höhenbasierter Blüte)
+    float interpolate(float startVal, float endEnd, int startDay, int endDay, int currentDay) const;
+
 private:
     std::vector<GrowStep> steps_;
     bool loaded_ = false;
-    
-    // Hilfsfunktion zur linearen Interpolation
-    float interpolate(float startVal, float endEnd, int startDay, int endDay, int currentDay) const;
 };
 
 } // namespace grow_process

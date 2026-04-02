@@ -28,8 +28,13 @@ struct AppCfg {
   uint16_t potHeight_mm = 230;      // Topfhöhe in mm
   int16_t  substrateOffset_mm = 15; // Substrat unter Topfrand in mm
   bool     potCustom = false;       // true = "Benutzerdefiniert" gewählt
+  uint8_t  plantType = 0;           // 0=Benutzerdefiniert, 1=Cannabis
+  uint8_t  cannabisType = 0;        // 0=Indica, 1=Sativa
+  bool     legalMode = true;        // Legal-Mode (50g) default AN
 };
-struct GrowState { bool started=false; uint32_t start_epoch=0; uint16_t total_days=90; bool profi_mode=false; };
+struct GrowState { bool started=false; uint32_t start_epoch=0; uint16_t total_days=90; bool profi_mode=false;
+  uint32_t flower_epoch=0; uint8_t flower_trigger=0; // 0=tagebasiert, 1=höhebasiert
+};
 struct DryingState { bool active=false; uint32_t start_epoch=0; };
 struct NotifyCfg { bool enabled=false; String phone; String apikey; };
 struct StepperCfg { float max_travel_mm = 440.0f; };
@@ -173,6 +178,7 @@ private:
   bool syncRTCFromSystem_();
   bool syncSystemFromRTC_();
   void syncControllerStage_();
+  uint8_t heightTriggerCount_ = 0; // Debounce für höhenbasierte Blüteauslösung
 
   // Temporary file for package upload/download
   String pkgTempPath_ = "/.update_pkg.tar";
