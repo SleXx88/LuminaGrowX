@@ -34,6 +34,7 @@ struct AppCfg {
 };
 struct GrowState { bool started=false; uint32_t start_epoch=0; uint16_t total_days=90; bool profi_mode=false;
   uint32_t flower_epoch=0; uint8_t flower_trigger=0; // 0=tagebasiert, 1=höhebasiert
+  uint32_t flower_pending_epoch=0; // 0=kein ausstehender Wechsel, sonst UTC-Timestamp Mitternacht
 };
 struct DryingState { bool active=false; uint32_t start_epoch=0; };
 struct NotifyCfg { bool enabled=false; String phone; String apikey; };

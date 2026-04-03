@@ -191,6 +191,20 @@
         line-height: 1.4;
       }
       .grow-msg-box .icon { color: #60a5fa; flex-shrink: 0; }
+      .grow-warn-box {
+        margin-top: 0.5rem;
+        padding: 0.75rem 1rem;
+        background: rgba(245,158,11,0.08);
+        border: 1px solid rgba(245,158,11,0.4);
+        border-radius: var(--radius-sm);
+        font-size: 0.85rem;
+        color: var(--warn);
+        display: flex;
+        gap: 0.6rem;
+        align-items: flex-start;
+        line-height: 1.5;
+      }
+      .grow-warn-box .warn-icon { flex-shrink: 0; font-size: 1rem; margin-top: 0.05rem; }
 
       /* Collapse system — JS-critical class names */
       .card-header { display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
@@ -400,10 +414,15 @@
             </div>
             <div class="progress"><span id="growProgress"></span></div>
             
-            <!-- NEUES NACHRICHTENFELD -->
+            <!-- Nachricht aus grow_ablauf.json -->
             <div id="growMsgBox" class="grow-msg-box hidden">
               <span class="icon" id="iconMsg"></span>
               <div id="growMsgText">-</div>
+            </div>
+            <!-- Benachrichtigung: Blüte ausgelöst, Wechsel um Mitternacht -->
+            <div id="flowerPendingBox" class="grow-warn-box hidden">
+              <span class="warn-icon">⏳</span>
+              <div id="flowerPendingText"></div>
             </div>
 
             <!-- Hinweistext vor dem Growstart / wenn pausiert -->
@@ -1079,8 +1098,8 @@
           $("growTitle").textContent = s.grow.started ? ("Tag " + s.grow.day + " - " + (s.grow.phase || "")) : "Noch nicht gestartet";
           if (s.grow.started) {
             if (s.seed) $("growTitle").innerHTML += `<div style="font-size: 0.9rem; opacity: 0.8; font-weight: normal; margin-top: 0.2rem;">Sorte: <strong>${s.seed}</strong></div>`;
-            if (s.grow.flower_trigger == 1 && s.grow.flower_epoch) {
-              $("growTitle").innerHTML += `<div style="font-size:0.85rem; opacity:0.8; margin-top:0.15rem;">Bl&uuml;te ausgel&ouml;st durch H&ouml;he am ${new Date(s.grow.flower_epoch*1000).toLocaleDateString()}</div>`;
+            if (s.grow.flower_trigger == 1 && s.grow.flower_epoch && !s.grow.flower_pending_epoch) {
+              $("growTitle").innerHTML += `<div style="font-size:0.85rem; opacity:0.8; margin-top:0.15rem;">Bl&uuml;te ausgel&ouml;st durch H&ouml;he am ${new Date(s.grow.flower_epoch*1000).toLocaleDateString("de-DE")}</div>`;
             }
             if (s.grow.legal_led_cap_active) {
               $("growTitle").innerHTML += `<div style="font-size:0.85rem; color:var(--accent); margin-top:0.1rem;">Legal-Mode: LED auf 70% begrenzt</div>`;
@@ -1098,12 +1117,26 @@
             $("profiBlock").classList.toggle("hidden", !profiActive);
           }
 
+          // Nachricht aus grow_ablauf.json
           const msgBox = $("growMsgBox");
           if (s.grow.started && !profiActive && s.grow.msg && s.grow.msg.length > 0) {
             $("growMsgText").textContent = s.grow.msg;
             msgBox.classList.remove("hidden");
           } else {
             msgBox.classList.add("hidden");
+          }
+          // Benachrichtigung: Blüte ausgelöst, Wechsel um Mitternacht
+          const pendingBox = $("flowerPendingBox");
+          if (s.grow.started && s.grow.flower_pending_epoch > 0) {
+            const triggerDate = s.grow.flower_epoch
+              ? new Date(s.grow.flower_epoch * 1000).toLocaleDateString("de-DE")
+              : new Date().toLocaleDateString("de-DE");
+            const switchTime = new Date(s.grow.flower_pending_epoch * 1000).toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"});
+            $("flowerPendingText").textContent =
+              `Heute am ${triggerDate} wurde durch die Pflanzenhöhe die Blütephase ausgelöst. Um ${switchTime} Uhr (Mitternacht) wechseln wir in die Blütephase.`;
+            pendingBox.classList.remove("hidden");
+          } else {
+            pendingBox.classList.add("hidden");
           }
 
           if (document.activeElement !== $("phFanCircGlobal")) {

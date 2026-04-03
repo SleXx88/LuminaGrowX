@@ -92,6 +92,7 @@ bool WebCtrl::loadGrow(GrowState& out) {
   out.profi_mode = prefs.getBool("profi_mode", false);
   out.flower_epoch = prefs.getUInt("flower_ep", 0);
   out.flower_trigger = prefs.getUChar("flower_tr", 0);
+  out.flower_pending_epoch = prefs.getUInt("flower_pe", 0);
   prefs.end();
   grow_ = out; return true;
 }
@@ -104,6 +105,7 @@ bool WebCtrl::saveGrow(const GrowState& g) {
   prefs.putBool("profi_mode", g.profi_mode);
   prefs.putUInt("flower_ep", g.flower_epoch);
   prefs.putUChar("flower_tr", g.flower_trigger);
+  prefs.putUInt("flower_pe", g.flower_pending_epoch);
   prefs.end();
   grow_ = g; return true;
 }
@@ -188,13 +190,29 @@ void WebCtrl::syncControllerStage_() {
   } 
   
   if (grow_proc_.isLoaded()) {
+    // --- Ausstehende Blüte-Umschaltung: Mitternacht erreicht? ---
+    if (grow_.flower_pending_epoch > 0 && (uint32_t)now >= grow_.flower_pending_epoch) {
+      const grow_process::GrowStep* flowerStep = grow_proc_.getStepByPhase("Flowering");
+      if (flowerStep) {
+        grow_.start_epoch = grow_.flower_pending_epoch - (uint32_t)flowerStep->dayStart * 86400UL;
+      }
+      grow_.flower_epoch = (uint32_t)now;
+      grow_.flower_pending_epoch = 0;
+      saveGrow(grow_);
+      // day für diesen Zyklus neu berechnen
+      if (now >= grow_.start_epoch) day = (uint32_t)((now - grow_.start_epoch) / 86400UL);
+      Serial.printf("[WEB] Flowering phase activated at midnight, day=%u\n", day);
+    }
+
     const grow_process::GrowStep* step = grow_proc_.getStepForDay((int)day);
     if (step) {
       if (step->phase == "Vegetative") stage = vpd_calc::GrowthStage::Vegetative;
       else if (step->phase == "Flowering") stage = vpd_calc::GrowthStage::Flowering;
 
       // --- Höhenbasierte Blüteauslösung (Cannabis, Normal-Modus) ---
-      if (app_.plantType == 1 && stage != vpd_calc::GrowthStage::Flowering && grow_.flower_epoch == 0) {
+      // Nur auslösen wenn noch kein Flower-Epoch und kein ausstehender Wechsel
+      if (app_.plantType == 1 && stage != vpd_calc::GrowthStage::Flowering
+          && grow_.flower_epoch == 0 && grow_.flower_pending_epoch == 0) {
         bool canCalc = step_ != nullptr && ctrl_ != nullptr && !health::state().control_paused;
         if (canCalc) { auto st = step_->status(); canCalc = !st.isMoving && !st.isHoming; }
         if (canCalc) {
@@ -208,22 +226,16 @@ void WebCtrl::syncControllerStage_() {
           if (ph > 0 && ph >= threshold) {
             heightTriggerCount_++;
             if (heightTriggerCount_ >= lumina::cannabis::HEIGHT_DEBOUNCE_COUNT) {
-              grow_.flower_epoch = (uint32_t)now;
+              // Auslöse-Timestamp speichern; start_epoch wird ERST bei Mitternacht angepasst
+              grow_.flower_epoch  = (uint32_t)now; // Auslöse-Zeitpunkt für Anzeige
               grow_.flower_trigger = 1;
-              // Start-Epoch so anpassen, dass der Grow-Tag sofort auf Flowering-dayStart springt.
-              // Damit gibt getStepForDay() ab jetzt korrekt "Flowering" zurück und es gibt keinen Rückfall.
-              const grow_process::GrowStep* flowerStep = grow_proc_.getStepByPhase("Flowering");
-              if (flowerStep) {
-                grow_.start_epoch = (uint32_t)now - (uint32_t)flowerStep->dayStart * 86400UL;
-              }
+              // Nächste Mitternacht (UTC): ((now/86400)+1)*86400
+              grow_.flower_pending_epoch = ((uint32_t)now / 86400UL + 1UL) * 86400UL;
               saveGrow(grow_);
               heightTriggerCount_ = 0;
-              Serial.printf("[WEB] Height-triggered flowering at %dmm (threshold %dmm), day adjusted to %d\n",
-                            ph, threshold, flowerStep ? flowerStep->dayStart : -1);
-              // Werte für diesen Zyklus neu berechnen (day hat sich geändert)
-              day = flowerStep ? (uint32_t)flowerStep->dayStart : day;
-              step = grow_proc_.getStepForDay((int)day);
-              stage = vpd_calc::GrowthStage::Flowering;
+              Serial.printf("[WEB] Height-triggered flowering at %dmm (threshold %dmm), switching at midnight %u\n",
+                            ph, threshold, grow_.flower_pending_epoch);
+              // Stage bleibt unverändert — Wechsel erst um Mitternacht
             }
           } else {
             heightTriggerCount_ = 0;
@@ -1410,6 +1422,7 @@ void WebCtrl::setupRoutes_() {
              } else if (action == "stop") {
                grow_.started = false; grow_.start_epoch = 0;
                grow_.flower_epoch = 0; grow_.flower_trigger = 0;
+               grow_.flower_pending_epoch = 0;
                heightTriggerCount_ = 0;
                saveGrow(grow_);
                if (ctrl_) ctrl_->setGrowActive(false);
@@ -1791,6 +1804,7 @@ String WebCtrl::makeStatusJson_() {
   }
   g["flower_epoch"] = grow_.flower_epoch;
   g["flower_trigger"] = grow_.flower_trigger;
+  g["flower_pending_epoch"] = grow_.flower_pending_epoch;
   if (grow_.flower_epoch > 0) {
     time_t nowFl = time(nullptr);
     uint32_t daysSinceFlower = (nowFl >= (time_t)grow_.flower_epoch) ? (uint32_t)((nowFl - grow_.flower_epoch) / 86400UL) : 0;
