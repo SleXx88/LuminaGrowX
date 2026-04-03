@@ -208,12 +208,22 @@ void WebCtrl::syncControllerStage_() {
           if (ph > 0 && ph >= threshold) {
             heightTriggerCount_++;
             if (heightTriggerCount_ >= lumina::cannabis::HEIGHT_DEBOUNCE_COUNT) {
-              stage = vpd_calc::GrowthStage::Flowering;
               grow_.flower_epoch = (uint32_t)now;
               grow_.flower_trigger = 1;
+              // Start-Epoch so anpassen, dass der Grow-Tag sofort auf Flowering-dayStart springt.
+              // Damit gibt getStepForDay() ab jetzt korrekt "Flowering" zurück und es gibt keinen Rückfall.
+              const grow_process::GrowStep* flowerStep = grow_proc_.getStepByPhase("Flowering");
+              if (flowerStep) {
+                grow_.start_epoch = (uint32_t)now - (uint32_t)flowerStep->dayStart * 86400UL;
+              }
               saveGrow(grow_);
               heightTriggerCount_ = 0;
-              Serial.printf("[WEB] Height-triggered flowering at %dmm (threshold %dmm)\n", ph, threshold);
+              Serial.printf("[WEB] Height-triggered flowering at %dmm (threshold %dmm), day adjusted to %d\n",
+                            ph, threshold, flowerStep ? flowerStep->dayStart : -1);
+              // Werte für diesen Zyklus neu berechnen (day hat sich geändert)
+              day = flowerStep ? (uint32_t)flowerStep->dayStart : day;
+              step = grow_proc_.getStepForDay((int)day);
+              stage = vpd_calc::GrowthStage::Flowering;
             }
           } else {
             heightTriggerCount_ = 0;
@@ -233,40 +243,15 @@ void WebCtrl::syncControllerStage_() {
       }
       ctrl_->setCurrentGrowDay((uint16_t)day);
 
-      // Interpolierte Werte berechnen
+      // Interpolierte Werte berechnen (start_epoch wurde bei Höhen-Trigger bereits angepasst,
+      // daher liefert getStepForDay(day) immer den korrekten Step)
       float led, distMm, fExhMin, fExhMax, fCirc;
       const grow_process::GrowStep* activeStep = step;
-
-      // --- Höhebasierte Blüte: Interpolation remappen ---
-      if (grow_.flower_trigger == 1 && grow_.flower_epoch > 0
-          && stage == vpd_calc::GrowthStage::Flowering) {
-        const grow_process::GrowStep* flowerStep = grow_proc_.getStepByPhase("Flowering");
-        if (flowerStep) {
-          activeStep = flowerStep;
-          uint32_t daysSinceFlower = (uint32_t)((now - grow_.flower_epoch) / 86400UL);
-          int remappedDay = flowerStep->dayStart + (int)daysSinceFlower;
-          if (remappedDay > flowerStep->dayEnd) remappedDay = flowerStep->dayEnd;
-          led     = grow_proc_.interpolate(flowerStep->ledStart, flowerStep->ledEnd,
-                                           flowerStep->dayStart, flowerStep->dayEnd, remappedDay);
-          distMm  = grow_proc_.interpolate(flowerStep->distStart, flowerStep->distEnd,
-                                           flowerStep->dayStart, flowerStep->dayEnd, remappedDay);
-          fExhMin = flowerStep->fanExhaustMin;
-          fExhMax = flowerStep->fanExhaustMax;
-          fCirc   = flowerStep->fanCirc;
-        } else {
-          led     = grow_proc_.getLedPercent((int)day);
-          distMm  = grow_proc_.getTargetDistanceMm((int)day);
-          fExhMin = grow_proc_.getFanExhaustMin((int)day);
-          fExhMax = grow_proc_.getFanExhaustMax((int)day);
-          fCirc   = grow_proc_.getFanCirc((int)day);
-        }
-      } else {
-        led     = grow_proc_.getLedPercent((int)day);
-        distMm  = grow_proc_.getTargetDistanceMm((int)day);
-        fExhMin = grow_proc_.getFanExhaustMin((int)day);
-        fExhMax = grow_proc_.getFanExhaustMax((int)day);
-        fCirc   = grow_proc_.getFanCirc((int)day);
-      }
+      led     = grow_proc_.getLedPercent((int)day);
+      distMm  = grow_proc_.getTargetDistanceMm((int)day);
+      fExhMin = grow_proc_.getFanExhaustMin((int)day);
+      fExhMax = grow_proc_.getFanExhaustMax((int)day);
+      fCirc   = grow_proc_.getFanCirc((int)day);
 
       // --- Legal-Mode LED-Cap ---
       if (app_.legalMode && app_.plantType == 1 && grow_.flower_epoch > 0) {
@@ -1808,12 +1793,10 @@ String WebCtrl::makeStatusJson_() {
   g["flower_trigger"] = grow_.flower_trigger;
   if (grow_.flower_epoch > 0) {
     time_t nowFl = time(nullptr);
-    uint32_t flDay = (nowFl >= (time_t)grow_.flower_epoch) ? (uint32_t)((nowFl - grow_.flower_epoch) / 86400UL) : 0;
-    g["flower_day"] = flDay;
+    uint32_t daysSinceFlower = (nowFl >= (time_t)grow_.flower_epoch) ? (uint32_t)((nowFl - grow_.flower_epoch) / 86400UL) : 0;
     g["legal_led_cap_active"] = (app_.legalMode && app_.plantType == 1
-                                 && flDay >= (uint32_t)lumina::cannabis::LEGAL_LED_CAP_DAY);
+                                 && daysSinceFlower >= (uint32_t)lumina::cannabis::LEGAL_LED_CAP_DAY);
   } else {
-    g["flower_day"] = 0;
     g["legal_led_cap_active"] = false;
   }
 

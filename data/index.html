@@ -1082,9 +1082,6 @@
             if (s.grow.flower_trigger == 1 && s.grow.flower_epoch) {
               $("growTitle").innerHTML += `<div style="font-size:0.85rem; opacity:0.8; margin-top:0.15rem;">Bl&uuml;te ausgel&ouml;st durch H&ouml;he am ${new Date(s.grow.flower_epoch*1000).toLocaleDateString()}</div>`;
             }
-            if (s.grow.flower_epoch && s.grow.flower_day != null) {
-              $("growTitle").innerHTML += `<div style="font-size:0.85rem; opacity:0.8; margin-top:0.1rem;">Tag ${s.grow.flower_day} der Bl&uuml;te</div>`;
-            }
             if (s.grow.legal_led_cap_active) {
               $("growTitle").innerHTML += `<div style="font-size:0.85rem; color:var(--accent); margin-top:0.1rem;">Legal-Mode: LED auf 70% begrenzt</div>`;
             }
