@@ -194,17 +194,19 @@ void WebCtrl::syncControllerStage_() {
     if (grow_.flower_pending_epoch > 0 && (uint32_t)now >= grow_.flower_pending_epoch) {
       const grow_process::GrowStep* flowerStep = grow_proc_.getStepByPhase("Flowering");
       if (flowerStep) {
-        grow_.start_epoch = grow_.flower_pending_epoch - (uint32_t)flowerStep->dayStart * 86400UL;
+        // start_epoch so setzen, dass currentDay = flowerStep->dayStart (1-basiert)
+        grow_.start_epoch = (uint32_t)now - ((uint32_t)flowerStep->dayStart - 1UL) * 86400UL;
       }
       grow_.flower_epoch = (uint32_t)now;
       grow_.flower_pending_epoch = 0;
       saveGrow(grow_);
-      // day für diesen Zyklus neu berechnen
+      // day und currentDay für diesen Zyklus neu berechnen
       if (now >= grow_.start_epoch) day = (uint32_t)((now - grow_.start_epoch) / 86400UL);
-      Serial.printf("[WEB] Flowering phase activated at midnight, day=%u\n", day);
+      currentDay = (uint16_t)day + 1;
+      Serial.printf("[WEB] Flowering phase activated at midnight, currentDay=%u\n", currentDay);
     }
 
-    const grow_process::GrowStep* step = grow_proc_.getStepForDay((int)day);
+    const grow_process::GrowStep* step = grow_proc_.getStepForDay((int)currentDay);
     if (step) {
       if (step->phase == "Vegetative") stage = vpd_calc::GrowthStage::Vegetative;
       else if (step->phase == "Flowering") stage = vpd_calc::GrowthStage::Flowering;
@@ -229,8 +231,12 @@ void WebCtrl::syncControllerStage_() {
               // Auslöse-Timestamp speichern; start_epoch wird ERST bei Mitternacht angepasst
               grow_.flower_epoch  = (uint32_t)now; // Auslöse-Zeitpunkt für Anzeige
               grow_.flower_trigger = 1;
-              // Nächste Mitternacht (UTC): ((now/86400)+1)*86400
-              grow_.flower_pending_epoch = ((uint32_t)now / 86400UL + 1UL) * 86400UL;
+              // Nächste lokale Mitternacht (berücksichtigt Zeitzone/Sommer-/Winterzeit)
+              struct tm tmMidnight;
+              localtime_r(&now, &tmMidnight);
+              tmMidnight.tm_hour = 0; tmMidnight.tm_min = 0; tmMidnight.tm_sec = 0;
+              tmMidnight.tm_mday += 1;
+              grow_.flower_pending_epoch = (uint32_t)mktime(&tmMidnight);
               saveGrow(grow_);
               heightTriggerCount_ = 0;
               Serial.printf("[WEB] Height-triggered flowering at %dmm (threshold %dmm), switching at midnight %u\n",
@@ -259,11 +265,11 @@ void WebCtrl::syncControllerStage_() {
       // daher liefert getStepForDay(day) immer den korrekten Step)
       float led, distMm, fExhMin, fExhMax, fCirc;
       const grow_process::GrowStep* activeStep = step;
-      led     = grow_proc_.getLedPercent((int)day);
-      distMm  = grow_proc_.getTargetDistanceMm((int)day);
-      fExhMin = grow_proc_.getFanExhaustMin((int)day);
-      fExhMax = grow_proc_.getFanExhaustMax((int)day);
-      fCirc   = grow_proc_.getFanCirc((int)day);
+      led     = grow_proc_.getLedPercent((int)currentDay);
+      distMm  = grow_proc_.getTargetDistanceMm((int)currentDay);
+      fExhMin = grow_proc_.getFanExhaustMin((int)currentDay);
+      fExhMax = grow_proc_.getFanExhaustMax((int)currentDay);
+      fCirc   = grow_proc_.getFanCirc((int)currentDay);
 
       // --- Legal-Mode LED-Cap ---
       if (app_.legalMode && app_.plantType == 1 && grow_.flower_epoch > 0) {
@@ -283,7 +289,7 @@ void WebCtrl::syncControllerStage_() {
       if (grow_.flower_trigger == 1 && stage == vpd_calc::GrowthStage::Flowering) {
         ctrl_->setGrowMessages("Blütephase (ausgelöst durch Pflanzenhöhe)");
       } else {
-        ctrl_->setGrowMessages(grow_proc_.getMessage((int)day));
+        ctrl_->setGrowMessages(grow_proc_.getMessage((int)currentDay));
       }
       return;
     }
@@ -1785,7 +1791,7 @@ String WebCtrl::makeStatusJson_() {
       else if (st == vpd_calc::GrowthStage::Vegetative) phase = "Wachstum (Profi)";
       else if (st == vpd_calc::GrowthStage::Flowering)  phase = "Blüte (Profi)";
     } else if (grow_proc_.isLoaded()) {
-      const grow_process::GrowStep* step = grow_proc_.getStepForDay((int)day - 1);
+      const grow_process::GrowStep* step = grow_proc_.getStepForDay((int)day);
       if (step) phase = step->phase;
     }
     
