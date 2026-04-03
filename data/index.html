@@ -1095,7 +1095,13 @@
         const mqttEl = $("mqttIcon"); if (mqttEl) { if (!mqttEl.innerHTML) mqttEl.innerHTML = icons.mqtt; mqttEl.classList.remove("ok", "warn", "err"); if (s.mqtt) { if (s.mqtt.connected) mqttEl.classList.add("ok"); else if (s.mqtt.enabled) mqttEl.classList.add("err"); else mqttEl.classList.add("warn"); } }
 
         if (s.grow) {
-          $("growTitle").textContent = s.grow.started ? ("Tag " + s.grow.day + " - " + (s.grow.phase || "")) : "Noch nicht gestartet";
+          if (!s.grow.started) {
+            $("growTitle").textContent = "Noch nicht gestartet";
+          } else if (s.grow.initial_approach_pending) {
+            $("growTitle").textContent = "Grow startet \u2026 Pflanzenhöhe wird ermittelt";
+          } else {
+            $("growTitle").textContent = "Tag " + s.grow.day + " - " + (s.grow.phase || "");
+          }
           if (s.grow.started) {
             if (s.seed) $("growTitle").innerHTML += `<div style="font-size: 0.9rem; opacity: 0.8; font-weight: normal; margin-top: 0.2rem;">Sorte: <strong>${s.seed}</strong></div>`;
             if (s.grow.flower_trigger == 1 && s.grow.flower_epoch && !s.grow.flower_pending_epoch) {

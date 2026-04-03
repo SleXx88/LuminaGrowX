@@ -179,7 +179,9 @@ private:
   bool syncRTCFromSystem_();
   bool syncSystemFromRTC_();
   void syncControllerStage_();
-  uint8_t heightTriggerCount_ = 0; // Debounce für höhenbasierte Blüteauslösung
+  uint8_t heightTriggerCount_ = 0;           // Debounce für höhenbasierte Blüteauslösung
+  bool initialApproachCheckPending_ = false; // true = nach Grow-START oder Tür-zu warten bis Anfahrt fertig
+  bool lastDoorWasOpen_ = false;             // Tür-Flanken-Erkennung für approachOnClose
 
   // Temporary file for package upload/download
   String pkgTempPath_ = "/.update_pkg.tar";

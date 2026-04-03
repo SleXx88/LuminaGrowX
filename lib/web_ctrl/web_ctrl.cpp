@@ -211,6 +211,37 @@ void WebCtrl::syncControllerStage_() {
       if (step->phase == "Vegetative") stage = vpd_calc::GrowthStage::Vegetative;
       else if (step->phase == "Flowering") stage = vpd_calc::GrowthStage::Flowering;
 
+      // --- Einmalige Höhenmessung nach Grow-START / Tür-zu (kein Debounce) ---
+      if (initialApproachCheckPending_ && app_.plantType == 1
+          && grow_.flower_epoch == 0 && grow_.flower_pending_epoch == 0) {
+        bool stepperIdle = (step_ == nullptr) || (!step_->status().isMoving && !step_->status().isHoming);
+        if (stepperIdle) {
+          initialApproachCheckPending_ = false; // nur einmal versuchen
+          if (step_ != nullptr && ctrl_ != nullptr && !health::state().control_paused) {
+            int tofRaw = ctrl_->lastTofMm();
+            int ledDist = (tofRaw > 0) ? (tofRaw + lumina::plant::TOF_LED_OFFSET_MM) : -1;
+            int ph = calcPlantHeight_(app_.cabinetHeight, step_->status().position_mm, ledDist,
+                                      app_.potHeight_mm, app_.substrateOffset_mm);
+            int threshold = (app_.cannabisType == 1)
+              ? lumina::cannabis::HEIGHT_SATIVA_MM
+              : lumina::cannabis::HEIGHT_INDICA_MM;
+            if (ph > 0 && ph >= threshold) {
+              grow_.flower_epoch  = (uint32_t)now;
+              grow_.flower_trigger = 1;
+              struct tm tmMidnight;
+              localtime_r(&now, &tmMidnight);
+              tmMidnight.tm_hour = 0; tmMidnight.tm_min = 0; tmMidnight.tm_sec = 0;
+              tmMidnight.tm_mday += 1;
+              grow_.flower_pending_epoch = (uint32_t)mktime(&tmMidnight);
+              saveGrow(grow_);
+              Serial.printf("[WEB] Initial-Anfahrt: Höhe %dmm >= %dmm, Blüte um Mitternacht\n", ph, threshold);
+            } else {
+              Serial.printf("[WEB] Initial-Anfahrt: Höhe %dmm < %dmm, kein Trigger\n", ph, threshold);
+            }
+          }
+        }
+      }
+
       // --- Höhenbasierte Blüteauslösung (Cannabis, Normal-Modus) ---
       // Nur auslösen wenn noch kein Flower-Epoch und kein ausstehender Wechsel
       if (app_.plantType == 1 && stage != vpd_calc::GrowthStage::Flowering
@@ -632,8 +663,19 @@ void WebCtrl::setHardware(GP8211Ctrl* dac, FanCtrl* fan, FanCtrl* fan2, FanCtrl*
 
 void WebCtrl::loop() {
   uint32_t now = millis();
-  
+
   checkStepperCalibration_();
+
+  // Tür-Flanke: Tür wurde gerade geschlossen + approachOnClose aktiv?
+  if (ctrl_ && grow_.started && app_.plantType == 1
+      && grow_.flower_epoch == 0 && grow_.flower_pending_epoch == 0) {
+    bool doorOpen = ctrl_->isDoorOpen();
+    if (lastDoorWasOpen_ && !doorOpen && door_actions_.approachOnClose) {
+      // Flanke: offen → zu mit approachOnClose → nach Anfahrt Höhe prüfen
+      initialApproachCheckPending_ = true;
+    }
+    lastDoorWasOpen_ = doorOpen;
+  }
 
   // Manual LED Fading logic (only if grow not started)
   if (dac_ && !grow_.started) {
@@ -1421,6 +1463,9 @@ void WebCtrl::setupRoutes_() {
                saveGrow(grow_);
                if (ctrl_) {
                  ctrl_->setGrowActive(true);
+                 // Flag: nach Abschluss der Initial-Anfahrt einmalig Höhe prüfen
+                 if (app_.plantType == 1 && grow_.flower_epoch == 0 && grow_.flower_pending_epoch == 0)
+                   initialApproachCheckPending_ = true;
                  syncControllerStage_();
                }
                req->send(200, "application/json", "{\"ok\":true}");
@@ -1430,6 +1475,7 @@ void WebCtrl::setupRoutes_() {
                grow_.flower_epoch = 0; grow_.flower_trigger = 0;
                grow_.flower_pending_epoch = 0;
                heightTriggerCount_ = 0;
+               initialApproachCheckPending_ = false;
                saveGrow(grow_);
                if (ctrl_) ctrl_->setGrowActive(false);
                req->send(200, "application/json", "{\"ok\":true}");
@@ -1770,6 +1816,7 @@ String WebCtrl::makeStatusJson_() {
   // Grow block
   JsonObject g = doc["grow"].to<JsonObject>();
   g["started"] = grow_.started;
+  g["initial_approach_pending"] = initialApproachCheckPending_;
   g["profi_mode"] = grow_.profi_mode;
   g["start_epoch"] = grow_.start_epoch;
   g["total_days"] = grow_.total_days;
