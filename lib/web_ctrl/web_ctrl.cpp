@@ -183,6 +183,7 @@ void WebCtrl::syncControllerStage_() {
     // Falls keine Phase passt, nehmen wir die letzte als Fallback
     if (!stageFound) stage = vpd_calc::GrowthStage::Flowering;
     
+    initialApproachCheckPending_ = false; // Kein Höhen-Check im Profi-Modus
     ctrl_->setStage(stage);
     ctrl_->setCurrentGrowDay((uint16_t)day);
     ctrl_->setGrowMessages("Profi-Modus aktiv - Manuelle Regelung");
@@ -228,13 +229,18 @@ void WebCtrl::syncControllerStage_() {
             if (ph > 0 && ph >= threshold) {
               grow_.flower_epoch  = (uint32_t)now;
               grow_.flower_trigger = 1;
-              struct tm tmMidnight;
-              localtime_r(&now, &tmMidnight);
-              tmMidnight.tm_hour = 0; tmMidnight.tm_min = 0; tmMidnight.tm_sec = 0;
-              tmMidnight.tm_mday += 1;
-              grow_.flower_pending_epoch = (uint32_t)mktime(&tmMidnight);
+              grow_.flower_pending_epoch = 0;
+              // start_epoch sofort anpassen: currentDay springt direkt auf Flowering-dayStart
+              const grow_process::GrowStep* flowerStep = grow_proc_.getStepByPhase("Flowering");
+              if (flowerStep) {
+                grow_.start_epoch = (uint32_t)now - ((uint32_t)flowerStep->dayStart - 1UL) * 86400UL;
+                day = (uint32_t)((now - grow_.start_epoch) / 86400UL);
+                currentDay = (uint16_t)day + 1;
+                step = grow_proc_.getStepForDay((int)currentDay);
+                stage = vpd_calc::GrowthStage::Flowering;
+              }
               saveGrow(grow_);
-              Serial.printf("[WEB] Initial-Anfahrt: Höhe %dmm >= %dmm, Blüte um Mitternacht\n", ph, threshold);
+              Serial.printf("[WEB] Initial-Anfahrt: Höhe %dmm >= %dmm, Blüte sofort aktiv (Tag %u)\n", ph, threshold, currentDay);
             } else {
               Serial.printf("[WEB] Initial-Anfahrt: Höhe %dmm < %dmm, kein Trigger\n", ph, threshold);
             }
@@ -667,7 +673,7 @@ void WebCtrl::loop() {
   checkStepperCalibration_();
 
   // Tür-Flanke: Tür wurde gerade geschlossen + approachOnClose aktiv?
-  if (ctrl_ && grow_.started && app_.plantType == 1
+  if (ctrl_ && grow_.started && app_.plantType == 1 && !grow_.profi_mode
       && grow_.flower_epoch == 0 && grow_.flower_pending_epoch == 0) {
     bool doorOpen = ctrl_->isDoorOpen();
     if (lastDoorWasOpen_ && !doorOpen && door_actions_.approachOnClose) {
@@ -1466,7 +1472,7 @@ void WebCtrl::setupRoutes_() {
                  syncControllerStage_();
                  // Flag NACH syncControllerStage_() setzen, damit der direkte Aufruf
                  // den noch stillen Stepper nicht als "fertig" wertet und das Flag löscht
-                 if (app_.plantType == 1 && grow_.flower_epoch == 0 && grow_.flower_pending_epoch == 0)
+                 if (app_.plantType == 1 && !grow_.profi_mode && grow_.flower_epoch == 0 && grow_.flower_pending_epoch == 0)
                    initialApproachCheckPending_ = true;
                }
                req->send(200, "application/json", "{\"ok\":true}");
