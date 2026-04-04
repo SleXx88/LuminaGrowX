@@ -1463,10 +1463,11 @@ void WebCtrl::setupRoutes_() {
                saveGrow(grow_);
                if (ctrl_) {
                  ctrl_->setGrowActive(true);
-                 // Flag: nach Abschluss der Initial-Anfahrt einmalig Höhe prüfen
+                 syncControllerStage_();
+                 // Flag NACH syncControllerStage_() setzen, damit der direkte Aufruf
+                 // den noch stillen Stepper nicht als "fertig" wertet und das Flag löscht
                  if (app_.plantType == 1 && grow_.flower_epoch == 0 && grow_.flower_pending_epoch == 0)
                    initialApproachCheckPending_ = true;
-                 syncControllerStage_();
                }
                req->send(200, "application/json", "{\"ok\":true}");
                if (ws_.count() > 0) ws_.textAll(makeStatusJson_());
