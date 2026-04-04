@@ -102,6 +102,9 @@ private:
   bool     apTriggeredThisPress_ = false;
   bool     factoryTriggeredThisPress_ = false;
   uint32_t apAutoCloseAt_ = 0;
+  bool     lastStaConnected_ = false;
+
+  void restartMdns_();
 };
 
 } // namespace net_ctrl

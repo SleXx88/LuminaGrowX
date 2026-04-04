@@ -45,6 +45,18 @@ bool NetCtrl::saveConfig(const NetworkConfig& c) {
   return true;
 }
 
+void NetCtrl::restartMdns_() {
+  MDNS.end();
+  if (mdnsName_.length() > 0 && MDNS.begin(mdnsName_.c_str())) {
+    MDNS.addService("http", "tcp", 80);
+    mdnsOk_ = true;
+    Serial.printf("[NET] mDNS neu gestartet: %s.local\n", mdnsName_.c_str());
+  } else {
+    mdnsOk_ = false;
+    Serial.println(F("[NET] mDNS Neustart fehlgeschlagen"));
+  }
+}
+
 void NetCtrl::setHostname(const char* name) {
   if (!name || strlen(name) == 0) return;
   mdnsName_ = String(name);
@@ -189,6 +201,7 @@ void NetCtrl::begin(bool forceAP, const char* mdnsName, RTC_Ctrl* rtc, bool keep
   // Initialer Probe (dieser ist bei Boot einmalig blockierend, aber das ist ok)
   probeInternet();
   trySetRTCOnce_();
+  lastStaConnected_ = WiFi.isConnected();
 }
 
 bool NetCtrl::probeInternet() {
@@ -288,6 +301,20 @@ bool NetCtrl::reconnectSTA(bool closeAPOnSuccess, uint32_t timeoutMs) {
 
 NetCtrl::ResetEvent NetCtrl::tick() {
   if (resetPin_ < 0) return ResetEvent::NONE;
+
+  // WiFi-Verbindungsänderung erkennen (inkl. Auto-Reconnect des Treibers)
+  bool staNow = WiFi.isConnected();
+  if (staNow && !lastStaConnected_) {
+    Serial.printf("[NET] WiFi wiederverbunden (auto), IP=%s\n", WiFi.localIP().toString().c_str());
+    restartMdns_();
+    probeInternet();
+    trySetRTCOnce_();
+  } else if (!staNow && lastStaConnected_) {
+    Serial.println(F("[NET] WiFi Verbindung verloren"));
+    mdnsOk_ = false;
+    internetOK_ = false;
+  }
+  lastStaConnected_ = staNow;
 
   if (apAutoCloseAt_ > 0 && millis() >= apAutoCloseAt_) {
     if (apActive_) {
