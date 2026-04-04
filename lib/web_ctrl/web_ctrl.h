@@ -183,6 +183,17 @@ private:
   bool initialApproachCheckPending_ = false; // true = nach Grow-START oder Tür-zu warten bis Anfahrt fertig
   bool lastDoorWasOpen_ = false;             // Tür-Flanken-Erkennung für approachOnClose
 
+  // Plant height EMA smoothing
+  float    plantEma_          = -1.0f;
+  uint32_t plantEmaVersion_   = 0;
+  bool     plantDoorWasOpen_  = false;
+  // Daily trend accumulation
+  int      plantTrendAccum_   = 0;
+  int      plantTrendCount_   = 0;
+  uint16_t plantTrendLastDay_ = 0;
+
+  void savePlantTrendDay_(uint16_t day, int avgMm);
+
   // Temporary file for package upload/download
   String pkgTempPath_ = "/.update_pkg.tar";
   File uploadFile_; // kept open across chunks during manual upload

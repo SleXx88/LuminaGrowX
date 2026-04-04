@@ -707,7 +707,7 @@ void PlantCtrl::distanceTick_(uint32_t now) {
     } else if (bgState == 1) {
       if (now - bgTimer >= 500) bgState = 2;
     } else if (bgState == 2) {
-      int v = tof_->readRawMm(); if (v >= 0) { lastTofMm_ = v; lastValidTofMs_ = now; }
+      int v = tof_->readRawMm(); if (v >= 0) { lastTofMm_ = v; lastValidTofMs_ = now; tofMeasVersion_++; }
       tof_->disable(); bgState = 0;
     }
   } else if (adjustActive_) {

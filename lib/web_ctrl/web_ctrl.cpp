@@ -645,6 +645,22 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
   DefaultHeaders::Instance().addHeader("Access-Control-Allow-Headers", "Content-Type");
   DefaultHeaders::Instance().addHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
 
+  // EMA-Warm-Start: letzten gespeicherten Höhenwert als Startwert laden
+  {
+    File f = LittleFS.open("/plant_trend.json", "r");
+    if (f) {
+      JsonDocument trendDoc;
+      if (deserializeJson(trendDoc, f) == DeserializationError::Ok) {
+        JsonArray arr = trendDoc["days"].as<JsonArray>();
+        if (arr.size() > 0) {
+          int lastH = arr[arr.size() - 1]["height_mm"] | -1;
+          if (lastH > 0) { plantEma_ = (float)lastH; Serial.printf("[HEIGHT] EMA Warm-Start: %d mm\n", lastH); }
+        }
+      }
+      f.close();
+    }
+  }
+
   setupRoutes_();
   http_.begin();
 }
@@ -1529,6 +1545,32 @@ void WebCtrl::setupRoutes_() {
                req->send(400, "application/json", "{\"error\":\"unknown action\"}");
              }
            });
+
+  // ── LOG API ──────────────────────────────────────────────────────────────
+
+  // GET /api/logs/plant_trend – liefert plant_trend.json
+  http_.on("/api/logs/plant_trend", HTTP_GET, [this](AsyncWebServerRequest* req) {
+    if (!LittleFS.exists("/plant_trend.json")) {
+      req->send(200, "application/json", "{\"days\":[]}");
+      return;
+    }
+    req->send(LittleFS, "/plant_trend.json", "application/json");
+  });
+
+  // DELETE /api/logs/plant_trend – löscht Datei und setzt EMA-State zurück
+  http_.on("/api/logs/plant_trend", HTTP_DELETE, [this](AsyncWebServerRequest* req) {
+    if (LittleFS.exists("/plant_trend.json")) LittleFS.remove("/plant_trend.json");
+    plantEma_          = -1.0f;
+    plantEmaVersion_   = 0;
+    plantTrendAccum_   = 0;
+    plantTrendCount_   = 0;
+    plantTrendLastDay_ = 0;
+    Serial.println(F("[TREND] Log gelöscht und EMA zurückgesetzt"));
+    req->send(200, "application/json", "{\"ok\":true}");
+  });
+
+  // OPTIONS für CORS
+  http_.on("/api/logs/plant_trend", HTTP_OPTIONS, [](AsyncWebServerRequest* req) { req->send(200); });
 }
 
 void WebCtrl::sendFile_(AsyncWebServerRequest* req, const char* path, const char* mime) {
@@ -1803,21 +1845,78 @@ String WebCtrl::makeStatusJson_() {
 
   addTofDataToJson_(doc);
 
-  // Pflanzenhöhe berechnen
+  // Pflanzenhöhe berechnen (gefiltert + Roh)
   {
-    bool canCalc = grow_.started
-                && !health::state().control_paused
+    bool canCalc = grow_.started && !health::state().control_paused
                 && step_ != nullptr && ctrl_ != nullptr;
     if (canCalc) { auto st = step_->status(); canCalc = !st.isMoving && !st.isHoming; }
-    int ph = -1;
+
+    int rawPh = -1;
     if (canCalc) {
       int tofRaw = ctrl_->lastTofMm();
       int ledDist = (tofRaw > 0) ? (tofRaw + lumina::plant::TOF_LED_OFFSET_MM) : -1;
-      ph = calcPlantHeight_(app_.cabinetHeight, step_->status().position_mm, ledDist,
-                            app_.potHeight_mm, app_.substrateOffset_mm);
+      rawPh = calcPlantHeight_(app_.cabinetHeight, step_->status().position_mm, ledDist,
+                               app_.potHeight_mm, app_.substrateOffset_mm);
     }
-    if (ph > 0) doc["plant_height_mm"] = ph;
-    else        doc["plant_height_mm"] = nullptr;
+
+    // Aktuellen Grow-Tag berechnen (für Tages-Trend)
+    uint16_t curDay = 0;
+    if (grow_.started && grow_.start_epoch) {
+      time_t nowT = time(nullptr);
+      if (nowT >= (time_t)grow_.start_epoch) {
+        uint32_t d = (uint32_t)((nowT - grow_.start_epoch) / 86400UL) + 1;
+        if (d > grow_.total_days) d = grow_.total_days;
+        curDay = (uint16_t)d;
+      }
+    }
+
+    // Tür-Event: Tür gerade geschlossen → Höhe prüfen, EMA ggf. hart zurücksetzen
+    bool doorNowOpen = ctrl_ ? ctrl_->isDoorOpen() : false;
+    if (plantDoorWasOpen_ && !doorNowOpen && rawPh > 0 && plantEma_ > 0) {
+      if (abs(rawPh - (int)roundf(plantEma_)) > 15) {
+        Serial.printf("[HEIGHT] Tuer-Reset: alt=%.0f neu=%d delta=%d mm\n",
+                      plantEma_, rawPh, rawPh - (int)roundf(plantEma_));
+        plantEma_ = (float)rawPh;
+        plantEmaVersion_ = ctrl_ ? ctrl_->lastTofVersion() : 0;
+      }
+    }
+    plantDoorWasOpen_ = doorNowOpen;
+
+    // EMA nur bei neuer ToF-Hintergrundmessung aktualisieren (nicht jede 100ms JSON-Abfrage)
+    uint32_t curVer = ctrl_ ? ctrl_->lastTofVersion() : 0;
+    if (rawPh > 0 && curVer != plantEmaVersion_) {
+      plantEmaVersion_ = curVer;
+      if (plantEma_ < 0.0f) {
+        plantEma_ = (float)rawPh;                            // Erstinitialisierung
+      } else {
+        plantEma_ = 0.1f * (float)rawPh + 0.9f * plantEma_; // α=0.1
+      }
+      // Tages-Akkumulation
+      if (curDay > 0) {
+        if (plantTrendLastDay_ == 0) plantTrendLastDay_ = curDay;
+        if (curDay == plantTrendLastDay_) {
+          plantTrendAccum_ += (int)roundf(plantEma_);
+          plantTrendCount_++;
+        }
+      }
+    }
+
+    // Tages-Wechsel: Tagesdurchschnitt speichern
+    if (curDay > 0 && plantTrendLastDay_ > 0 && curDay != plantTrendLastDay_) {
+      if (plantTrendCount_ > 0) {
+        savePlantTrendDay_(plantTrendLastDay_, plantTrendAccum_ / plantTrendCount_);
+      }
+      plantTrendAccum_ = 0;
+      plantTrendCount_ = 0;
+      plantTrendLastDay_ = curDay;
+    }
+
+    // JSON publishen
+    int smoothed = (plantEma_ > 0) ? (int)roundf(plantEma_) : -1;
+    if (smoothed > 0) doc["plant_height_mm"]     = smoothed;
+    else              doc["plant_height_mm"]     = nullptr;
+    if (rawPh > 0)    doc["plant_height_raw_mm"] = rawPh;
+    else              doc["plant_height_raw_mm"] = nullptr;
   }
 
   // Grow block
@@ -2637,4 +2736,26 @@ void WebCtrl::checkStepperCalibration_() {
         saveStepperCfg(stepper_cfg_);
         Serial.printf("[WEB] Saved new stepper calibration: %.2f mm\n", stepper_cfg_.max_travel_mm);
     }
+}
+
+void WebCtrl::savePlantTrendDay_(uint16_t day, int avgMm) {
+  if (day == 0 || avgMm <= 0) return;
+  JsonDocument doc;
+  File fr = LittleFS.open("/plant_trend.json", "r");
+  if (fr) { deserializeJson(doc, fr); fr.close(); }
+  JsonArray arr = doc["days"].is<JsonArray>()
+                  ? doc["days"].as<JsonArray>()
+                  : doc["days"].to<JsonArray>();
+  bool updated = false;
+  for (JsonObject e : arr) {
+    if (e["day"].as<uint16_t>() == day) { e["height_mm"] = avgMm; updated = true; break; }
+  }
+  if (!updated) {
+    if (arr.size() >= 90) arr.remove(0);
+    JsonObject e = arr.add<JsonObject>();
+    e["day"] = day; e["height_mm"] = avgMm;
+  }
+  File fw = LittleFS.open("/plant_trend.json", "w");
+  if (fw) { serializeJson(doc, fw); fw.close(); }
+  Serial.printf("[TREND] Tag %d gespeichert: %d mm\n", day, avgMm);
 }

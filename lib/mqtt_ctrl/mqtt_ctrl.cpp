@@ -287,6 +287,7 @@ void MqttCtrl::sendDiscovery() {
     // Distance
     publishDiscovery_("sensor", "tof_mm", "Abstand", "mm", "distance", "measurement", "mdi:ruler", nullptr, 0);
     publishDiscovery_("sensor", "plant_height_mm", "Pflanzenhöhe", "mm", "distance", "measurement", "mdi:sprout", nullptr, 0);
+    publishDiscovery_("sensor", "plant_height_raw_mm", "Pflanzenhöhe (Roh)", "mm", "distance", "measurement", "mdi:sprout-outline", "diagnostic", 0);
 
     // Binary Status
     publishDiscovery_("binary_sensor", "door_open", "Tür", nullptr, "door", nullptr);

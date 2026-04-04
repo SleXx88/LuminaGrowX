@@ -48,6 +48,19 @@
     .form-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; margin-bottom: 1rem; }
     @media (min-width: 600px) { .form-grid { grid-template-columns: 1fr 1fr; } }
 
+    /* LOG CARDS */
+    .log-card { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 1rem; overflow: hidden; }
+    .log-card-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); }
+    .log-card-header strong { font-size: 0.9rem; }
+    .log-card-header button { font-size: 0.75rem !important; padding: 0.3rem 0.65rem !important; margin: 0 !important; }
+    .log-card-meta { font-size: 0.72rem; color: var(--text-dim); margin-left: 0.5rem; }
+    .log-table-wrap { overflow-x: auto; }
+    .log-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .log-table th { text-align: left; padding: 0.4rem 1rem; font-size: 0.72rem; font-weight: 600; color: var(--text-dim); border-bottom: 1px solid var(--border); background: rgba(255,255,255,0.02); }
+    .log-table td { padding: 0.35rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .log-table tr:last-child td { border-bottom: none; }
+    .log-empty { padding: 1rem; color: var(--text-dim); font-size: 0.85rem; }
+
     /* TAB SYSTEM */
     .settings-layout { display: flex; flex-direction: column; gap: 1rem; }
     .settings-tab-bar { display: flex; gap: 0; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
@@ -102,6 +115,10 @@
           <button class="stab-btn" data-tab="system">
             <svg style="width:15px;height:15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
             System
+          </button>
+          <button class="stab-btn" data-tab="logs">
+            <svg style="width:15px;height:15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+            Logs
           </button>
         </nav>
 
@@ -249,6 +266,36 @@
                 <button id="btnSetup" type="button" class="outline secondary">Inbetriebnahme Assistent starten</button>
               </div>
             </div>
+          </div>
+
+          <!-- TAB 5: Logs -->
+          <div class="settings-panel" id="spanel-logs">
+
+            <!-- Log-Karte: Wachstums-Log -->
+            <div class="log-card">
+              <div class="log-card-header">
+                <div>
+                  <strong>Wachstums-Log</strong>
+                  <span class="log-card-meta" id="logPlantMeta">–</span>
+                </div>
+                <div style="display:flex; gap:0.5rem;">
+                  <button type="button" class="outline" id="btnLogPlantDownload" title="Herunterladen">
+                    <svg style="width:14px;height:14px;vertical-align:middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    Download
+                  </button>
+                  <button type="button" class="outline secondary" id="btnLogPlantDelete" title="Löschen">
+                    <svg style="width:14px;height:14px;vertical-align:middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+                    Löschen
+                  </button>
+                </div>
+              </div>
+              <div id="logPlantBody">
+                <p style="color:var(--text-dim); font-size:0.85rem; margin:0;">Lade Daten…</p>
+              </div>
+            </div>
+
+            <!-- Weitere Log-Karten können hier ergänzt werden -->
+
           </div>
 
         </div><!-- /.settings-content -->
@@ -399,7 +446,8 @@
       { c: 'sensor', id: 'temp_out_c',     n: 'Temperatur (außen)',    cat: 'env' },
       { c: 'sensor', id: 'humi_out_rh',    n: 'Luftfeuchtigkeit (außen)', cat: 'env' },
       { c: 'sensor', id: 'tof_mm',         n: 'LED-Abstand zur Pflanze', cat: 'env' },
-      { c: 'sensor', id: 'plant_height_mm',n: 'Pflanzenhöhe',          cat: 'env' },
+      { c: 'sensor', id: 'plant_height_mm',     n: 'Pflanzenhöhe',          cat: 'env' },
+      { c: 'sensor', id: 'plant_height_raw_mm', n: 'Pflanzenhöhe (Roh)',    cat: 'sys' },
       // Aktoren & Status
       { c: 'sensor', id: 'light_pct',      n: 'Licht (%)',             cat: 'act' },
       { c: 'binary_sensor', id: 'light_on',n: 'LED Beleuchtung',       cat: 'act' },
@@ -681,6 +729,75 @@
         if(wifiBadge) wifiBadge.textContent = "Fehler";
       }
     }
+    // ── LOGS ────────────────────────────────────────────────────────────────
+
+    // Rendert eine Log-Karte; config = { apiPath, bodyId, metaId, columns, rowFn }
+    async function loadLog(config) {
+      const body = $(config.bodyId);
+      const meta = $(config.metaId);
+      try {
+        const r = await fetch(config.apiPath);
+        if (!r.ok) throw new Error(r.status);
+        const data = await r.json();
+        const rows = data.days || data.entries || [];
+        if (meta) meta.textContent = rows.length + ' Einträge';
+        if (rows.length === 0) {
+          body.innerHTML = '<p class="log-empty">Noch keine Daten vorhanden.</p>';
+          return;
+        }
+        let html = '<div class="log-table-wrap"><table class="log-table"><thead><tr>';
+        config.columns.forEach(c => { html += '<th>' + c.label + '</th>'; });
+        html += '</tr></thead><tbody>';
+        rows.forEach(row => {
+          html += '<tr>' + config.columns.map(c => '<td>' + (c.fn ? c.fn(row) : (row[c.key] ?? '–')) + '</td>').join('') + '</tr>';
+        });
+        html += '</tbody></table></div>';
+        body.innerHTML = html;
+      } catch (e) {
+        body.innerHTML = '<p class="log-empty" style="color:var(--err)">Fehler beim Laden: ' + e.message + '</p>';
+        if (meta) meta.textContent = 'Fehler';
+      }
+    }
+
+    const LOGS = [
+      {
+        id: 'plant',
+        apiPath: '/api/logs/plant_trend',
+        bodyId: 'logPlantBody',
+        metaId: 'logPlantMeta',
+        columns: [
+          { label: 'Grow-Tag', key: 'day' },
+          { label: 'Höhe (mm)',  key: 'height_mm' }
+        ]
+      }
+      // Weitere Log-Definitionen hier ergänzen
+    ];
+
+    function loadAllLogs() { LOGS.forEach(cfg => loadLog(cfg)); }
+
+    $('btnLogPlantDownload').addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = '/api/logs/plant_trend';
+      a.download = 'plant_trend.json';
+      a.click();
+    });
+
+    $('btnLogPlantDelete').addEventListener('click', async () => {
+      if (!confirm('Wachstums-Log wirklich löschen?')) return;
+      try {
+        const r = await fetch('/api/logs/plant_trend', { method: 'DELETE' });
+        if (r.ok) { showToast('Log gelöscht.'); loadLog(LOGS[0]); }
+        else showToast('Fehler beim Löschen: ' + r.statusText);
+      } catch (e) { showToast('Fehler: ' + e.message); }
+    });
+
+    // Logs laden wenn der Tab aktiviert wird
+    document.querySelectorAll('.stab-btn').forEach(btn => {
+      btn.addEventListener('click', () => { if (btn.dataset.tab === 'logs') loadAllLogs(); });
+    });
+
+    // ── END LOGS ─────────────────────────────────────────────────────────────
+
     // Tab switching
     document.querySelectorAll('.stab-btn').forEach(btn => {
       btn.addEventListener('click', () => {

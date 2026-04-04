@@ -148,6 +148,7 @@ public:
   void setDryingMode(bool active);
   bool isDryingMode() const { return dryingMode_; }
   bool isDoorOpen() const { return !lastDoorClosed_; }
+  uint32_t lastTofVersion() const { return tofMeasVersion_; }
 
   // Grow-Modus aktivieren/deaktivieren
   void setGrowActive(bool active);
@@ -317,6 +318,7 @@ private:
   int      lastTofMm_ = -1; // -1 ungültig / außerhalb Messbereich, -2 zu nah
   bool     lastDoorClosed_ = true;
   bool     doorTriggeredApproach_ = false;
+  uint32_t tofMeasVersion_ = 0;
   uint32_t doorLastChangeMs_ = 0;
 
   // Zeitplan-Auslöser (einmal pro Ereignis/Tag) – 64-bit, um Überläufe zu vermeiden
