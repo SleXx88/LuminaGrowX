@@ -30,8 +30,8 @@ static const char*   GROW_LOG_HEADER =
   "Datum;Zeit;Grow_Tag;Phase;Sorte;Temp_In_C;RH_In_Proz;VPD_kPa;Taupunkt_C;"
   "Temp_Aus_C;RH_Aus_Proz;LED_Proz;Abluft_Proz;Umluft_Proz;Fan3_Proz;"
   "Hoehe_mm;Hoehe_roh_mm;LED_Abst_mm;Stepper_mm;Topf_mm;Substrat_mm;Tuer_offen;Event";
-static const size_t  GROW_LOG_TRIM_AT = 870000UL; // ~850 KB: Trim auslösen
-static const int     GROW_LOG_SKIP    = 1000;      // Älteste 1000 Zeilen entfernen
+static const size_t  GROW_LOG_TRIM_AT = 2000000UL; // ~1,95 MB: ~90 Tage @ 10 min
+static const int     GROW_LOG_SKIP    = 1000;       // Älteste 1000 Zeilen entfernen (~7 Tage)
 // ────────────────────────────────────────────────────────────────────────────
 
 // NVS Namespaces
@@ -792,7 +792,7 @@ void WebCtrl::loop() {
   }
 
   // Grow-Daten alle 15 Minuten loggen (nur wenn Grow aktiv und Zeit gesetzt)
-  if (grow_.started && now - lastLogMs_ >= 15UL * 60UL * 1000UL) {
+  if (grow_.started && now - lastLogMs_ >= 10UL * 60UL * 1000UL) {
     lastLogMs_ = now;
     logGrowData_();
   }
@@ -1607,16 +1607,20 @@ void WebCtrl::setupRoutes_() {
     req->send(resp);
   });
 
-  // GET /api/logs/grow_data/info – Metadaten (Anzahl + Größe)
-  http_.on("/api/logs/grow_data/info", HTTP_GET, [this](AsyncWebServerRequest* req) {
+  // GET /api/logs/grow_data_info – Metadaten (Anzahl + Größe)
+  http_.on("/api/logs/grow_data_info", HTTP_GET, [this](AsyncWebServerRequest* req) {
+    LittleFS.begin(false, "/littlefs", 10, "littlefs");
     size_t sz = 0;
     File f = LittleFS.open(GROW_LOG_PATH, "r");
     if (f) { sz = f.size(); f.close(); }
-    char out[128];
-    snprintf(out, sizeof(out),
-      "{\"entries\":%d,\"size_kb\":%d,\"size_max_kb\":849}",
-      (int)logLineCount_,
-      (int)((sz + 512) / 1024));
+    int entries = (int)logLineCount_;
+    int sizeKb  = (int)((sz + 512) / 1024);
+    String out = "{\"entries\":";
+    out += entries;
+    out += ",\"size_kb\":";
+    out += sizeKb;
+    out += ",\"size_max_kb\":1953}";
+    Serial.printf("[LOG] /info: entries=%d sz=%u kb=%d resp=%s\n", entries, (unsigned)sz, sizeKb, out.c_str());
     req->send(200, "application/json", out);
   });
 

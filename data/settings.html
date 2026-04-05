@@ -290,7 +290,7 @@
                 </div>
               </div>
               <div style="padding:0.75rem 1rem; font-size:0.82rem; color:var(--text-dim); border-bottom:1px solid var(--border);">
-                Alle 15 Minuten werden Klima-, Aktuator- und Pflanzendaten als CSV gespeichert.<br>
+                Alle 10 Minuten werden Klima-, Aktuator- und Pflanzendaten als CSV gespeichert.<br>
                 Die Datei kann direkt mit <strong>Excel</strong> geöffnet werden (Trennzeichen: Semikolon).<br>
                 <strong>Spalten:</strong> Datum, Zeit, Grow-Tag, Phase, Sorte, Temp, RH, VPD, Taupunkt, Temp außen, RH außen, LED, Abluft, Umluft, Fan3, Pflanzenhöhe, Höhe roh, LED-Abstand, Stepper, Topf, Substrat, Tür
               </div>
@@ -741,7 +741,7 @@
     async function loadGrowLogInfo() {
       const meta = $('logGrowMeta');
       try {
-        const d = await fetchJSON('/api/logs/grow_data/info');
+        const d = await fetchJSON('/api/logs/grow_data_info');
         $('logGrowEntries').textContent = d.entries ?? '0';
         $('logGrowSize').textContent    = (d.size_kb ?? 0) + ' KB';
         $('logGrowMax').textContent     = (d.size_max_kb ?? 0) + ' KB';
