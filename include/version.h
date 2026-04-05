@@ -1,5 +1,5 @@
 #pragma once
 
 // Zentrale Firmware-Versionsangabe
-#define FW_VERSION "V1.2.1"
+#define FW_VERSION "V1.3.0"
 

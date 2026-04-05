@@ -271,26 +271,33 @@
           <!-- TAB 5: Logs -->
           <div class="settings-panel" id="spanel-logs">
 
-            <!-- Log-Karte: Wachstums-Log -->
+            <!-- Log-Karte: Grow-Daten -->
             <div class="log-card">
               <div class="log-card-header">
                 <div>
-                  <strong>Wachstums-Log</strong>
-                  <span class="log-card-meta" id="logPlantMeta">–</span>
+                  <strong>Grow-Daten Log</strong>
+                  <span class="log-card-meta" id="logGrowMeta">Lade…</span>
                 </div>
                 <div style="display:flex; gap:0.5rem;">
-                  <button type="button" class="outline" id="btnLogPlantDownload" title="Herunterladen">
+                  <button type="button" class="outline" id="btnLogGrowDownload" title="Als CSV herunterladen">
                     <svg style="width:14px;height:14px;vertical-align:middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    Download
+                    Download (.csv)
                   </button>
-                  <button type="button" class="outline secondary" id="btnLogPlantDelete" title="Löschen">
+                  <button type="button" class="outline secondary" id="btnLogGrowDelete" title="Log löschen">
                     <svg style="width:14px;height:14px;vertical-align:middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
                     Löschen
                   </button>
                 </div>
               </div>
-              <div id="logPlantBody">
-                <p style="color:var(--text-dim); font-size:0.85rem; margin:0;">Lade Daten…</p>
+              <div style="padding:0.75rem 1rem; font-size:0.82rem; color:var(--text-dim); border-bottom:1px solid var(--border);">
+                Alle 15 Minuten werden Klima-, Aktuator- und Pflanzendaten als CSV gespeichert.<br>
+                Die Datei kann direkt mit <strong>Excel</strong> geöffnet werden (Trennzeichen: Semikolon).<br>
+                <strong>Spalten:</strong> Datum, Zeit, Grow-Tag, Phase, Sorte, Temp, RH, VPD, Taupunkt, Temp außen, RH außen, LED, Abluft, Umluft, Fan3, Pflanzenhöhe, Höhe roh, LED-Abstand, Stepper, Topf, Substrat, Tür
+              </div>
+              <div id="logGrowInfo" style="padding:0.6rem 1rem; display:flex; gap:1.5rem; flex-wrap:wrap; font-size:0.8rem;">
+                <span>Einträge: <strong id="logGrowEntries">–</strong></span>
+                <span>Dateigröße: <strong id="logGrowSize">–</strong></span>
+                <span>Max: <strong id="logGrowMax">–</strong></span>
               </div>
             </div>
 
@@ -731,62 +738,35 @@
     }
     // ── LOGS ────────────────────────────────────────────────────────────────
 
-    // Rendert eine Log-Karte; config = { apiPath, bodyId, metaId, columns, rowFn }
-    async function loadLog(config) {
-      const body = $(config.bodyId);
-      const meta = $(config.metaId);
+    async function loadGrowLogInfo() {
+      const meta = $('logGrowMeta');
       try {
-        const r = await fetch(config.apiPath);
-        if (!r.ok) throw new Error(r.status);
-        const data = await r.json();
-        const rows = data.days || data.entries || [];
-        if (meta) meta.textContent = rows.length + ' Einträge';
-        if (rows.length === 0) {
-          body.innerHTML = '<p class="log-empty">Noch keine Daten vorhanden.</p>';
-          return;
-        }
-        let html = '<div class="log-table-wrap"><table class="log-table"><thead><tr>';
-        config.columns.forEach(c => { html += '<th>' + c.label + '</th>'; });
-        html += '</tr></thead><tbody>';
-        rows.forEach(row => {
-          html += '<tr>' + config.columns.map(c => '<td>' + (c.fn ? c.fn(row) : (row[c.key] ?? '–')) + '</td>').join('') + '</tr>';
-        });
-        html += '</tbody></table></div>';
-        body.innerHTML = html;
+        const d = await fetchJSON('/api/logs/grow_data/info');
+        $('logGrowEntries').textContent = d.entries ?? '0';
+        $('logGrowSize').textContent    = (d.size_kb ?? 0) + ' KB';
+        $('logGrowMax').textContent     = (d.size_max_kb ?? 0) + ' KB';
+        if (meta) meta.textContent = (d.entries > 0)
+          ? d.entries + ' Einträge · ' + d.size_kb + ' KB'
+          : 'Noch keine Daten';
       } catch (e) {
-        body.innerHTML = '<p class="log-empty" style="color:var(--err)">Fehler beim Laden: ' + e.message + '</p>';
-        if (meta) meta.textContent = 'Fehler';
+        if (meta) meta.textContent = 'Fehler beim Laden';
       }
     }
 
-    const LOGS = [
-      {
-        id: 'plant',
-        apiPath: '/api/logs/plant_trend',
-        bodyId: 'logPlantBody',
-        metaId: 'logPlantMeta',
-        columns: [
-          { label: 'Grow-Tag', key: 'day' },
-          { label: 'Höhe (mm)',  key: 'height_mm' }
-        ]
-      }
-      // Weitere Log-Definitionen hier ergänzen
-    ];
+    function loadAllLogs() { loadGrowLogInfo(); /* Weitere Logs hier ergänzen */ }
 
-    function loadAllLogs() { LOGS.forEach(cfg => loadLog(cfg)); }
-
-    $('btnLogPlantDownload').addEventListener('click', () => {
+    $('btnLogGrowDownload').addEventListener('click', () => {
       const a = document.createElement('a');
-      a.href = '/api/logs/plant_trend';
-      a.download = 'plant_trend.json';
+      a.href = '/api/logs/grow_data';
+      a.download = 'grow_data.csv';
       a.click();
     });
 
-    $('btnLogPlantDelete').addEventListener('click', async () => {
-      if (!confirm('Wachstums-Log wirklich löschen?')) return;
+    $('btnLogGrowDelete').addEventListener('click', async () => {
+      if (!confirm('Grow-Daten Log wirklich löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.')) return;
       try {
-        const r = await fetch('/api/logs/plant_trend', { method: 'DELETE' });
-        if (r.ok) { showToast('Log gelöscht.'); loadLog(LOGS[0]); }
+        const r = await fetch('/api/logs/grow_data', { method: 'DELETE' });
+        if (r.ok) { showToast('Log gelöscht.'); loadGrowLogInfo(); }
         else showToast('Fehler beim Löschen: ' + r.statusText);
       } catch (e) { showToast('Fehler: ' + e.message); }
     });

@@ -2,6 +2,38 @@
 
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
+## [V1.3.0] - 2026-04-05
+### Neue Funktionen
+*   **Automatische Blüteauslösung per Pflanzenhöhe:** Die LisaPro kann im normalen Modus (ohne Profi-Modus) die Blütephase jetzt automatisch einleiten, sobald deine Pflanze eine bestimmte Höhe erreicht hat — **INDICA ab 13 cm, SATIVA ab 10 cm**. Du musst nichts manuell umstellen.
+*   **Sofortiger Wechsel bei Grow-Start:** Wenn du den Grow startest und die Pflanze bereits größer als der Schwellenwert ist, erkennt die LisaPro das direkt nach der ersten Abstandsmessung (Anfahrt) und wechselt **sofort** in die Blütephase — ohne Wartezeit.
+*   **Wechsel um Mitternacht im laufenden Grow:** Wird die Pflanzenhöhe erst während des laufenden Grows überschritten (nach 3 aufeinanderfolgenden Messungen ca. alle 3 Minuten), erscheint ein Hinweis wie „Heute wurde die Blütephase ausgelöst. Um 00:00 Uhr wechseln wir in die Blütephase." Der sanfte Übergang um Mitternacht verhindert einen harten Phasenwechsel mitten im Tag.
+*   **Automatische Altersanpassung:** Wenn die Blüte per Höhe ausgelöst wird, passt die LisaPro das Pflanzenalter automatisch so an, dass der erste Tag der Blütephase korrekt als Tag 24 angezeigt wird — unabhängig davon, wie alt die Pflanze tatsächlich in der Growbox ist.
+*   **Pflanzentyp & Cannabis-Einstellungen:** Im Tab „Sorte" gibt es jetzt neue Optionen: Du kannst zwischen **INDICA** und **SATIVA** wählen, um den richtigen Höhen-Schwellenwert zu setzen.
+*   **Legal-Mode (50g):** Eine neue Checkbox im Tab „Sorte" aktiviert den Legal-Mode. Ist dieser aktiv, begrenzt die LisaPro ab Tag 16 der Blüte die LED-Leistung automatisch auf maximal 70 % — das soll sicherstellen, dass die Ernte 50 g nicht überschreitet.
+
+### Benutzeroberfläche (UI)
+*   **Statusanzeige beim Grow-Start:** Direkt nach dem Drücken von „START" erscheint kurz der Hinweis „Grow startet … Pflanzenhöhe wird ermittelt", solange die LisaPro noch die erste Abstandsmessung durchführt. Danach wechselt die Anzeige automatisch auf die erkannte Phase.
+*   **Blüte-Benachrichtigung:** Wird die Blüte durch die Pflanzenhöhe ausgelöst, erscheint eine gut sichtbare orange Meldebox im Dashboard mit dem genauen Auslösedatum und der Uhrzeit des geplanten Phasenwechsels.
+*   **Profi-Modus Sperrhinweis:** Wenn der Profi-Modus aktiv ist, werden die Cannabis-Einstellungen (INDICA/SATIVA, Legal-Mode) sichtbar aber ausgegraut dargestellt. Ein roter Hinweistext erklärt, wie man den Profi-Modus deaktivieren kann.
+*   **Profi-Modus Sperre bei laufendem Grow:** Der Profi-Modus-Schalter kann nicht mehr verändert werden, solange ein Grow läuft. Ein roter Hinweis über dem Schalter macht darauf aufmerksam.
+*   **Verbesserte Speichern-Buttons:** Alle Tabs (Topf, Sorte, Alter, Tür-Aktionen, Silent-Modus, Phasen) verwenden jetzt einheitlich die grüne Erfolgs- bzw. rote Fehlerrückmeldung beim Speichern — auch bei Buttons mit farbiger Klasse (z. B. „primary") wurde ein Darstellungsfehler behoben, der dazu führte, dass der Button rot statt grün wurde.
+*   **Tag-Nummerierung korrigiert:** Die Phasen in der `grow_ablauf.json` werden jetzt 1-basiert gelesen. „Tag 24" in der Einstellung entspricht jetzt tatsächlich dem angezeigten „Tag 24" — der frühere Versatz von einem Tag wurde behoben.
+
+### Pflanzenhöhe & Messung
+*   **Geglättete Pflanzenhöhe:** Der angezeigte Höhenwert schwankte bisher durch Pflanzenbewegungen und Sensor-Ungenauigkeiten um bis zu 8 mm. Ab sofort wird die Pflanzenhöhe durch einen Glättungsfilter (EMA) beruhigt — kleine zufällige Ausschläge verschwinden, echter Wachstum bleibt sichtbar. Der ungefilterte Rohwert wird zur Diagnose weiterhin separat angezeigt (in Home Assistant als eigene Entität „Pflanzenhöhe (Roh)").
+*   **Beschnitt automatisch erkannt:** Wird die Tür geöffnet und nach dem Schließen ist die Pflanze um mehr als 15 mm kleiner (z. B. nach einem Rückschnitt), erkennt die LisaPro das automatisch. Der Glättungsfilter springt sofort auf den neuen Wert — kein langes Einpendeln mehr.
+*   **Wachstums-Trend wird gespeichert:** Die LisaPro speichert täglich den durchschnittlichen Höhenwert des Tages dauerhaft auf dem Gerät. So kann der Wachstumsverlauf des gesamten Grows nachvollzogen werden — auch nach einem Neustart geht diese Information nicht verloren.
+
+### Grow-Daten-Log
+*   **Automatisches Datenprotokoll:** Die LisaPro schreibt jetzt alle 15 Minuten automatisch eine Zeile in ein Protokoll — mit Datum, Uhrzeit, Grow-Tag, Phase, Temperatur, Luftfeuchtigkeit, VPD, Taupunkt, LED-Leistung, Lüfter-Stufen, Pflanzenhöhe und mehr.
+*   **Als Excel-Datei herunterladen:** Das Protokoll kann jederzeit als `.csv`-Datei heruntergeladen und direkt in Microsoft Excel oder LibreOffice Calc geöffnet werden — alle Zahlen erscheinen korrekt als Zahlen (kein Datumsproblem durch deutsches Zahlenformat).
+*   **Wichtige Ereignisse werden sofort eingetragen:** Bestimmte Ereignisse landen unabhängig vom 15-Minuten-Takt sofort im Log: Grow-Start, Grow-Stop, Tür geöffnet, Tür geschlossen, erste Pflanzenhöhen-Messung und erkannter Beschnitt.
+*   **Automatisches Aufräumen:** Das Log wächst maximal auf ca. 870 KB an (entspricht rund 80–90 Grow-Tagen). Wird diese Grenze überschritten, löscht die LisaPro automatisch die ältesten Einträge — der Speicher auf dem Gerät läuft nie voll.
+*   **Neuer Reiter „Logs" in den Einstellungen:** Unter Einstellungen → Logs findest du eine Übersicht über das Grow-Daten-Log mit aktueller Dateigröße, Anzahl der Einträge sowie Buttons zum Herunterladen und Löschen.
+
+### Netzwerk & Stabilität
+*   **WLAN-Verbindungsabbrüche behoben:** Ein Fehler wurde behoben, bei dem die LisaPro nach einem kurzen WLAN-Ausfall (z. B. Router-Neustart oder kurze Funkstörung) zwar automatisch wieder ins Netzwerk einbucht, aber danach weder über den Namen (`lisapro.local`) noch zuverlässig über die IP-Adresse erreichbar war — bis zum nächsten Neustart der Box. Die LisaPro erkennt jetzt Verbindungsabbrüche und -wiederherstellungen selbstständig und startet den Netzwerkdienst (mDNS) automatisch neu. Sowohl der direkte Zugriff über die IP-Adresse als auch über den Namen (`lisapro.local`) stehen danach sofort wieder zur Verfügung.
+
 ## [V1.2.2] - 2026-04-01
 ### Neue Funktionen
 *   **Pflanzenhöhe:** Die LisaPro berechnet nun automatisch die aktuelle Höhe deiner Pflanze und zeigt sie auf der Info-Seite an. Dafür werden die Position des LED-Panels, der ToF-Abstandssensor sowie die eingestellte Topfgröße und der Substratversatz berücksichtigt. Die Pflanzenhöhe wird auch an Home Assistant übermittelt (wenn MQTT aktiv ist).

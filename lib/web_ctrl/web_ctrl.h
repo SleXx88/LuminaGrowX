@@ -194,6 +194,15 @@ private:
 
   void savePlantTrendDay_(uint16_t day, int avgMm);
 
+  // CSV Grow-Daten-Log
+  uint32_t         lastLogMs_    = 0;
+  volatile int     logLineCount_ = 0;  // Async-Task sicher (HTTP-Handler liest, Loop schreibt)
+  void     initGrowLog_();
+  void     logGrowData_();
+  void     logEvent_(const char* event);
+  void     writeLogLine_(const char* event);
+  void     trimCsvLog_(int skipLines);
+
   // Temporary file for package upload/download
   String pkgTempPath_ = "/.update_pkg.tar";
   File uploadFile_; // kept open across chunks during manual upload

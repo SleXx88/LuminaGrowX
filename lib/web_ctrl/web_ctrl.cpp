@@ -23,6 +23,17 @@
 using namespace web_ctrl;
 using net_ctrl::NetCtrl;
 
+// ── Grow-Daten CSV-Log Konstanten ───────────────────────────────────────────
+static const char*   GROW_LOG_PATH   = "/grow_data.csv";
+static const char*   GROW_LOG_TMP    = "/grow_data.tmp";
+static const char*   GROW_LOG_HEADER =
+  "Datum;Zeit;Grow_Tag;Phase;Sorte;Temp_In_C;RH_In_Proz;VPD_kPa;Taupunkt_C;"
+  "Temp_Aus_C;RH_Aus_Proz;LED_Proz;Abluft_Proz;Umluft_Proz;Fan3_Proz;"
+  "Hoehe_mm;Hoehe_roh_mm;LED_Abst_mm;Stepper_mm;Topf_mm;Substrat_mm;Tuer_offen;Event";
+static const size_t  GROW_LOG_TRIM_AT = 870000UL; // ~850 KB: Trim auslösen
+static const int     GROW_LOG_SKIP    = 1000;      // Älteste 1000 Zeilen entfernen
+// ────────────────────────────────────────────────────────────────────────────
+
 // NVS Namespaces
 static const char* NVS_APP = "app";
 static const char* NVS_GROW = "grow";
@@ -645,6 +656,9 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
   DefaultHeaders::Instance().addHeader("Access-Control-Allow-Headers", "Content-Type");
   DefaultHeaders::Instance().addHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
 
+  // Grow-Log initialisieren (Eintragsanzahl aus Datei lesen)
+  initGrowLog_();
+
   // EMA-Warm-Start: letzten gespeicherten Höhenwert als Startwert laden
   {
     File f = LittleFS.open("/plant_trend.json", "r");
@@ -775,6 +789,12 @@ void WebCtrl::loop() {
   if (now - lastStageSync >= 60000) {
     lastStageSync = now;
     syncControllerStage_();
+  }
+
+  // Grow-Daten alle 15 Minuten loggen (nur wenn Grow aktiv und Zeit gesetzt)
+  if (grow_.started && now - lastLogMs_ >= 15UL * 60UL * 1000UL) {
+    lastLogMs_ = now;
+    logGrowData_();
   }
 
   if (rebootAt_ && now >= rebootAt_) {
@@ -1491,9 +1511,11 @@ void WebCtrl::setupRoutes_() {
                  if (app_.plantType == 1 && !grow_.profi_mode && grow_.flower_epoch == 0 && grow_.flower_pending_epoch == 0)
                    initialApproachCheckPending_ = true;
                }
+               logEvent_("Grow_Start");
                req->send(200, "application/json", "{\"ok\":true}");
                if (ws_.count() > 0) ws_.textAll(makeStatusJson_());
              } else if (action == "stop") {
+               logEvent_("Grow_Stop");
                grow_.started = false; grow_.start_epoch = 0;
                grow_.flower_epoch = 0; grow_.flower_trigger = 0;
                grow_.flower_pending_epoch = 0;
@@ -1571,6 +1593,43 @@ void WebCtrl::setupRoutes_() {
 
   // OPTIONS für CORS
   http_.on("/api/logs/plant_trend", HTTP_OPTIONS, [](AsyncWebServerRequest* req) { req->send(200); });
+
+  // GET /api/logs/grow_data – CSV-Datei herunterladen
+  http_.on("/api/logs/grow_data", HTTP_GET, [this](AsyncWebServerRequest* req) {
+    if (!LittleFS.exists(GROW_LOG_PATH)) {
+      // Leere CSV mit Header zurückgeben
+      String empty = String("\xEF\xBB\xBF") + GROW_LOG_HEADER + "\n";
+      req->send(200, "text/csv; charset=utf-8", empty);
+      return;
+    }
+    AsyncWebServerResponse* resp = req->beginResponse(LittleFS, GROW_LOG_PATH, "text/csv; charset=utf-8");
+    resp->addHeader("Content-Disposition", "attachment; filename=\"grow_data.csv\"");
+    req->send(resp);
+  });
+
+  // GET /api/logs/grow_data/info – Metadaten (Anzahl + Größe)
+  http_.on("/api/logs/grow_data/info", HTTP_GET, [this](AsyncWebServerRequest* req) {
+    size_t sz = 0;
+    File f = LittleFS.open(GROW_LOG_PATH, "r");
+    if (f) { sz = f.size(); f.close(); }
+    char out[128];
+    snprintf(out, sizeof(out),
+      "{\"entries\":%d,\"size_kb\":%d,\"size_max_kb\":849}",
+      (int)logLineCount_,
+      (int)((sz + 512) / 1024));
+    req->send(200, "application/json", out);
+  });
+
+  // DELETE /api/logs/grow_data – Datei löschen und Zähler zurücksetzen
+  http_.on("/api/logs/grow_data", HTTP_DELETE, [this](AsyncWebServerRequest* req) {
+    if (LittleFS.exists(GROW_LOG_PATH)) LittleFS.remove(GROW_LOG_PATH);
+    logLineCount_ = 0;
+    Serial.println(F("[LOG] Grow-Log gelöscht"));
+    req->send(200, "application/json", "{\"ok\":true}");
+  });
+
+  // OPTIONS
+  http_.on("/api/logs/grow_data", HTTP_OPTIONS, [](AsyncWebServerRequest* req) { req->send(200); });
 }
 
 void WebCtrl::sendFile_(AsyncWebServerRequest* req, const char* path, const char* mime) {
@@ -1870,14 +1929,22 @@ String WebCtrl::makeStatusJson_() {
       }
     }
 
-    // Tür-Event: Tür gerade geschlossen → Höhe prüfen, EMA ggf. hart zurücksetzen
+    // Tür-Event: Zustandswechsel erkennen und loggen
     bool doorNowOpen = ctrl_ ? ctrl_->isDoorOpen() : false;
-    if (plantDoorWasOpen_ && !doorNowOpen && rawPh > 0 && plantEma_ > 0) {
-      if (abs(rawPh - (int)roundf(plantEma_)) > 15) {
-        Serial.printf("[HEIGHT] Tuer-Reset: alt=%.0f neu=%d delta=%d mm\n",
-                      plantEma_, rawPh, rawPh - (int)roundf(plantEma_));
-        plantEma_ = (float)rawPh;
-        plantEmaVersion_ = ctrl_ ? ctrl_->lastTofVersion() : 0;
+    if (grow_.started && plantDoorWasOpen_ != doorNowOpen) {
+      if (doorNowOpen) {
+        logEvent_("Tuer_geoeffnet");
+      } else {
+        // Tür geschlossen: Beschnitt-Check
+        if (rawPh > 0 && plantEma_ > 0 && abs(rawPh - (int)roundf(plantEma_)) > 15) {
+          Serial.printf("[HEIGHT] Tuer-Reset: alt=%.0f neu=%d delta=%d mm\n",
+                        plantEma_, rawPh, rawPh - (int)roundf(plantEma_));
+          plantEma_ = (float)rawPh;
+          plantEmaVersion_ = ctrl_ ? ctrl_->lastTofVersion() : 0;
+          logEvent_("Beschnitt_erkannt");
+        } else {
+          logEvent_("Tuer_zu");
+        }
       }
     }
     plantDoorWasOpen_ = doorNowOpen;
@@ -1888,6 +1955,7 @@ String WebCtrl::makeStatusJson_() {
       plantEmaVersion_ = curVer;
       if (plantEma_ < 0.0f) {
         plantEma_ = (float)rawPh;                            // Erstinitialisierung
+        if (grow_.started) logEvent_("Erste_Messung");
       } else {
         plantEma_ = 0.1f * (float)rawPh + 0.9f * plantEma_; // α=0.1
       }
@@ -2737,6 +2805,171 @@ void WebCtrl::checkStepperCalibration_() {
         Serial.printf("[WEB] Saved new stepper calibration: %.2f mm\n", stepper_cfg_.max_travel_mm);
     }
 }
+
+// ── GROW-DATEN CSV-LOG ───────────────────────────────────────────────────────
+
+void WebCtrl::initGrowLog_() {
+  if (!LittleFS.exists(GROW_LOG_PATH)) { logLineCount_ = 0; return; }
+  File f = LittleFS.open(GROW_LOG_PATH, "r");
+  if (!f) { logLineCount_ = 0; return; }
+  int lines = 0;
+  while (f.available()) { f.readStringUntil('\n'); lines++; }
+  f.close();
+  logLineCount_ = (lines > 1) ? (lines - 1) : 0; // ohne Header
+  Serial.printf("[LOG] Grow-Log: %d Eintraege vorhanden\n", logLineCount_);
+}
+
+void WebCtrl::trimCsvLog_(int skipLines) {
+  Serial.printf("[LOG] Trim: ueberspringe %d alte Zeilen\n", skipLines);
+  File src = LittleFS.open(GROW_LOG_PATH, "r");
+  if (!src) return;
+  File dst = LittleFS.open(GROW_LOG_TMP, "w");
+  if (!dst) { src.close(); return; }
+
+  // UTF-8 BOM + Header neu schreiben
+  dst.print("\xEF\xBB\xBF");
+  dst.println(GROW_LOG_HEADER);
+  // Originalen Header überspringen
+  src.readStringUntil('\n');
+
+  // Erste skipLines Datenzeilen überspringen
+  for (int i = 0; i < skipLines && src.available(); i++) src.readStringUntil('\n');
+
+  // Rest kopieren
+  int kept = 0;
+  while (src.available()) {
+    String line = src.readStringUntil('\n');
+    line.trim();
+    if (line.length() > 0) { dst.println(line); kept++; }
+  }
+  src.close(); dst.close();
+  LittleFS.remove(GROW_LOG_PATH);
+  LittleFS.rename(GROW_LOG_TMP, GROW_LOG_PATH);
+  logLineCount_ = kept;
+  Serial.printf("[LOG] Trim fertig: %d Zeilen behalten\n", kept);
+}
+
+void WebCtrl::logGrowData_()  { writeLogLine_(""); }
+void WebCtrl::logEvent_(const char* event) { writeLogLine_(event); }
+
+void WebCtrl::writeLogLine_(const char* event) {
+  // Systemzeit muss gesetzt sein
+  time_t nowT = time(nullptr);
+  if (nowT < 1700000000) return;
+
+  struct tm tmL; localtime_r(&nowT, &tmL);
+  char dateBuf[11], timeBuf[6];
+  strftime(dateBuf, sizeof(dateBuf), "%d.%m.%Y", &tmL);
+  strftime(timeBuf, sizeof(timeBuf), "%H:%M", &tmL);
+
+  // Grow-Tag
+  uint16_t growDay = 0;
+  if (grow_.started && grow_.start_epoch && nowT >= (time_t)grow_.start_epoch) {
+    uint32_t d = (uint32_t)((nowT - grow_.start_epoch) / 86400UL) + 1;
+    if (d > grow_.total_days) d = grow_.total_days;
+    growDay = (uint16_t)d;
+  }
+
+  // Phase (gleiche Logik wie makeStatusJson_)
+  String phase = "";
+  if (growDay > 0) {
+    if (grow_.profi_mode && ctrl_) {
+      auto st = ctrl_->getStage();
+      if      (st == vpd_calc::GrowthStage::Seedling)   phase = "Keimling";
+      else if (st == vpd_calc::GrowthStage::Vegetative) phase = "Wachstum";
+      else                                               phase = "Bluetephase";
+    } else if (grow_proc_.isLoaded()) {
+      const grow_process::GrowStep* step = grow_proc_.getStepForDay((int)growDay);
+      if (step) phase = step->phase;
+    }
+    if (phase.isEmpty() && ctrl_) {
+      auto st = ctrl_->getStage();
+      if      (st == vpd_calc::GrowthStage::Seedling)   phase = "Keimung";
+      else if (st == vpd_calc::GrowthStage::Vegetative) phase = "Wachstum";
+      else                                               phase = "Bluetephase";
+    }
+  }
+
+  // Sensoren
+  float tIn = NAN, rhIn = NAN, tOut = NAN, rhOut = NAN, vpd = NAN, dp = NAN;
+  if (ctrl_) {
+    tIn  = (float)ctrl_->currentTemp();
+    rhIn = (float)ctrl_->currentRh();
+    tOut = (float)ctrl_->currentTempOut();
+    rhOut= (float)ctrl_->currentRhOut();
+    vpd  = (float)ctrl_->currentVpd();
+    if (!isnan(tIn) && !isnan(rhIn) && rhIn > 0.0f) {
+      const float a = 17.27f, b = 237.7f;
+      float g = (a * tIn) / (b + tIn) + logf(rhIn / 100.0f);
+      dp = (b * g) / (a - g);
+    }
+  }
+
+  // Aktoren
+  float ledPct  = ctrl_  ? ctrl_->currentLedPercentEffective() : 0.0f;
+  float fanPct  = fan_   ? fan_->getPercent()  : 0.0f;
+  float fan2Pct = fan2_  ? fan2_->getPercent() : 0.0f;
+  float fan3Pct = fan3_  ? fan3_->getPercent() : 0.0f;
+
+  // Pflanze / Stepper
+  int tofRaw   = ctrl_ ? ctrl_->lastTofMm() : -1;
+  int ledDist  = (tofRaw > 0) ? (tofRaw + lumina::plant::TOF_LED_OFFSET_MM) : -1;
+  float stepMm = NAN;
+  int rawPh    = -1;
+  if (step_) {
+    stepMm = step_->status().position_mm;
+    if (ledDist > 0)
+      rawPh = calcPlantHeight_(app_.cabinetHeight, stepMm, ledDist,
+                               app_.potHeight_mm, app_.substrateOffset_mm);
+  }
+  int smoothedPh = (plantEma_ > 0) ? (int)roundf(plantEma_) : -1;
+  bool doorOpen  = ctrl_ ? ctrl_->isDoorOpen() : false;
+
+  // Hilfsfunktionen (Komma als Dezimaltrennzeichen für deutsches Excel)
+  auto fF = [](float v, int dec = 1) -> String {
+    if (isnan(v)) return String("");
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%.*f", dec, v);
+    // Punkt → Komma ersetzen
+    for (char* p = buf; *p; p++) if (*p == '.') { *p = ','; break; }
+    return String(buf);
+  };
+  auto fI = [](int v) -> String { return (v >= 0) ? String(v) : String(""); };
+
+  String line =
+    String(dateBuf) + ";" + timeBuf + ";" +
+    String(growDay) + ";" + phase   + ";" + app_.seed + ";" +
+    fF(tIn)  + ";" + fF(rhIn)  + ";" + fF(vpd, 2) + ";" + fF(dp)   + ";" +
+    fF(tOut) + ";" + fF(rhOut) + ";" +
+    fF(ledPct) + ";" + fF(fanPct) + ";" + fF(fan2Pct) + ";" + fF(fan3Pct) + ";" +
+    fI(smoothedPh) + ";" + fI(rawPh) + ";" + fI(ledDist) + ";" +
+    (isnan(stepMm) ? String("") : String((int)roundf(stepMm))) + ";" +
+    String(app_.potHeight_mm) + ";" + String(app_.substrateOffset_mm) + ";" +
+    String(doorOpen ? 1 : 0) + ";" + String(event);
+
+  // Dateigröße prüfen → ggf. trimmen
+  bool fileExists = LittleFS.exists(GROW_LOG_PATH);
+  if (fileExists) {
+    File chk = LittleFS.open(GROW_LOG_PATH, "r");
+    size_t sz = chk ? chk.size() : 0;
+    if (chk) chk.close();
+    if (sz >= GROW_LOG_TRIM_AT) trimCsvLog_(GROW_LOG_SKIP);
+  }
+
+  File f = LittleFS.open(GROW_LOG_PATH, fileExists ? "a" : "w");
+  if (!f) { Serial.println(F("[LOG] Fehler: Datei nicht beschreibbar")); return; }
+  if (!fileExists) {
+    f.print("\xEF\xBB\xBF");          // UTF-8 BOM für Excel
+    f.println(GROW_LOG_HEADER);
+    logLineCount_ = 0;
+  }
+  f.println(line);
+  f.close();
+  logLineCount_++;
+  Serial.printf("[LOG] Grow-Log Zeile %d geschrieben (%s %s)\n", logLineCount_, dateBuf, timeBuf);
+}
+
+// ── END GROW-DATEN CSV-LOG ───────────────────────────────────────────────────
 
 void WebCtrl::savePlantTrendDay_(uint16_t day, int avgMm) {
   if (day == 0 || avgMm <= 0) return;
