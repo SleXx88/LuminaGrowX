@@ -23,7 +23,8 @@ namespace web_ctrl {
 struct AppCfg {
   String seed = "Northern Lights";
   String name = "LisaPro";
-  float fanCirc = 30.0f; // Globale Umluft (LED-Lüfter)
+  float fanCirc = 30.0f;      // Globale Umluft (LED-Lüfter)
+  bool  lcFilterAddon = false; // true = LC-Filter-Addon vorhanden → PWM-Regelung aktiv
   uint16_t cabinetHeight = 0; // Korpus-Höhe (80 oder 100, 0 = nicht gesetzt)
   uint16_t potHeight_mm = 230;      // Topfhöhe in mm
   int16_t  substrateOffset_mm = 15; // Substrat unter Topfrand in mm

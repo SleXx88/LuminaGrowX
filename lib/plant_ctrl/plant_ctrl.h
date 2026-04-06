@@ -121,6 +121,9 @@ public:
   void  setGlobalFanCirc(float pct) { globalFanCirc_ = clamp01(pct); }
   float getGlobalFanCirc() const { return globalFanCirc_; }
 
+  // LC-Filter-Addon: true = PWM-Regelung, false = nur An/Aus
+  void setFan3LcFilter(bool hasFilter) { fan3LcFilter_ = hasFilter; }
+
   // Korpus-Höhe für Leaf-VPD-Berechnung (80 oder 100 cm)
   void     setCabinetHeight(uint16_t cm) { cabinetHeight_ = cm; }
   uint16_t getCabinetHeight() const      { return cabinetHeight_; }
@@ -365,9 +368,10 @@ private:
   bool enableTempRailing_ = false; // Flag für Temperatur-Leitplanke
 
   // Globale Umluft
-  float globalFanCirc_ = 50.0f;
+  float    globalFanCirc_ = 50.0f;
+  bool     fan3LcFilter_  = false;  // true = LC-Filter-Addon vorhanden → PWM; false = nur An/Aus
   uint32_t fan3KickUntilMs_ = 0;
-  bool fan3WasOff_ = true;
+  bool     fan3WasOff_ = true;
 
   // Tür-Maßnahmen
   DoorActionSettings doorActions_;

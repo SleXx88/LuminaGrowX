@@ -484,8 +484,20 @@ bool PlantCtrl::update() {
   if (fan3_) {
     float f3Raw = silentActive_ ? silent_.fanCirc : ((!isnan(dynamicFanCirc_) && !profiMode_) ? dynamicFanCirc_ : globalFanCirc_);
     float f3Eff = 0.0f;
-    if (f3Raw > 0.5f) { if (fan3WasOff_) { fan3KickUntilMs_ = now + 2000; fan3WasOff_ = false; } f3Eff = (now < fan3KickUntilMs_) ? 50.0f : (20.0f + (f3Raw * 0.8f)); }
-    else { fan3WasOff_ = true; f3Eff = 0.0f; }
+    if (f3Raw > 0.5f) {
+      if (fan3LcFilter_) {
+        // PWM-Regelung: Kick-Start + lineares Mapping
+        if (fan3WasOff_) { fan3KickUntilMs_ = now + 2000; fan3WasOff_ = false; }
+        f3Eff = (now < fan3KickUntilMs_) ? 50.0f : (20.0f + (f3Raw * 0.8f));
+      } else {
+        // Kein LC-Filter: MOSFET nur An/Aus (100% duty = volle Versorgungsspannung)
+        fan3WasOff_ = false;
+        f3Eff = 100.0f;
+      }
+    } else {
+      fan3WasOff_ = true;
+      f3Eff = 0.0f;
+    }
     fan3_->setPercent(f3Eff);
   }
 

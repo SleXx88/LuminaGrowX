@@ -63,6 +63,7 @@ bool WebCtrl::loadAppCfg(AppCfg& out) {
   if (prefs.isKey("name")) out.name = prefs.getString("name");
   else out.name = "LisaPro";
   out.fanCirc = prefs.getFloat("fanCirc", 50.0f);
+  out.lcFilterAddon = prefs.getBool("lcFilter", false);
   out.cabinetHeight = (uint16_t)prefs.getUInt("cabinet", 80);
   out.potHeight_mm       = (uint16_t)prefs.getUInt("potHeight", 230);
   out.substrateOffset_mm = (int16_t)prefs.getInt("substrOff", 15);
@@ -72,7 +73,7 @@ bool WebCtrl::loadAppCfg(AppCfg& out) {
   out.legalMode          = prefs.getBool("legalMode", true);
   prefs.end();
   app_ = out;
-  if (ctrl_) { ctrl_->setGlobalFanCirc(out.fanCirc); ctrl_->setCabinetHeight(out.cabinetHeight); }
+  if (ctrl_) { ctrl_->setGlobalFanCirc(out.fanCirc); ctrl_->setCabinetHeight(out.cabinetHeight); ctrl_->setFan3LcFilter(out.lcFilterAddon); }
   return true;
 }
 bool WebCtrl::saveAppCfg(const AppCfg& c) {
@@ -81,6 +82,7 @@ bool WebCtrl::saveAppCfg(const AppCfg& c) {
   prefs.putString("seed", c.seed);
   prefs.putString("name", c.name);
   prefs.putFloat("fanCirc", c.fanCirc);
+  prefs.putBool("lcFilter", c.lcFilterAddon);
   prefs.putUInt("cabinet", (uint32_t)c.cabinetHeight);
   prefs.putUInt("potHeight", (uint32_t)c.potHeight_mm);
   prefs.putInt("substrOff",  (int32_t)c.substrateOffset_mm);
@@ -90,8 +92,8 @@ bool WebCtrl::saveAppCfg(const AppCfg& c) {
   prefs.putBool("legalMode", c.legalMode);
   prefs.end();
   app_ = c;
-  if (ctrl_) { ctrl_->setGlobalFanCirc(c.fanCirc); ctrl_->setCabinetHeight(c.cabinetHeight); }
-  Serial.printf("[WEB] App config saved (Name: %s, FanCirc: %.1f%%, Cabinet: %dcm)\n", c.name.c_str(), c.fanCirc, c.cabinetHeight);
+  if (ctrl_) { ctrl_->setGlobalFanCirc(c.fanCirc); ctrl_->setCabinetHeight(c.cabinetHeight); ctrl_->setFan3LcFilter(c.lcFilterAddon); }
+  Serial.printf("[WEB] App config saved (Name: %s, FanCirc: %.1f%%, Cabinet: %dcm, LCFilter: %d)\n", c.name.c_str(), c.fanCirc, c.cabinetHeight, c.lcFilterAddon);
   return true;
 }
 bool WebCtrl::loadGrow(GrowState& out) {
@@ -1042,11 +1044,15 @@ void WebCtrl::setupRoutes_() {
                Serial.printf("[WEB] Profi-Modus via Phases-Save: %s\n", grow_.profi_mode ? "AN" : "AUS");
              }
 
-             // Globale Umluft setzen
+             // Globale Umluft + LC-Filter-Addon setzen
              if (!doc["fan_circ"].isNull()) {
                app_.fanCirc = doc["fan_circ"].as<float>();
+               if (!doc["lc_filter"].isNull()) app_.lcFilterAddon = doc["lc_filter"].as<bool>();
                saveAppCfg(app_);
-               Serial.printf("[WEB] Globale Umluft via Phases-Save: %.1f%%\n", app_.fanCirc);
+               Serial.printf("[WEB] Globale Umluft via Phases-Save: %.1f%%, LCFilter: %d\n", app_.fanCirc, app_.lcFilterAddon);
+             } else if (!doc["lc_filter"].isNull()) {
+               app_.lcFilterAddon = doc["lc_filter"].as<bool>();
+               saveAppCfg(app_);
              }
              
              JsonArray phases = doc["phases"];
@@ -1240,9 +1246,10 @@ void WebCtrl::setupRoutes_() {
       if (!doc["endM"].isNull()) c.endM = (uint8_t)doc["endM"].as<uint8_t>();
       if (!doc["fanExhaustMin"].isNull()) c.fanExhaustMin = doc["fanExhaustMin"].as<float>();
       if (!doc["fanExhaustMax"].isNull()) c.fanExhaustMax = doc["fanExhaustMax"].as<float>();
-      if (!doc["fanCirc"].isNull())       c.fanCirc = doc["fanCirc"].as<float>();
+      if (!doc["fanCirc"].isNull())    c.fanCirc = doc["fanCirc"].as<float>();
       if (!doc["pumpEnabled"].isNull()) c.pumpEnabled = doc["pumpEnabled"].as<bool>();
-      
+      if (!doc["lc_filter"].isNull()) { app_.lcFilterAddon = doc["lc_filter"].as<bool>(); saveAppCfg(app_); }
+
       saveGlobalSilent(c);
       req->send(200, "application/json", "{\"ok\":true}");
   });
@@ -2116,6 +2123,7 @@ String WebCtrl::makeStatusJson_() {
   sil["fanCirc"] = silent_.fanCirc;
 
   doc["global_fan_circ"] = app_.fanCirc;
+  doc["fan3_lc_filter"]  = app_.lcFilterAddon;
 
   String out; serializeJson(doc, out); return out;
 }

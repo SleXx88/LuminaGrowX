@@ -570,9 +570,18 @@
                           <input type="number" id="silentFExhMax" placeholder="Max" min="0" max="100">
                           <span class="unit">%</span>
                         </div>
-                        <div class="input-row"><label>Umluft-Lüfter (LED)</label>
+                        <div class="input-row">
+                          <label>LC-Filter-Addon vorhanden</label>
+                          <input type="checkbox" id="silentFan3LcFilter" onchange="syncLcFilter('silent')">
+                        </div>
+                        <div class="input-row" id="silentFCircRow">
+                          <label>Umluft-Lüfter (LED)</label>
                           <input type="number" id="silentFCirc" placeholder="%" min="0" max="100">
                           <span class="unit">%</span>
+                        </div>
+                        <div class="input-row hidden" id="silentFan3OnOffRow">
+                          <label>Lüfter einschalten</label>
+                          <input type="checkbox" id="silentFan3OnOff">
                         </div>
                       </div>
                     </div>
@@ -615,9 +624,17 @@
                     <strong class="mode-label">Umluft-Lüfter (LED)</strong>
                     <div class="mode-inputs-list">
                       <div class="input-row">
+                        <label>LC-Filter-Addon vorhanden</label>
+                        <input type="checkbox" id="phFan3LcFilter" onchange="syncLcFilter('ph')">
+                      </div>
+                      <div class="input-row" id="phFanCircRow">
                         <label>Leistung</label>
                         <input type="number" id="phFanCircGlobal" min="0" max="100">
                         <span class="unit">%</span>
+                      </div>
+                      <div class="input-row hidden" id="phFan3OnOffRow">
+                        <label>Lüfter einschalten</label>
+                        <input type="checkbox" id="phFan3OnOff">
                       </div>
                     </div>
                   </div>
@@ -834,6 +851,7 @@
       let autoCollapseDone = false;
       let phaseData = [];
       let profiUserChange = false; // Flag für manuelle Änderung am Profi-Modus
+      let lcFilterUserChanged = false; // Flag: User hat LC-Filter-Checkbox geändert (nicht per Poll überschreiben)
       let growDayUserChange = false; // Flag für manuelle Änderung am Grow-Tag
       let potUserChange = false; // Flag: User hat Topf-Tab gerade geändert (nicht per Status überschreiben)
       let potSavedCustom = false; // Merkt ob beim letzten Speichern "Benutzerdefiniert" gewählt war
@@ -897,6 +915,23 @@
         } catch(e) { showSaveResult("btnDoorActionsSave", false); }
       }
 
+      function applyLcFilterUi(hasFilter) {
+        $("phFan3LcFilter").checked     = hasFilter;
+        $("silentFan3LcFilter").checked  = hasFilter;
+        $("phFanCircRow").classList.toggle("hidden", !hasFilter);
+        $("phFan3OnOffRow").classList.toggle("hidden", hasFilter);
+        $("silentFCircRow").classList.toggle("hidden", !hasFilter);
+        $("silentFan3OnOffRow").classList.toggle("hidden", hasFilter);
+      }
+
+      function syncLcFilter(source) {
+        const hasFilter = source === 'ph'
+          ? $("phFan3LcFilter").checked
+          : $("silentFan3LcFilter").checked;
+        lcFilterUserChanged = true;
+        applyLcFilterUi(hasFilter);
+      }
+
       async function loadSilentSettings() {
         try {
           const j = await fetchJSON("/api/settings/silent");
@@ -905,8 +940,9 @@
           $("silentEnd").value = `${String(j.endH).padStart(2, '0')}:${String(j.endM).padStart(2, '0')}`;
           $("silentFExhMin").value = j.fanExhaustMin;
           $("silentFExhMax").value = j.fanExhaustMax;
-          $("silentFCirc").value = j.fanCirc;
-          $("silentPump").checked = !!j.pumpEnabled;
+          $("silentFCirc").value      = j.fanCirc;
+          $("silentFan3OnOff").checked = j.fanCirc > 0;
+          $("silentPump").checked      = !!j.pumpEnabled;
           $("silentContent").classList.toggle("hidden", !j.enabled);
         } catch(_) {}
       }
@@ -922,11 +958,15 @@
           endM: parseInt(end[1]) || 0,
           fanExhaustMin: parseFloat($("silentFExhMin").value) || 0,
           fanExhaustMax: parseFloat($("silentFExhMax").value) || 0,
-          fanCirc: parseFloat($("silentFCirc").value) || 0,
-          pumpEnabled: $("silentPump").checked
+          fanCirc: $("silentFan3LcFilter").checked
+            ? (parseFloat($("silentFCirc").value) || 0)
+            : ($("silentFan3OnOff").checked ? 100 : 0),
+          pumpEnabled: $("silentPump").checked,
+          lc_filter: $("silentFan3LcFilter").checked
         };
         try {
           const r = await fetch("/api/settings/silent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+          if (r.ok) lcFilterUserChanged = false;
           showSaveResult("btnSilentSaveMain", r.ok);
         } catch(e) { showSaveResult("btnSilentSaveMain", false); }
       }
@@ -1070,15 +1110,19 @@
         p.settings.fanExhaustMax = parseFloat($("phFanExhMax").value) || 100;
 
         try {
-          const fCircVal = parseFloat($("phFanCircGlobal").value);
-          const body = { 
+          const hasLcFilter = $("phFan3LcFilter").checked;
+          const fCircVal = hasLcFilter
+            ? (parseFloat($("phFanCircGlobal").value) || 0)
+            : ($("phFan3OnOff").checked ? 100 : 0);
+          const body = {
             phases: phaseData,
             profi_mode: $("toggleProfi").checked,
-            fan_circ: isNaN(fCircVal) ? 50 : fCircVal
+            fan_circ: fCircVal,
+            lc_filter: hasLcFilter
           };
           const r = await fetch("/api/settings/phases", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
           showSaveResult("btnSavePhases", r.ok);
-          if (r.ok) profiUserChange = false;
+          if (r.ok) { profiUserChange = false; lcFilterUserChanged = false; }
         } catch(e) { showSaveResult("btnSavePhases", false); }
       }
 
@@ -1146,7 +1190,12 @@
           }
 
           if (document.activeElement !== $("phFanCircGlobal")) {
-            $("phFanCircGlobal").value = (s.global_fan_circ !== undefined) ? s.global_fan_circ : 50;
+            const fcirc = (s.global_fan_circ !== undefined) ? s.global_fan_circ : 50;
+            $("phFanCircGlobal").value = fcirc;
+            $("phFan3OnOff").checked   = fcirc > 0;
+          }
+          if (!lcFilterUserChanged) {
+            applyLcFilterUi(!!s.fan3_lc_filter);
           }
           
           const toggleBtn = $("toggleGrow");
