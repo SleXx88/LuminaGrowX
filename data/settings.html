@@ -290,9 +290,9 @@
                 </div>
               </div>
               <div style="padding:0.75rem 1rem; font-size:0.82rem; color:var(--text-dim); border-bottom:1px solid var(--border);">
-                Alle 10 Minuten werden Klima-, Aktuator- und Pflanzendaten als CSV gespeichert.<br>
+                Alle 10 Minuten sowie bei Ereignissen (Grow-Start/-Stop, Tür, Beschnitt) werden Klima-, Aktuator- und Pflanzendaten als CSV gespeichert.<br>
                 Die Datei kann direkt mit <strong>Excel</strong> geöffnet werden (Trennzeichen: Semikolon).<br>
-                <strong>Spalten:</strong> Datum, Zeit, Grow-Tag, Phase, Sorte, Temp, RH, VPD, Taupunkt, Temp außen, RH außen, LED, Abluft, Umluft, Fan3, Pflanzenhöhe, Höhe roh, LED-Abstand, Stepper, Topf, Substrat, Tür
+                <strong>Spalten:</strong> Datum, Zeit, Grow-Tag, Phase, Sorte, Temp, RH, Leaf-VPD, Air-VPD, Blatt-Offset, Taupunkt, Temp außen, RH außen, LED, Abluft, Umluft, Fan3, Pflanzenhöhe, Höhe roh, Canopy-Höhe, LED-Abstand, Stepper, Topf, Substrat, Tür, Ereignis
               </div>
               <div id="logGrowInfo" style="padding:0.6rem 1rem; display:flex; gap:1.5rem; flex-wrap:wrap; font-size:0.8rem;">
                 <span>Einträge: <strong id="logGrowEntries">–</strong></span>
@@ -448,8 +448,10 @@
       // Umgebungssensoren
       { c: 'sensor', id: 'temp_c',         n: 'Temperatur (innen)',    cat: 'env' },
       { c: 'sensor', id: 'humi_rh',        n: 'Luftfeuchtigkeit (innen)', cat: 'env' },
-      { c: 'sensor', id: 'vpd_kpa',        n: 'VPD',                   cat: 'env' },
-      { c: 'sensor', id: 'dew_c',          n: 'Taupunkt',              cat: 'env' },
+      { c: 'sensor', id: 'vpd_kpa',             n: 'Leaf VPD',              cat: 'env' },
+      { c: 'sensor', id: 'vpd_air_kpa',        n: 'Air VPD',               cat: 'env' },
+      { c: 'sensor', id: 'vpd_leaf_offset_c',  n: 'Blatt-Offset (Diagnose)', cat: 'sys' },
+      { c: 'sensor', id: 'dew_c',              n: 'Taupunkt',              cat: 'env' },
       { c: 'sensor', id: 'temp_out_c',     n: 'Temperatur (außen)',    cat: 'env' },
       { c: 'sensor', id: 'humi_out_rh',    n: 'Luftfeuchtigkeit (außen)', cat: 'env' },
       { c: 'sensor', id: 'tof_mm',         n: 'LED-Abstand zur Pflanze', cat: 'env' },

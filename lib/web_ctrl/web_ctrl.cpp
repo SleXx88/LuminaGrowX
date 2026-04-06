@@ -27,9 +27,9 @@ using net_ctrl::NetCtrl;
 static const char*   GROW_LOG_PATH   = "/grow_data.csv";
 static const char*   GROW_LOG_TMP    = "/grow_data.tmp";
 static const char*   GROW_LOG_HEADER =
-  "Datum;Zeit;Grow_Tag;Phase;Sorte;Temp_In_C;RH_In_Proz;VPD_kPa;Taupunkt_C;"
+  "Datum;Zeit;Grow_Tag;Phase;Sorte;Temp_In_C;RH_In_Proz;VPD_Leaf_kPa;VPD_Air_kPa;VPD_Leaf_Offset_C;Taupunkt_C;"
   "Temp_Aus_C;RH_Aus_Proz;LED_Proz;Abluft_Proz;Umluft_Proz;Fan3_Proz;"
-  "Hoehe_mm;Hoehe_roh_mm;LED_Abst_mm;Stepper_mm;Topf_mm;Substrat_mm;Tuer_offen;Event";
+  "Hoehe_mm;Hoehe_roh_mm;Canopy_cm;LED_Abst_mm;Stepper_mm;Topf_mm;Substrat_mm;Tuer_offen;Event";
 static const size_t  GROW_LOG_TRIM_AT = 2000000UL; // ~1,95 MB: ~90 Tage @ 10 min
 static const int     GROW_LOG_SKIP    = 1000;       // Älteste 1000 Zeilen entfernen (~7 Tage)
 // ────────────────────────────────────────────────────────────────────────────
@@ -1836,6 +1836,8 @@ String WebCtrl::makeStatusJson_() {
   doc["temp_c"] = round1(tIn);
   doc["humi_rh"] = round1(rhIn);
   doc["vpd_kpa"] = round2((float)vpd);
+  doc["vpd_air_kpa"] = round2(ctrl_ ? (float)ctrl_->currentVpdAir() : NAN);
+  doc["vpd_leaf_offset_c"] = round2(ctrl_ ? ctrl_->currentLeafTempOffset() : NAN);
   doc["temp_out_c"] = round1(tOut);
   doc["humi_out_rh"] = round1(rhOut);
 
@@ -2895,13 +2897,18 @@ void WebCtrl::writeLogLine_(const char* event) {
   }
 
   // Sensoren
-  float tIn = NAN, rhIn = NAN, tOut = NAN, rhOut = NAN, vpd = NAN, dp = NAN;
+  float tIn = NAN, rhIn = NAN, tOut = NAN, rhOut = NAN;
+  float vpdLeaf = NAN, vpdAir = NAN, leafOffset = NAN, dp = NAN;
+  float canopyCm = NAN;
   if (ctrl_) {
-    tIn  = (float)ctrl_->currentTemp();
-    rhIn = (float)ctrl_->currentRh();
-    tOut = (float)ctrl_->currentTempOut();
-    rhOut= (float)ctrl_->currentRhOut();
-    vpd  = (float)ctrl_->currentVpd();
+    tIn        = (float)ctrl_->currentTemp();
+    rhIn       = (float)ctrl_->currentRh();
+    tOut       = (float)ctrl_->currentTempOut();
+    rhOut      = (float)ctrl_->currentRhOut();
+    vpdLeaf    = (float)ctrl_->currentVpd();
+    vpdAir     = (float)ctrl_->currentVpdAir();
+    leafOffset = ctrl_->currentLeafTempOffset();
+    canopyCm   = ctrl_->currentCanopyCm();
     if (!isnan(tIn) && !isnan(rhIn) && rhIn > 0.0f) {
       const float a = 17.27f, b = 237.7f;
       float g = (a * tIn) / (b + tIn) + logf(rhIn / 100.0f);
@@ -2943,10 +2950,10 @@ void WebCtrl::writeLogLine_(const char* event) {
   String line =
     String(dateBuf) + ";" + timeBuf + ";" +
     String(growDay) + ";" + phase   + ";" + app_.seed + ";" +
-    fF(tIn)  + ";" + fF(rhIn)  + ";" + fF(vpd, 2) + ";" + fF(dp)   + ";" +
+    fF(tIn)  + ";" + fF(rhIn)  + ";" + fF(vpdLeaf, 2) + ";" + fF(vpdAir, 2) + ";" + fF(leafOffset, 2) + ";" + fF(dp) + ";" +
     fF(tOut) + ";" + fF(rhOut) + ";" +
     fF(ledPct) + ";" + fF(fanPct) + ";" + fF(fan2Pct) + ";" + fF(fan3Pct) + ";" +
-    fI(smoothedPh) + ";" + fI(rawPh) + ";" + fI(ledDist) + ";" +
+    fI(smoothedPh) + ";" + fI(rawPh) + ";" + fF(canopyCm, 1) + ";" + fI(ledDist) + ";" +
     (isnan(stepMm) ? String("") : String((int)roundf(stepMm))) + ";" +
     String(app_.potHeight_mm) + ";" + String(app_.substrateOffset_mm) + ";" +
     String(doorOpen ? 1 : 0) + ";" + String(event);

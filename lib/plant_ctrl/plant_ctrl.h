@@ -192,7 +192,10 @@ public:
   void triggerApproach();
 
   // Zustand
-  double currentVpd()  const { return vpdIn_; }
+  double currentVpd()           const { return vpdIn_; }
+  double currentVpdAir()         const { return vpd_calc::computeVpd(tIn_, rhIn_); }
+  float  currentLeafTempOffset() const { return tLeafOffset_; }
+  float  currentCanopyCm()       const { return hCanopyCm_; }
   double currentTemp() const { return tIn_; }
   double currentRh()   const { return rhIn_; }
   double currentVpdFiltered() const { return vpdFilt_; }

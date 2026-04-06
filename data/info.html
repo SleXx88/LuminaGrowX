@@ -152,8 +152,16 @@
                 <div class="tech-val mono" id="valHOut">- %</div>
               </div>
               <div class="tech-card">
-                <div class="tech-label">VPD</div>
+                <div class="tech-label">Leaf VPD</div>
                 <div class="tech-val mono"><span id="valVpd">-</span> kPa</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Air VPD</div>
+                <div class="tech-val mono"><span id="valVpdAir">-</span> kPa</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Blatt-Offset</div>
+                <div class="tech-val mono"><span id="valLeafOffset">-</span> °C</div>
               </div>
               <div class="tech-card">
                 <div class="tech-label">Taupunkt</div>
@@ -442,6 +450,8 @@
         $("valTOut").textContent = (s.temp_out_c != null ? s.temp_out_c.toFixed(1) : "-") + " °C";
         $("valHOut").textContent = (s.humi_out_rh != null ? s.humi_out_rh.toFixed(1) : "-") + " %";
         $("valVpd").textContent = (s.vpd_kpa != null ? s.vpd_kpa.toFixed(2) : "-");
+        $("valVpdAir").textContent = (s.vpd_air_kpa != null ? s.vpd_air_kpa.toFixed(2) : "-");
+        $("valLeafOffset").textContent = (s.vpd_leaf_offset_c != null ? (s.vpd_leaf_offset_c >= 0 ? "+" : "") + s.vpd_leaf_offset_c.toFixed(2) : "-");
         $("valDew").textContent = (s.dew_c != null ? s.dew_c.toFixed(1) : "-");
 
         $("valLed").textContent = (s.light_pct != null ? s.light_pct.toFixed(1) : "0.0") + " % (" + (s.light_on ? "AN" : "AUS") + ")";
