@@ -2,6 +2,26 @@
 
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
+## [V1.3.1] - 2026-04-06
+
+### Neue Funktionen
+*   **Leaf-VPD statt Air-VPD:** Die VPD-Berechnung verwendet ab sofort die geschätzte Blattoberflächentemperatur statt der reinen Lufttemperatur. Dafür wird ein Temperatur-Offset für das Blatt berechnet, der LED-Strahlungswärme (inkl. LED-eigener Downwash-Lüfter), aktive Transpirationskühlung sowie den thermischen Gradienten zwischen Sensor und Pflanzenspitze berücksichtigt. Die verwendete Formel: `T_leaf = T_air + (P_led × 1.8) − transpCooling + (ΔH × 0.03)`.
+*   **Umluft-Lüfter in Leaf-VPD integriert:** Der Umluft-Lüfter (LED) beeinflusst die Transpirationskühlung und wird jetzt direkt in der Leaf-VPD-Berechnung berücksichtigt. Ohne aktive Umluft bleibt die feuchte Grenzschicht um das Blatt erhalten und die Transpiration sinkt stark — das Blatt ist deutlich wärmer. Die Transpirationskühlung wird lüfterabhängig berechnet: `transpCooling = 0.5 + (f3Pct / 100) × 2.0`, von −0.5 °C (Lüfter aus) bis −2.5 °C (Vollast). Funktioniert sowohl für PWM-Regelung (mit LC-Filter) als auch für reinen An/Aus-Betrieb.
+*   **Air-VPD parallel verfügbar:** Der klassische Air-VPD (ohne Blatt-Offset) wird weiterhin berechnet und separat über MQTT (`vpd_air_kpa`) und in der Grow-Daten-Log-Datei ausgegeben — zum direkten Vergleich mit dem Leaf-VPD.
+*   **LC-Filter-Addon für Umluft-Lüfter (LED):** Im Einstellungs-Tab „Phasen" und „Silent-Modus" kann jetzt konfiguriert werden, ob der Umluft-Lüfter an der LED ein LC-Filter-Addon besitzt. Mit Addon: PWM-Regelung von 0–100 %. Ohne Addon: der MOSFET schaltet nur An (100 %) oder Aus (0 %), da ohne LC-Filter keine stabile PWM-Steuerung der Versorgungsspannung möglich ist. Die Einstellung ist in beiden Tabs synchronisiert.
+
+### MQTT
+*   **Neue Entitäten:** `vpd_air_kpa` (Air-VPD), `vpd_leaf_offset_c` (Blatt-Temperatur-Offset, Kategorie Diagnose). Der bisherige `vpd_kpa` entspricht jetzt dem Leaf-VPD.
+*   **VPD-Entität umbenannt:** `vpd_kpa` heißt in Home Assistant jetzt „Leaf VPD" zur klaren Unterscheidung vom Air-VPD.
+
+### Grow-Daten-Log
+*   **Log-Datei vergrößert:** Die LisaPro schreibt jetzt alle 10 Minuten in die Grow-Daten Log Datei. Die Log Datei wurde auf eine maximale Größe von 1953 KB erweitert.
+*   **Erweiterte Spalten:** Die Log-Datei enthält jetzt zusätzlich `VPD_Air_kPa`, `VPD_Leaf_Offset_C` (Blatt-Offset) und `Canopy_cm` (geschätzte Canopy-Höhe vom Boden). Die bisherige `VPD_kPa`-Spalte heißt jetzt `VPD_Leaf_kPa`.
+*   **Infotext korrigiert:** Der Beschreibungstext unter dem Log enthält jetzt alle aktuellen Spalten und weist korrekt auf alle Auslöser (Grow-Start/-Stop, Tür, Beschnitt, Erste Messung) hin.
+
+### Info-Seite
+*   **VPD-Anzeige im Klima-Bereich erweitert:** Neben dem Leaf-VPD werden jetzt auch Air-VPD und der Blatt-Temperatur-Offset direkt in der Info-Seite im Klima-Bereich angezeigt.
+
 ## [V1.3.0] - 2026-04-05
 ### Neue Funktionen
 *   **Automatische Blüteauslösung per Pflanzenhöhe:** Die LisaPro kann im normalen Modus (ohne Profi-Modus) die Blütephase jetzt automatisch einleiten, sobald deine Pflanze eine bestimmte Höhe erreicht hat — **INDICA ab 13 cm, SATIVA ab 10 cm**. Du musst nichts manuell umstellen.

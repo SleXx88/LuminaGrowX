@@ -90,14 +90,17 @@ namespace vpd_calc
 
     /**
      * Schätzt den Temperatur-Offset der Blattoberfläche gegenüber der Lufttemperatur.
-     * Berücksichtigt LED-Strahlungswärme/-Downwash, Transpirationskühlung und den
-     * thermischen Gradienten zwischen Sensor und Pflanzenspitze.
+     * Berücksichtigt LED-Strahlungswärme/-Downwash, Transpirationskühlung (lüfterabhängig)
+     * und den thermischen Gradienten zwischen Sensor und Pflanzenspitze.
      *
      * @param pLed01     LED-Dimmfaktor (0.0 = aus, 1.0 = Vollleistung)
      * @param deltaH_cm  Höhendifferenz Canopy minus Sensor in cm (positiv = Canopy höher als Sensor)
+     * @param f3Pct      Umluft-Lüfter-Leistung in % (0–100). Bestimmt die Transpirationskühlung:
+     *                   0% → −0.5°C (gesättigte Grenzschicht), 100% → −2.5°C (maximale Kühlung).
+     *                   Funktioniert korrekt sowohl für PWM (0–100%) als auch An/Aus (0 oder 100%).
      * @return           Temperatur-Offset in °C, begrenzt auf [-3.0, +4.0] als Plausibilitätsschutz
      */
-    float computeLeafTempOffset(float pLed01, float deltaH_cm);
+    float computeLeafTempOffset(float pLed01, float deltaH_cm, float f3Pct);
 
     /**
      * Berechnet den Leaf-VPD in kPa basierend auf der geschätzten Blatttemperatur.

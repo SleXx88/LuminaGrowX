@@ -581,7 +581,7 @@
                         </div>
                         <div class="input-row hidden" id="silentFan3OnOffRow">
                           <label>Lüfter einschalten</label>
-                          <input type="checkbox" id="silentFan3OnOff">
+                          <input type="checkbox" id="silentFan3OnOff" onchange="fan3OnOffUserChanged = true">
                         </div>
                       </div>
                     </div>
@@ -634,7 +634,7 @@
                       </div>
                       <div class="input-row hidden" id="phFan3OnOffRow">
                         <label>Lüfter einschalten</label>
-                        <input type="checkbox" id="phFan3OnOff">
+                        <input type="checkbox" id="phFan3OnOff" onchange="fan3OnOffUserChanged = true">
                       </div>
                     </div>
                   </div>
@@ -851,7 +851,8 @@
       let autoCollapseDone = false;
       let phaseData = [];
       let profiUserChange = false; // Flag für manuelle Änderung am Profi-Modus
-      let lcFilterUserChanged = false; // Flag: User hat LC-Filter-Checkbox geändert (nicht per Poll überschreiben)
+      let lcFilterUserChanged  = false; // Flag: User hat LC-Filter-Checkbox geändert (nicht per Poll überschreiben)
+      let fan3OnOffUserChanged = false; // Flag: User hat On/Off-Checkbox geändert (nicht per Poll überschreiben)
       let growDayUserChange = false; // Flag für manuelle Änderung am Grow-Tag
       let potUserChange = false; // Flag: User hat Topf-Tab gerade geändert (nicht per Status überschreiben)
       let potSavedCustom = false; // Merkt ob beim letzten Speichern "Benutzerdefiniert" gewählt war
@@ -966,7 +967,7 @@
         };
         try {
           const r = await fetch("/api/settings/silent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-          if (r.ok) lcFilterUserChanged = false;
+          if (r.ok) { lcFilterUserChanged = false; fan3OnOffUserChanged = false; }
           showSaveResult("btnSilentSaveMain", r.ok);
         } catch(e) { showSaveResult("btnSilentSaveMain", false); }
       }
@@ -1122,7 +1123,7 @@
           };
           const r = await fetch("/api/settings/phases", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
           showSaveResult("btnSavePhases", r.ok);
-          if (r.ok) { profiUserChange = false; lcFilterUserChanged = false; }
+          if (r.ok) { profiUserChange = false; lcFilterUserChanged = false; fan3OnOffUserChanged = false; }
         } catch(e) { showSaveResult("btnSavePhases", false); }
       }
 
@@ -1192,7 +1193,10 @@
           if (document.activeElement !== $("phFanCircGlobal")) {
             const fcirc = (s.global_fan_circ !== undefined) ? s.global_fan_circ : 50;
             $("phFanCircGlobal").value = fcirc;
-            $("phFan3OnOff").checked   = fcirc > 0;
+            if (!fan3OnOffUserChanged) {
+              $("phFan3OnOff").checked    = fcirc > 0;
+              $("silentFan3OnOff").checked = ($("silentFCirc").value > 0);
+            }
           }
           if (!lcFilterUserChanged) {
             applyLcFilterUi(!!s.fan3_lc_filter);

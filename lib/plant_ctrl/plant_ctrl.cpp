@@ -371,8 +371,9 @@ bool PlantCtrl::update() {
       const float hCanopyCm  = canopyMm / 10.0f;
       const float hSensCm    = (float)(cabinetInnerMm - 420) / 10.0f; // Sensor 42cm von Decke
       const float pLed01     = currentLedPercentEffective() / 100.0f;
+      const float f3Pct      = fan3_ ? fan3_->getPercent() : 0.0f;
       hCanopyCm_   = hCanopyCm;
-      tLeafOffset_ = computeLeafTempOffset(pLed01, hCanopyCm - hSensCm);
+      tLeafOffset_ = computeLeafTempOffset(pLed01, hCanopyCm - hSensCm, f3Pct);
       vpdIn_       = computeLeafVpd(tIn_, rhIn_, tLeafOffset_);
       leafVpdValid = true;
     }

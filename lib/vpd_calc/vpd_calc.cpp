@@ -111,13 +111,27 @@ namespace vpd_calc
 
     // --- Leaf-VPD ---
 
-    float computeLeafTempOffset(float pLed01, float deltaH_cm)
+    float computeLeafTempOffset(float pLed01, float deltaH_cm, float f3Pct)
     {
-        // T_leaf = T_air + (P_led × 1.8) - 2.5 + (ΔH × 0.03)
-        // Der T_air-Term wird in computeLeafVpd addiert; hier wird nur der Offset zurückgegeben.
-        // Konstanten: 1.8 = Strahlungswärme + LED-Downwash (50W), -2.5 = Transpirationskühlung,
-        // 0.03°C/cm = thermischer Gradient (gering wegen aktiver Durchmischung).
-        float offset = (pLed01 * 1.8f) - 2.5f + (deltaH_cm * 0.03f);
+        // T_leaf = T_air + (P_led × 1.8) - transpCooling + (ΔH × 0.03)
+        //
+        // 1.8  : Strahlungswärme + LED-Downwash (50W, LED-eigener Lüfter immer aktiv)
+        //        → unabhängig vom Umluft-Lüfter (fan3)
+        //
+        // transpCooling = 0.5 + (f3Pct/100) × 2.0
+        //   f3 =   0% → −0.5°C  (passive Diffusion, Grenzschicht gesättigt, kaum Transpiration)
+        //   f3 =  50% → −1.5°C  (teilweise Grenzschichterneuerung)
+        //   f3 = 100% → −2.5°C  (maximale Grenzschichterneuerung, volle Transpiration)
+        //   Funktioniert ohne Sonderfall für PWM (0–100%) und An/Aus (0 oder 100%)
+        //
+        // 0.03 : thermischer Gradient pro cm Höhendiff. (gering wegen aktiver Durchmischung durch Downwash)
+
+        if (f3Pct < 0.0f)   f3Pct = 0.0f;
+        if (f3Pct > 100.0f) f3Pct = 100.0f;
+        const float transpCooling = 0.5f + (f3Pct / 100.0f) * 2.0f;
+
+        float offset = (pLed01 * 1.8f) - transpCooling + (deltaH_cm * 0.03f);
+
         // Plausibilitätsbegrenzung zum Schutz vor ToF-Fehlmessungen
         constexpr float MIN_OFFSET = -3.0f;
         constexpr float MAX_OFFSET =  4.0f;
