@@ -108,4 +108,34 @@ namespace vpd_calc
         double dew = (B * alpha) / (A - alpha);
         return dew;
     }
+
+    // --- Leaf-VPD ---
+
+    float computeLeafTempOffset(float pLed01, float deltaH_cm)
+    {
+        // T_leaf = T_air + (P_led × 1.8) - 2.5 + (ΔH × 0.03)
+        // Der T_air-Term wird in computeLeafVpd addiert; hier wird nur der Offset zurückgegeben.
+        // Konstanten: 1.8 = Strahlungswärme + LED-Downwash (50W), -2.5 = Transpirationskühlung,
+        // 0.03°C/cm = thermischer Gradient (gering wegen aktiver Durchmischung).
+        float offset = (pLed01 * 1.8f) - 2.5f + (deltaH_cm * 0.03f);
+        // Plausibilitätsbegrenzung zum Schutz vor ToF-Fehlmessungen
+        constexpr float MIN_OFFSET = -3.0f;
+        constexpr float MAX_OFFSET =  4.0f;
+        if (offset < MIN_OFFSET) offset = MIN_OFFSET;
+        if (offset > MAX_OFFSET) offset = MAX_OFFSET;
+        return offset;
+    }
+
+    double computeLeafVpd(double tAir, double relHumidity, float tLeafOffset)
+    {
+        // Sättigungsdampfdruck an der Blattoberfläche (Triebkraft der Transpiration)
+        double svpLeaf = computeSaturationVapourPressure(tAir + (double)tLeafOffset);
+        // Aktueller Dampfdruck der Luft: SVP(T_air) × RH/100
+        double svpAir  = computeSaturationVapourPressure(tAir);
+        if (relHumidity < 0.0) relHumidity = 0.0;
+        if (relHumidity > 100.0) relHumidity = 100.0;
+        double avp = svpAir * (relHumidity / 100.0);
+        double vpd = svpLeaf - avp;
+        return (vpd > 0.0) ? vpd : 0.0;
+    }
 } // namespace vpd_calc

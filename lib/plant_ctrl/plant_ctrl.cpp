@@ -12,6 +12,8 @@
 using namespace plant_ctrl;
 using vpd_calc::computeVpd;
 using vpd_calc::computeDewPoint;
+using vpd_calc::computeLeafTempOffset;
+using vpd_calc::computeLeafVpd;
 
 static inline float midpoint(float a, float b) { return (a + b) * 0.5f; }
 
@@ -359,7 +361,28 @@ bool PlantCtrl::update() {
     vpdIn_ = NAN; return true;
   }
 
-  vpdIn_ = computeVpd(tIn_, rhIn_);
+  // --- Leaf-VPD: geschätzte Blatttemperatur anhand LED-Intensität, Canopy-Position und Sensor-Höhe ---
+  {
+    bool leafVpdValid = false;
+    if (lastTofMm_ > 0 && step_ != nullptr && (cabinetHeight_ == 80 || cabinetHeight_ == 100)) {
+      const int cabinetInnerMm = (cabinetHeight_ == 80) ? 760 : 960;
+      const float stepperMm  = step_->status().position_mm;
+      const float canopyMm   = (float)cabinetInnerMm - stepperMm - 35.0f - (float)lastTofMm_;
+      const float hCanopyCm  = canopyMm / 10.0f;
+      const float hSensCm    = (float)(cabinetInnerMm - 420) / 10.0f; // Sensor 42cm von Decke
+      const float pLed01     = currentLedPercentEffective() / 100.0f;
+      hCanopyCm_   = hCanopyCm;
+      tLeafOffset_ = computeLeafTempOffset(pLed01, hCanopyCm - hSensCm);
+      vpdIn_       = computeLeafVpd(tIn_, rhIn_, tLeafOffset_);
+      leafVpdValid = true;
+    }
+    if (!leafVpdValid) {
+      // Fallback: klassischer Air-VPD (kein ToF-Signal oder Boxhöhe nicht konfiguriert)
+      tLeafOffset_ = 0.0f;
+      hCanopyCm_   = -1.0f;
+      vpdIn_       = computeVpd(tIn_, rhIn_);
+    }
+  }
   dpIn_  = computeDewPoint(tIn_, rhIn_);
   dpOut_ = computeDewPoint(tOut_, rhOut_);
   if (isnan(vpdFilt_)) vpdFilt_ = vpdIn_;
@@ -551,8 +574,9 @@ bool PlantCtrl::update() {
   fanCmd = limitRate(fanCmd, lastFanOut_, dt_s);
 
   if (lumina::debug::ENABLE_VPD_DEBUG && (now % 2000 < 50)) {
-    Serial.printf("[VPD] In:%.2f Filt:%.2f Tgt:%.2f | Fan:%.1f%% (P:%.1f I:%.1f) | RH:%.1f%% T:%.1fC | HP:%d Panic:%d Block:%d\n",
-                  vpdIn_, vpdFilt_, vpdTarget, fanCmd, pTerm, iTermFan_, rhIn_, tIn_,
+    Serial.printf("[VPD] Air:%.2f Leaf:%.2f(Ofs:%.2f Can:%.1fcm) Filt:%.2f Tgt:%.2f | Fan:%.1f%% (P:%.1f I:%.1f) | RH:%.1f%% T:%.1fC | HP:%d Panic:%d Block:%d\n",
+                  computeVpd(tIn_, rhIn_), vpdIn_, tLeafOffset_, hCanopyCm_,
+                  vpdFilt_, vpdTarget, fanCmd, pTerm, iTermFan_, rhIn_, tIn_,
                   humidityPriorityActive_, moisturePanic, blockActive);
   }
 

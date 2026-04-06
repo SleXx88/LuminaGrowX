@@ -85,5 +85,30 @@ namespace vpd_calc
      * relativer Luftfeuchtigkeit. Verwendet eine Magnus-Approximation (siehe Forschungsdatei).
      */
     double computeDewPoint(double tempC, double relHumidity);
+
+    // --- Leaf-VPD ---
+
+    /**
+     * Schätzt den Temperatur-Offset der Blattoberfläche gegenüber der Lufttemperatur.
+     * Berücksichtigt LED-Strahlungswärme/-Downwash, Transpirationskühlung und den
+     * thermischen Gradienten zwischen Sensor und Pflanzenspitze.
+     *
+     * @param pLed01     LED-Dimmfaktor (0.0 = aus, 1.0 = Vollleistung)
+     * @param deltaH_cm  Höhendifferenz Canopy minus Sensor in cm (positiv = Canopy höher als Sensor)
+     * @return           Temperatur-Offset in °C, begrenzt auf [-3.0, +4.0] als Plausibilitätsschutz
+     */
+    float computeLeafTempOffset(float pLed01, float deltaH_cm);
+
+    /**
+     * Berechnet den Leaf-VPD in kPa basierend auf der geschätzten Blatttemperatur.
+     * Physikalisch korrekte Formel: VPD_leaf = SVP(T_leaf) - AVP
+     * wobei AVP = SVP(T_air) × RH/100 der aktuelle Dampfdruck der Luft ist.
+     *
+     * @param tAir         Lufttemperatur in °C (vom Sensor)
+     * @param relHumidity  Relative Luftfeuchtigkeit in % (0–100)
+     * @param tLeafOffset  Blatttemperatur-Offset in °C (Ergebnis von computeLeafTempOffset)
+     * @return             Leaf-VPD in kPa (>= 0)
+     */
+    double computeLeafVpd(double tAir, double relHumidity, float tLeafOffset);
 } // namespace vpd_calc
 

@@ -121,6 +121,10 @@ public:
   void  setGlobalFanCirc(float pct) { globalFanCirc_ = clamp01(pct); }
   float getGlobalFanCirc() const { return globalFanCirc_; }
 
+  // Korpus-Höhe für Leaf-VPD-Berechnung (80 oder 100 cm)
+  void     setCabinetHeight(uint16_t cm) { cabinetHeight_ = cm; }
+  uint16_t getCabinetHeight() const      { return cabinetHeight_; }
+
   // Temperaturschutz
   void setMaxTemperature(float tempC);
   void setOverTempReduction(float pct_points);
@@ -301,6 +305,11 @@ private:
   double tIn_ = NAN, rhIn_ = NAN, vpdIn_ = NAN, dpIn_ = NAN;
   double tOut_ = NAN, rhOut_ = NAN, dpOut_ = NAN;
   double vpdFilt_ = NAN, prevTIn_ = NAN, prevRhIn_ = NAN;
+
+  // --- Leaf-VPD ---
+  uint16_t cabinetHeight_ = 80;   // Korpus-Höhe in cm (80 oder 100), via setCabinetHeight()
+  float    tLeafOffset_   = 0.0f; // Letzter berechneter Blatttemperatur-Offset in °C (für Debug)
+  float    hCanopyCm_     = -1.0f; // Geschätzte Canopy-Höhe vom Boden in cm (-1 = unbekannt)
 
   float  ledOut_ = 0.0f, fanOut_ = 0.0f, lastFanOut_ = 0.0f;
   float  ledApplied_ = NAN; // zuletzt an den DAC geschrieben

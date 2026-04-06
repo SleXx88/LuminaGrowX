@@ -72,7 +72,7 @@ bool WebCtrl::loadAppCfg(AppCfg& out) {
   out.legalMode          = prefs.getBool("legalMode", true);
   prefs.end();
   app_ = out;
-  if (ctrl_) ctrl_->setGlobalFanCirc(out.fanCirc);
+  if (ctrl_) { ctrl_->setGlobalFanCirc(out.fanCirc); ctrl_->setCabinetHeight(out.cabinetHeight); }
   return true;
 }
 bool WebCtrl::saveAppCfg(const AppCfg& c) {
@@ -90,7 +90,7 @@ bool WebCtrl::saveAppCfg(const AppCfg& c) {
   prefs.putBool("legalMode", c.legalMode);
   prefs.end();
   app_ = c;
-  if (ctrl_) ctrl_->setGlobalFanCirc(c.fanCirc);
+  if (ctrl_) { ctrl_->setGlobalFanCirc(c.fanCirc); ctrl_->setCabinetHeight(c.cabinetHeight); }
   Serial.printf("[WEB] App config saved (Name: %s, FanCirc: %.1f%%, Cabinet: %dcm)\n", c.name.c_str(), c.fanCirc, c.cabinetHeight);
   return true;
 }
