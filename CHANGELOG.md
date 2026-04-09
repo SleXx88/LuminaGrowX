@@ -2,8 +2,11 @@
 
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
-## [V1.3.1] - 2026-04-06
+## [V1.3.2] - 2026-04-09
+### Neue Funktionen
+*   **RTC Datum & Uhrzeit in den Einstellungen:** Im Tab „System" gibt es jetzt einen neuen Abschnitt „Datum und Uhrzeit". Dort wird die aktuelle RTC-Zeit angezeigt und kann auf zwei Wegen gesetzt werden: automatisch per NTP-Zeitserver (erfordert aktive WLAN-Verbindung) oder manuell über eine Datums-/Uhrzeiteingabe (lokale Zeit, z. B. MEZ/MESZ). Die Anzeige lässt sich per Refresh-Button jederzeit aktualisieren.
 
+## [V1.3.1] - 2026-04-06
 ### Neue Funktionen
 *   **Leaf-VPD statt Air-VPD:** Die VPD-Berechnung verwendet ab sofort die geschätzte Blattoberflächentemperatur statt der reinen Lufttemperatur. Dafür wird ein Temperatur-Offset für das Blatt berechnet, der LED-Strahlungswärme (inkl. LED-eigener Downwash-Lüfter), aktive Transpirationskühlung sowie den thermischen Gradienten zwischen Sensor und Pflanzenspitze berücksichtigt. Die verwendete Formel: `T_leaf = T_air + (P_led × 1.8) − transpCooling + (ΔH × 0.03)`.
 *   **Umluft-Lüfter in Leaf-VPD integriert:** Der Umluft-Lüfter (LED) beeinflusst die Transpirationskühlung und wird jetzt direkt in der Leaf-VPD-Berechnung berücksichtigt. Ohne aktive Umluft bleibt die feuchte Grenzschicht um das Blatt erhalten und die Transpiration sinkt stark — das Blatt ist deutlich wärmer. Die Transpirationskühlung wird lüfterabhängig berechnet: `transpCooling = 0.5 + (f3Pct / 100) × 2.0`, von −0.5 °C (Lüfter aus) bis −2.5 °C (Vollast). Funktioniert sowohl für PWM-Regelung (mit LC-Filter) als auch für reinen An/Aus-Betrieb.

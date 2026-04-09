@@ -861,6 +861,25 @@ void WebCtrl::setupRoutes_() {
              bool ok=false; if (rtc_ && !doc["time"].isNull()) ok = rtc_->writeTimeFromString(String((const char*)doc["time"]));
              JsonDocument resp; resp["ok"]=ok; String out; serializeJson(resp, out); req->send(ok?200:500, "application/json", out);
            });
+  // RTC: aktuelle Zeit lesen
+  http_.on("/api/rtc/get", HTTP_GET, [this](AsyncWebServerRequest* req){
+    JsonDocument resp;
+    resp["ok"] = rtc_ && rtcPresent_;
+    resp["time"] = (rtc_ && rtcPresent_) ? rtc_->readTimeString() : String("");
+    String out; serializeJson(resp, out); req->send(200, "application/json", out);
+  });
+  // RTC: Synchronisierung aus NTP (Systemzeit muss valide sein)
+  http_.on("/api/rtc/sync", HTTP_POST, [this](AsyncWebServerRequest* req){
+    bool ok = false;
+    if (rtc_ && rtcPresent_) {
+      time_t now = time(nullptr);
+      if (now > 1700000000UL) { // Systemzeit muss valide (nach 2023) sein
+        ok = syncRTCFromSystem_();
+      }
+    }
+    JsonDocument resp; resp["ok"] = ok;
+    String out; serializeJson(resp, out); req->send(ok ? 200 : 503, "application/json", out);
+  });
   // ToF calibration: starts background task, returns immediately (non-blocking)
   http_.on("/api/tof/calibrate", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
            [this](AsyncWebServerRequest* req, uint8_t*, size_t, size_t, size_t){

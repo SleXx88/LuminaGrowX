@@ -258,6 +258,36 @@
 
           <!-- TAB 4: System -->
           <div class="settings-panel" id="spanel-system">
+
+            <h3 class="settings-section-title">Datum und Uhrzeit</h3>
+            <div class="config-block" style="border-left: 3px solid var(--accent);">
+              <div style="margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                <span style="font-size: 0.8rem; color: var(--text-dim);">Aktuelle RTC-Zeit:</span>
+                <span id="rtcCurrentTime" style="font-family: monospace; font-size: 0.9rem; background: rgba(255,255,255,0.06); padding: 0.2rem 0.6rem; border-radius: var(--radius);">Lade…</span>
+                <button type="button" id="btnRtcRefresh" class="outline" style="font-size: 0.72rem !important; padding: 0.2rem 0.55rem !important; margin: 0 !important;">↻</button>
+              </div>
+
+              <!-- Automatisch per NTP -->
+              <p style="font-size: 0.82rem; margin-bottom: 0.4rem; font-weight: 600;">Automatisch über Zeitserver (NTP)</p>
+              <p style="font-size: 0.8rem; color: var(--text-dim); margin-bottom: 0.65rem;">Synchronisiert die RTC-Uhr mit der lokalen Zeit über das Internet. Erfordert aktive WLAN-Verbindung.</p>
+              <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem;">
+                <button type="button" id="btnRtcNtp" class="primary" style="margin: 0;">Zeit per NTP setzen</button>
+                <span id="rtcNtpStatus" style="font-size: 0.78rem; color: var(--text-dim);"></span>
+              </div>
+
+              <!-- Manuell -->
+              <p style="font-size: 0.82rem; margin-bottom: 0.4rem; font-weight: 600;">Manuell einstellen</p>
+              <p style="font-size: 0.8rem; color: var(--text-dim); margin-bottom: 0.65rem;">Datum und Uhrzeit direkt eingeben (lokale Zeit, z.B. MEZ / MESZ).</p>
+              <div style="display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap;">
+                <div style="flex: 1; min-width: 180px;">
+                  <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">Datum &amp; Uhrzeit</label>
+                  <input type="datetime-local" id="rtcManualInput" style="margin: 0; width: 100%;" />
+                </div>
+                <button type="button" id="btnRtcManual" class="outline" style="margin: 0;">Manuell setzen</button>
+                <span id="rtcManualStatus" style="font-size: 0.78rem; color: var(--text-dim); align-self: center;"></span>
+              </div>
+            </div>
+
             <h3 class="settings-section-title">Einrichtung</h3>
             <div class="config-block" style="border-left: 3px solid var(--accent);">
               <p style="margin-bottom: 0.75rem;">Starte den <strong>Inbetriebnahme Assistenten</strong> neu, um die Growbox in einem neuen WLAN anzumelden oder Hardware-Komponenten (ToF-Abstand, RTC-Uhrzeit) erneut zu kalibrieren.</p>
@@ -701,6 +731,64 @@
         showToast('MQTT Einstellungen gespeichert');
       } catch(e) { showToast('Fehler: ' + e.message); }
     });
+    // --- RTC Datum & Uhrzeit ---
+    async function loadRtcTime() {
+      try {
+        const d = await fetchJSON('/api/rtc/get');
+        $('rtcCurrentTime').textContent = d.ok ? d.time : '(kein RTC)';
+      } catch(e) { $('rtcCurrentTime').textContent = 'Fehler'; }
+    }
+    $('btnRtcRefresh').addEventListener('click', loadRtcTime);
+
+    $('btnRtcNtp').addEventListener('click', async () => {
+      const st = $('rtcNtpStatus');
+      st.textContent = 'Synchronisiere…'; st.style.color = 'var(--text-dim)';
+      try {
+        const r = await fetch('/api/rtc/sync', { method: 'POST' });
+        const d = await r.json();
+        if (d.ok) {
+          st.textContent = '✓ Erfolgreich synchronisiert'; st.style.color = 'var(--ok)';
+          await loadRtcTime();
+        } else {
+          st.textContent = '✗ Fehler – WLAN/NTP verfügbar?'; st.style.color = 'var(--err)';
+        }
+      } catch(e) { st.textContent = '✗ Verbindungsfehler'; st.style.color = 'var(--err)'; }
+      setTimeout(() => { st.textContent = ''; }, 5000);
+    });
+
+    $('btnRtcManual').addEventListener('click', async () => {
+      const inp = $('rtcManualInput');
+      const st  = $('rtcManualStatus');
+      if (!inp.value) { st.textContent = 'Bitte Datum & Uhrzeit eingeben'; st.style.color = 'var(--err)'; return; }
+      // datetime-local gibt "YYYY-MM-DDTHH:MM" → umwandeln in "DD-MM-YYYY HH-MM-00"
+      const dt = new Date(inp.value);
+      const pad = n => String(n).padStart(2, '0');
+      const timeStr = `${pad(dt.getDate())}-${pad(dt.getMonth()+1)}-${dt.getFullYear()} ${pad(dt.getHours())}-${pad(dt.getMinutes())}-00`;
+      st.textContent = 'Sende…'; st.style.color = 'var(--text-dim)';
+      try {
+        const r = await fetch('/api/rtc/set', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ time: timeStr }) });
+        const d = await r.json();
+        if (d.ok) {
+          st.textContent = '✓ Zeit gesetzt'; st.style.color = 'var(--ok)';
+          await loadRtcTime();
+        } else {
+          st.textContent = '✗ Fehler beim Schreiben'; st.style.color = 'var(--err)';
+        }
+      } catch(e) { st.textContent = '✗ Verbindungsfehler'; st.style.color = 'var(--err)'; }
+      setTimeout(() => { st.textContent = ''; }, 5000);
+    });
+
+    // Manuelle Eingabe vorausfüllen mit aktueller lokaler Zeit
+    (function prefillDatetime() {
+      const inp = $('rtcManualInput');
+      if (!inp) return;
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      inp.value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    })();
+
+    loadRtcTime();
+
     $('btnSetup').addEventListener('click', () => { $('dlgSetupConfirm').showModal(); });
     $('btnConfirmSetupRun').addEventListener('click', async () => {
       $('dlgSetupConfirm').close();
