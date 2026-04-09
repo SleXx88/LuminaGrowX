@@ -12,6 +12,7 @@
 #include <time.h>
 #include <sys/time.h>
 #include <nvs_flash.h>
+#include <Preferences.h>
 
 #include <Wire.h>
 #include "sht41_ctrl.h"
@@ -75,6 +76,60 @@ static bool g_setupMode = false;
 
 static inline bool approxEq(float a, float b, float eps = 0.02f) {
   return fabsf(a - b) <= eps;
+}
+
+// --- Telemetrie ---
+static String getTelemetryId() {
+  Preferences prefs;
+  prefs.begin("telemetry", false);
+  String id = prefs.getString("device_id", "");
+  if (id == "") {
+    const char* chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    for (int i = 0; i < 16; i++) {
+      id += chars[esp_random() % 62];
+    }
+    prefs.putString("device_id", id);
+  }
+  prefs.end();
+  return id;
+}
+
+static void sendTelemetryPing() {
+  Serial.println(F("[Telemetrie] Starte Ping-Routine..."));
+  String id = getTelemetryId();
+  
+  // Metriken sammeln
+  float uptime_h = millis() / 3600000.0f; // Uptime in Stunden
+  int rssi = WiFi.RSSI(); // WLAN Signalstärke
+  float chip_temp = temperatureRead(); // Interne ESP32 Temperatur
+  uint32_t free_heap = ESP.getFreeHeap(); // Freier RAM
+  
+  // Box-Größe aus dem App-Config auslesen (NVS namespace "app", key "cabinet")
+  Preferences prefs;
+  int box_size = 0;
+
+  if (prefs.begin("app", true)) {
+    box_size = (int)prefs.getUInt("cabinet", 0);
+    prefs.end();
+  }
+
+  // WICHTIG: Ersetze diese URL mit deiner echten Cloudflare Worker URL
+  String url = "https://lisapro-telemetry.teske1988.workers.dev/ping?";
+  url += "id=" + id + "&fw=" + String(FW_VERSION) + "&up=" + String(uptime_h, 2);
+  url += "&rssi=" + String(rssi) + "&temp=" + String(chip_temp, 1) + "&heap=" + String(free_heap) + "&box=" + String(box_size);
+  
+  Serial.print(F("[Telemetrie] Sende Request an: "));
+  Serial.println(url);
+
+  HTTPClient http;
+  http.begin(url);
+  int httpCode = http.GET();
+  if (httpCode > 0) {
+    Serial.printf("[Telemetrie] Ping gesendet. OK (%d)\n", httpCode);
+  } else {
+    Serial.printf("[Telemetrie] Ping fehlgeschlagen: %s\n", http.errorToString(httpCode).c_str());
+  }
+  http.end();
 }
 
 static void recoverI2C(int sdaPin, int sclPin) {
@@ -416,6 +471,23 @@ void loop()
   if (g_setupMode) {
     web.loop();
     return;
+  }
+
+  // --- Telemetrie Ping (1x nach Boot sobald WiFi bereit, dann alle 24h) ---
+  static unsigned long lastTelemetryMs = 0;
+  static bool telemetrySentThisBoot = false;
+  if (WiFi.status() == WL_CONNECTED) {
+    if (!telemetrySentThisBoot) {
+      // Boot-Ping: sobald WiFi steht (mind. 10s Uptime, damit Stack stabil)
+      if (now > 10000) {
+        sendTelemetryPing();
+        telemetrySentThisBoot = true;
+        lastTelemetryMs = now;
+      }
+    } else if (now - lastTelemetryMs >= 86400000UL) { // Alle 24 Stunden
+      sendTelemetryPing();
+      lastTelemetryMs = now;
+    }
   }
 
   // Regelung nur laufen lassen, wenn kritische Sensoren OK
