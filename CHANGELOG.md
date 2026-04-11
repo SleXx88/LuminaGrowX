@@ -2,6 +2,10 @@
 
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
+## [V1.3.3] - 2026-04-11
+### Neue Funktionen
+*   **Geänderter Grow-Ablauf:** Anpassungen der Steuerungsparameter für den Automatik-Betrieb.
+
 ## [V1.3.2] - 2026-04-09
 ### Neue Funktionen
 *   **RTC Datum & Uhrzeit in den Einstellungen:** Im Tab „System" gibt es jetzt einen neuen Abschnitt „Datum und Uhrzeit". Dort wird die aktuelle RTC-Zeit angezeigt und kann auf zwei Wegen gesetzt werden: automatisch per NTP-Zeitserver (erfordert aktive WLAN-Verbindung) oder manuell über eine Datums-/Uhrzeiteingabe (lokale Zeit, z. B. MEZ/MESZ). Die Anzeige lässt sich per Refresh-Button jederzeit aktualisieren.
