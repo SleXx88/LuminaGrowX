@@ -55,6 +55,10 @@ void FanCtrl::setPercent(float percent) {
   if (percent < 0) percent = 0;
   if (percent > 100) percent = 100;
 
+  // Values in (0, 1) produce effective PWM below minPercent — fan won't start reliably
+  // and a spinning fan may keep running via hysteresis. Snap to 0 for clean off behaviour.
+  if (percent > 0.0f && percent < 1.0f) percent = 0.0f;
+
   // Store the user-requested percent (0..100)
   currentPercent_ = percent;
 

@@ -1076,7 +1076,7 @@
         $("phSunsetMin").value = s.sunsetMin || 20;
         $("phVpdMin").value = s.vpdMin || 0.8;
         $("phVpdMax").value = s.vpdMax || 1.2;
-        $("phFanExhMin").value = s.fanExhaustMin || 20;
+        $("phFanExhMin").value = s.fanExhaustMin ?? 20;
         $("phFanExhMax").value = s.fanExhaustMax || 100;
         
         updateLightOffDisplay();
@@ -1107,7 +1107,7 @@
         p.settings.sunsetMin = parseInt($("phSunsetMin").value) || 20;
         p.settings.vpdMin = parseFloat($("phVpdMin").value) || 0.5;
         p.settings.vpdMax = parseFloat($("phVpdMax").value) || 1.0;
-        p.settings.fanExhaustMin = parseFloat($("phFanExhMin").value) || 20;
+        { const v = parseFloat($("phFanExhMin").value); p.settings.fanExhaustMin = isNaN(v) ? 20 : v; }
         p.settings.fanExhaustMax = parseFloat($("phFanExhMax").value) || 100;
 
         try {

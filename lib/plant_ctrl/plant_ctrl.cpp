@@ -396,9 +396,10 @@ bool PlantCtrl::update() {
     if (led_ && (isnan(ledApplied_) || fabsf(ledOut_ - targetLed) > 0.1f)) { ledOut_ = targetLed; ledApplied_ = targetLed; led_->setPercent(targetLed); }
     if (fanOut_ != 0.0f) {
       fanOut_ = 0.0f; lastFanOut_ = 0.0f;
-      if (fan_) fan_->setPercent(0.0f); if (fan2_) fan2_->setPercent(0.0f); if (fan3_) fan3_->setPercent(0.0f);
+      if (fan_) fan_->setPercent(0.0f); if (fan2_) fan2_->setPercent(0.0f);
     }
-    if (!lastDoorClosed_ && doorActions_.pumpOff) { int pPin = lumina::pins::PUMP_EN; if (pPin >= 0) digitalWrite(pPin, LOW); }
+    if (fan3_) fan3_->setPercent(0.0f);
+    if (lumina::pins::PUMP_EN >= 0) digitalWrite(lumina::pins::PUMP_EN, LOW);
     distanceTick_(now); return true;
   }
 
@@ -540,17 +541,18 @@ bool PlantCtrl::update() {
     // auf Minimum zurückfährt sobald VPD wieder im Zielbereich liegt.
     float iDelta;
     if (fabsf(e) < 1e-6f) {
-      // Totband: exponentieller Zerfall (iTermFan_ * decay_rate * dt)
+      // Totband: I-Term immer zerfallen lassen, kein Anti-Windup (clamp unten verhindert < 0)
       iDelta = -iTermFan_ * iDecayRate_ * dt_s;
+      iTermFan_ += iDelta;
     } else {
       iDelta = -kiFan_ * e * dt_s;
+      const float fanRaw = baseFan + iTermFan_ + pTerm + iDelta;
+      const float fanClamped = clamp(fanRaw, baseFan, fanMaxEff);
+      // Anti-Windup: nur bei aktivem Integrieren (nicht im Totband)
+      const bool atMax = (fanClamped >= fanMaxEff - 0.1f) && (iDelta > 0);
+      const bool atMin = (fanClamped <= baseFan   + 0.1f) && (iDelta < 0);
+      if (!atMax && !atMin) iTermFan_ += iDelta;
     }
-    const float fanRaw = baseFan + iTermFan_ + pTerm + iDelta;
-    const float fanClamped = clamp(fanRaw, baseFan, fanMaxEff);
-    // Anti-Windup: I nur akkumulieren wenn kein Clamp-Sättigung in Richtung des Fehlers
-    const bool atMax = (fanClamped >= fanMaxEff - 0.1f) && (iDelta > 0);
-    const bool atMin = (fanClamped <= baseFan   + 0.1f) && (iDelta < 0);
-    if (!atMax && !atMin) iTermFan_ += iDelta;
     iTermFan_ = clamp(iTermFan_, 0.0f, fanMaxEff - baseFan);
 
     fanCmd = clamp(baseFan + iTermFan_ + pTerm, baseFan, fanMaxEff);
