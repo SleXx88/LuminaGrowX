@@ -107,6 +107,13 @@ public:
   bool saveOffset();
   bool loadOffset();
 
+  // --- Skalierungsfaktor-Kalibrierung (multiplikativ) ---
+  // Kompensiert die abstandsabhängige Überschätzung durch Blattwerk (Öffnungswinkel des Sensors).
+  // K = tatsächlicher_Abstand / gemessener_Abstand  (typisch < 1,0 bei Pflanzenmessungen)
+  // Angewandt als: corrected = (int)(raw * _scaleFactor) - _offsetMm
+  void  setScaleFactor(float k) { _scaleFactor = (k > 0.1f && k <= 2.0f) ? k : 1.0f; }
+  float scaleFactor() const { return _scaleFactor; }
+
 private:
   // --- Helferfunktionen zum Lesen/Schreiben über I²C ---
   uint8_t  r8(uint8_t reg);
@@ -182,7 +189,8 @@ private:
   uint16_t _minCm;     // minimale Messdistanz in cm
   uint8_t  _stopVar;   // interner Wert aus Sensor-Init
   uint32_t _timingBudgetUs; // gespeichertes Timing-Budget
-  int16_t  _offsetMm = 0; // optionaler Offset für Kalibrierung
+  int16_t  _offsetMm = 0;    // optionaler Offset für Kalibrierung
+  float    _scaleFactor = 1.0f; // Skalierungsfaktor für abstandsabhängige Korrektur
   int _lastMm = -1;  // Letzter gelesener Wert (für non-blocking)
   uint8_t  _errorCount = 0;    // Zähler für aufeinanderfolgende I2C-Fehler
   uint32_t _lastSuccessMs = 0; // Zeitstempel der letzten erfolgreichen Messung

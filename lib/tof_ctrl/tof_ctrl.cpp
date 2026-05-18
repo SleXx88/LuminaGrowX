@@ -548,6 +548,8 @@ int ToFCtrl::readRawMm() {
     if (range > 8000) {
        _lastMm = (int)_maxCm * 10 + 100; // Als out of range markieren
     } else {
+      // Skalierungsfaktor anwenden (kompensiert abstandsabhängige Überschätzung bei Blattwerk)
+      if (_scaleFactor != 1.0f) mm = (int)((float)mm * _scaleFactor);
       // Software-Offset anwenden
       mm -= _offsetMm;
       _lastMm = mm;

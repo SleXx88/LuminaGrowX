@@ -374,15 +374,17 @@ bool WebCtrl::saveStepperCfg(const StepperCfg& c) {
 bool WebCtrl::loadTofCfg(ToFCfg& out) {
     Preferences prefs;
     if (!prefs.begin(NVS_TOF, true)) return false;
-    out.offset_mm = (int16_t)prefs.getShort("offset_mm", 0);
+    out.offset_mm   = (int16_t)prefs.getShort("offset_mm", 0);
+    out.scale_factor = prefs.getFloat("scale_f", 1.0f);
     prefs.end();
-    tof_cfg_ = out; 
+    tof_cfg_ = out;
     return true;
 }
 bool WebCtrl::saveTofCfg(const ToFCfg& c) {
     Preferences prefs;
     if (!prefs.begin(NVS_TOF, false)) return false;
     prefs.putShort("offset_mm", (int16_t)c.offset_mm);
+    prefs.putFloat("scale_f", c.scale_factor);
     prefs.end();
     return true;
 }
@@ -696,6 +698,7 @@ void WebCtrl::setHardware(GP8211Ctrl* dac, FanCtrl* fan, FanCtrl* fan2, FanCtrl*
   if (tof_) {
       // Apply loaded config (NVS)
       tof_->setOffsetMm(tof_cfg_.offset_mm);
+      tof_->setScaleFactor(tof_cfg_.scale_factor);
   }
 }
 
@@ -910,6 +913,21 @@ void WebCtrl::setupRoutes_() {
     String out; serializeJson(resp, out);
     req->send(200, "application/json", out);
   });
+  // Skalierungsfaktor setzen (kompensiert abstandsabhängige Überschätzung bei Blattwerk)
+  http_.on("/api/tof/scale", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
+    [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t) {
+      if (!tof_) { req->send(503, "application/json", "{\"error\":\"no tof\"}"); return; }
+      JsonDocument doc;
+      if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
+      float k = doc["scale"] | 0.0f;
+      if (k < 0.1f || k > 2.0f) { req->send(400, "application/json", "{\"error\":\"scale out of range\"}"); return; }
+      tof_->setScaleFactor(k);
+      tof_cfg_.scale_factor = k;
+      bool ok = saveTofCfg(tof_cfg_);
+      Serial.printf("[WEB] ToF Skalierungsfaktor gesetzt: %.4f\n", k);
+      JsonDocument resp; resp["ok"] = ok; resp["scale"] = k;
+      String out; serializeJson(resp, out); req->send(ok ? 200 : 500, "application/json", out);
+    });
   http_.on("/api/dac", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
            [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
              JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
@@ -1703,6 +1721,7 @@ void WebCtrl::addModulesStatusToJson_(JsonVariant doc) {
 
 void WebCtrl::addTofDataToJson_(JsonVariant doc) {
   doc["tof_offset"] = tof_cfg_.offset_mm;
+  doc["tof_scale"]  = tof_cfg_.scale_factor;
   doc["tof_led_offset"] = lumina::plant::TOF_LED_OFFSET_MM;
   if (ctrl_) {
     int raw = ctrl_->lastTofMm();
@@ -2398,8 +2417,10 @@ void WebCtrl::wifiConnectTask_(void* arg) {
 
 void WebCtrl::tofCalibTaskRun_() {
   int measured = -1;
-  int16_t prevOff = tof_->getOffsetMm();
+  int16_t prevOff   = tof_->getOffsetMm();
+  float   prevScale = tof_->scaleFactor();
   tof_->setOffsetMm(0);
+  tof_->setScaleFactor(1.0f); // Flat-Target hat keinen Blattwerk-Fehler → Scale deaktivieren
   tof_->reinit();
   vTaskDelay(pdMS_TO_TICKS(150));
   for (int attempt = 0; attempt < 5 && measured < 0; ++attempt) {
@@ -2413,6 +2434,7 @@ void WebCtrl::tofCalibTaskRun_() {
   if (measured >= 0) {
     int off = measured - lumina::calib::TOF_CAL_TARGET_MM;
     tof_->setOffsetMm((int16_t)off);
+    tof_->setScaleFactor(prevScale); // Scale nach Kalibrierung wiederherstellen
     tof_cfg_.offset_mm = (int16_t)off;
     bool saved = saveTofCfg(tof_cfg_);
     if (saved) Serial.printf("[WEB] ToF Offset kalibriert und in NVS gespeichert: %d mm\n", off);
@@ -2421,6 +2443,7 @@ void WebCtrl::tofCalibTaskRun_() {
     tofCalibState_ = saved ? TofCalibState::done : TofCalibState::error;
   } else {
     tof_->setOffsetMm(prevOff);
+    tof_->setScaleFactor(prevScale); // Scale auch im Fehlerfall wiederherstellen
     tofCalibMeasured_ = -1;
     tofCalibState_ = TofCalibState::error;
   }

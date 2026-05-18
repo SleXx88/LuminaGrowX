@@ -288,6 +288,47 @@
               </div>
             </div>
 
+            <h3 class="settings-section-title">Abstandskorrektur (ToF)</h3>
+            <div class="config-block">
+              <p style="font-size:0.82rem; color:var(--text-dim); margin:0 0 0.5rem 0;">
+                <strong>Optional.</strong> Der ~25°-Öffnungswinkel des ToF-Sensors kann bei größeren Abständen zu
+                Überschätzungen führen, weil Blätter auf verschiedenen Tiefen reflektieren.
+                Mit einem Skalierungsfaktor K&nbsp;=&nbsp;tatsächlich&nbsp;/&nbsp;gemessen lässt sich das grob kompensieren.
+              </p>
+              <div style="background:rgba(255,200,0,0.08); border-left:3px solid #ca8a04; border-radius:6px; padding:0.5rem 0.75rem; font-size:0.78rem; color:var(--text-dim); margin-bottom:0.75rem;">
+                <strong style="color:#ca8a04;">Hinweis:</strong> Dies ist eine <em>Näherungskorrektur</em>. Je nach Wachstumsphase
+                und Blattwerk-Dichte kann der tatsächliche Fehler variieren – die Kalibrierung in der Blüte gilt nicht
+                zwingend für den Keimling. Empfehlung: Wert einmalig in der Phase setzen, in der Genauigkeit am wichtigsten ist,
+                und nur bei <strong>pausiertem Grow</strong> oder außerhalb des Grows kalibrieren.<br>
+                Aktueller Faktor: <strong id="tofScaleVal">–</strong>
+                <span id="tofScaleGrowWarn" style="display:none; margin-left:0.5rem; color:#ef4444;">&mdash; Grow aktiv, Änderung nicht empfohlen</span>
+              </div>
+              <div id="tofPanelLiftWarn" style="display:none; background:rgba(239,68,68,0.08); border-left:3px solid #ef4444; border-radius:6px; padding:0.5rem 0.75rem; font-size:0.78rem; color:var(--text-dim); margin-bottom:0.5rem;">
+                <strong style="color:#ef4444;">Panel angehoben!</strong>
+                Der Sensor befindet sich aktuell 10&thinsp;cm h&ouml;her als die Betriebsposition &ndash; eine Kalibrierung in dieser Lage w&auml;re ungenau.
+                Vorgehen: <strong>1.</strong> T&uuml;r schlie&szlig;en (LED f&auml;hrt automatisch zur&uuml;ck auf Sollposition).
+                <strong>2.</strong> Tür-Aktion &bdquo;Panel anheben&ldquo; unter <em>Einstellungen &rarr; T&uuml;r-Aktionen</em> deaktivieren.
+                <strong>3.</strong> T&uuml;r erneut &ouml;ffnen (LED bleibt jetzt auf Sollposition).
+                <strong>4.</strong> Abstand messen und hier kalibrieren.
+              </div>
+              <div style="display:grid; gap:0.5rem;">
+                <div class="input-row">
+                  <label>Sensor liest (mm)</label>
+                  <input type="number" id="tofScaleMeasured" min="50" max="1000" placeholder="z.B. 270" style="width:7rem;">
+                  <span class="unit">mm</span>
+                </div>
+                <div class="input-row">
+                  <label>Tatsächlicher Abstand (mm)</label>
+                  <input type="number" id="tofScaleActual" min="50" max="1000" placeholder="z.B. 210" style="width:7rem;">
+                  <span class="unit">mm</span>
+                </div>
+                <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                  <button id="btnTofScale" type="button" class="outline">Berechnen &amp; Speichern</button>
+                  <span id="tofScaleMsg" style="font-size:0.8rem; color:var(--text-dim);"></span>
+                </div>
+              </div>
+            </div>
+
             <h3 class="settings-section-title">Einrichtung</h3>
             <div class="config-block" style="border-left: 3px solid var(--accent);">
               <p style="margin-bottom: 0.75rem;">Starte den <strong>Inbetriebnahme Assistenten</strong> neu, um die Growbox in einem neuen WLAN anzumelden oder Hardware-Komponenten (ToF-Abstand, RTC-Uhrzeit) erneut zu kalibrieren.</p>
@@ -789,6 +830,50 @@
 
     loadRtcTime();
 
+    // ── ToF Skalierungsfaktor ────────────────────────────────────────────────
+    let tofLiftPanelEnabled = false;
+    (async function loadDoorActionsForTof() {
+      try { const da = await fetchJSON('/api/settings/door_actions'); tofLiftPanelEnabled = !!da.liftPanel; } catch(_) {}
+    })();
+
+    function applyTofScaleStatus(s) {
+      if (s.tof_scale != null) $('tofScaleVal').textContent = (+s.tof_scale).toFixed(3);
+      if (s.tof_mm != null && s.tof_mm >= 0 && !$('tofScaleMeasured').value) $('tofScaleMeasured').value = s.tof_mm;
+      const growBlocked = !!(s.grow && s.grow.started) && !s.door_open && !(s.health && s.health.control_paused);
+      const panelLifted = !!s.door_open && tofLiftPanelEnabled;
+      const btn = $('btnTofScale');
+      const growWarn = $('tofScaleGrowWarn');
+      const liftWarn = $('tofPanelLiftWarn');
+      btn.disabled = growBlocked || panelLifted;
+      btn.title = growBlocked ? 'Nicht verfügbar während ein Grow aktiv und nicht pausiert ist'
+                : panelLifted ? 'Panel ist angehoben – erst Tür-Aktion deaktivieren (siehe Hinweis)' : '';
+      growWarn.style.display = growBlocked ? 'inline' : 'none';
+      liftWarn.style.display  = panelLifted ? 'block'  : 'none';
+    }
+    (async function loadTofScale() {
+      try { applyTofScaleStatus(await fetchJSON('/api/status')); } catch(_) {}
+    })();
+
+    $('btnTofScale').addEventListener('click', async () => {
+      const measured = parseFloat($('tofScaleMeasured').value);
+      const actual   = parseFloat($('tofScaleActual').value);
+      const msg = $('tofScaleMsg');
+      if (!measured || !actual || measured <= 0 || actual <= 0) {
+        msg.textContent = 'Bitte beide Werte eingeben.'; msg.style.color = 'var(--err)'; return;
+      }
+      const k = actual / measured;
+      if (k < 0.1 || k > 2.0) { msg.textContent = 'Faktor außerhalb des erlaubten Bereichs (0.1–2.0).'; msg.style.color = 'var(--err)'; return; }
+      try {
+        const r = await fetch('/api/tof/scale', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({scale: k}) });
+        const j = await r.json();
+        if (j.ok) {
+          msg.textContent = 'Gespeichert! Faktor: ' + k.toFixed(3); msg.style.color = 'var(--ok)';
+          $('tofScaleVal').textContent = k.toFixed(3);
+        } else { msg.textContent = 'Fehler beim Speichern.'; msg.style.color = 'var(--err)'; }
+      } catch(e) { msg.textContent = 'Verbindungsfehler.'; msg.style.color = 'var(--err)'; }
+      setTimeout(() => { msg.textContent = ''; }, 6000);
+    });
+
     $('btnSetup').addEventListener('click', () => { $('dlgSetupConfirm').showModal(); });
     $('btnConfirmSetupRun').addEventListener('click', async () => {
       $('dlgSetupConfirm').close();
@@ -821,6 +906,7 @@
           else if (mqtt.connected) { mqttBadge.textContent = "Verbunden"; mqttBadge.style.background = "rgba(34,197,94,0.2)"; mqttBadge.style.color = "var(--ok)"; }
           else { mqttBadge.textContent = "Getrennt"; mqttBadge.style.background = "rgba(239,68,68,0.2)"; mqttBadge.style.color = "var(--err)"; }
         }
+        applyTofScaleStatus(s);
       } catch (_) {
         if(mqttBadge) mqttBadge.textContent = "Fehler";
         if(wifiBadge) wifiBadge.textContent = "Fehler";

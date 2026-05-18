@@ -40,7 +40,7 @@ struct GrowState { bool started=false; uint32_t start_epoch=0; uint16_t total_da
 struct DryingState { bool active=false; uint32_t start_epoch=0; };
 struct NotifyCfg { bool enabled=false; String phone; String apikey; };
 struct StepperCfg { float max_travel_mm = 440.0f; };
-struct ToFCfg { int16_t offset_mm = 0; };
+struct ToFCfg { int16_t offset_mm = 0; float scale_factor = 1.0f; };
 struct GlobalSilentCfg {
   bool enabled = false;
   uint8_t startH = 22, startM = 0;
