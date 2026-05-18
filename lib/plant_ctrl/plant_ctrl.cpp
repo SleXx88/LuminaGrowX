@@ -466,7 +466,15 @@ bool PlantCtrl::update() {
   float baseFan = curFanExhMin; float fanMaxEff = curFanExhMax;
 
   if (tIn_ > maxTemp_) ledTarget = clamp01(ledTarget - ledReducePct_);
-  if (led_) {
+
+  // Tür-Pause und Tür-Licht-Override zuerst ermitteln, damit LED und Fan3 weiter unten
+  // nicht erst auf den Regelwert gesetzt werden und dann sofort wieder überschrieben werden
+  // (das würde jede update()-Iteration ein kurzes Aufflackern der LED und ein Klicken des
+  // Umluftlüfters verursachen).
+  const bool doorPauseActive   = !lastDoorClosed_ && doorActions_.pauseControl;
+  const bool doorLightOverride = !lastDoorClosed_ && doorActions_.lightOn;
+
+  if (led_ && !doorPauseActive && !doorLightOverride) {
     ledOut_ = ledTarget;
     if (isnan(ledApplied_) || (ledTarget <= 0.0f && ledApplied_ > 0.0f) || fabsf(ledTarget - ledApplied_) >= 0.25f) { ledApplied_ = ledTarget; led_->setPercent(ledApplied_); }
   }
@@ -483,7 +491,7 @@ bool PlantCtrl::update() {
     if (lumina::pins::PUMP_EN >= 0) digitalWrite(lumina::pins::PUMP_EN, sch.pumpEnabled ? HIGH : LOW);
   }
 
-  if (fan3_) {
+  if (fan3_ && !doorPauseActive) {
     float f3Raw = silentActive_ ? silent_.fanCirc : ((!isnan(dynamicFanCirc_) && !profiMode_) ? dynamicFanCirc_ : globalFanCirc_);
     float f3Eff = 0.0f;
     if (f3Raw > 0.5f) {
@@ -603,7 +611,8 @@ bool PlantCtrl::update() {
     if (doorActions_.pauseControl) {
       health::state().control_paused = true;
       fanOut_ = 0.0f; lastFanOut_ = 0.0f;
-      if (fan_) fan_->setPercent(0.0f); if (fan2_) fan2_->setPercent(0.0f); if (fan3_) fan3_->setPercent(0.0f);
+      if (fan_) fan_->setPercent(0.0f); if (fan2_) fan2_->setPercent(0.0f);
+      if (fan3_) { fan3_->setPercent(0.0f); fan3WasOff_ = true; } // fan3WasOff_ sicherstellen damit Kick-Start nach Tür schließen korrekt neu startet
       ledOut_ = doorActions_.lightOn ? 10.0f : 0.0f;
       if (led_) led_->setPercent(ledOut_); ledApplied_ = ledOut_;
     } else if (doorActions_.lightOn) {
