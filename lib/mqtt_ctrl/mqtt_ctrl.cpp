@@ -273,6 +273,7 @@ void MqttCtrl::sendDiscovery() {
     publishDiscovery_("sensor", "vpd_kpa",          "Leaf VPD",        "kPa", "pressure",    "measurement", nullptr,           nullptr,       2);
     publishDiscovery_("sensor", "vpd_air_kpa",      "Air VPD",         "kPa", "pressure",    "measurement", nullptr,           nullptr,       2);
     publishDiscovery_("sensor", "vpd_leaf_offset_c","Blatt-Offset",    "°C",  "temperature", "measurement", "mdi:thermometer", "diagnostic",  2);
+    publishDiscovery_("sensor", "leaf_temp_c",      "Blatttemperatur", "°C",  "temperature", "measurement", "mdi:leaf",        nullptr,       1);
     publishDiscovery_("sensor", "dew_c",            "Taupunkt",        "°C",  "temperature", "measurement", nullptr,           nullptr,       1);
     
     publishDiscovery_("sensor", "temp_out_c", "Temp Außen", "°C", "temperature", "measurement", nullptr, nullptr, 1);

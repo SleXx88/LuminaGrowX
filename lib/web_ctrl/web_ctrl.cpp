@@ -1883,6 +1883,10 @@ String WebCtrl::makeStatusJson_() {
   doc["vpd_kpa"] = round2((float)vpd);
   doc["vpd_air_kpa"] = round2(ctrl_ ? (float)ctrl_->currentVpdAir() : NAN);
   doc["vpd_leaf_offset_c"] = round2(ctrl_ ? ctrl_->currentLeafTempOffset() : NAN);
+  {
+    float leafOffset = ctrl_ ? ctrl_->currentLeafTempOffset() : NAN;
+    doc["leaf_temp_c"] = (!isnan(tIn) && !isnan(leafOffset)) ? round1(tIn + leafOffset) : NAN;
+  }
   doc["temp_out_c"] = round1(tOut);
   doc["humi_out_rh"] = round1(rhOut);
 
