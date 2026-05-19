@@ -25,7 +25,8 @@ void MqttCtrl::begin(const MqttConfig& config, const String& deviceName) {
 }
 
 void MqttCtrl::callback_(char* topic, uint8_t* payload, unsigned int length) {
-    String p = "";
+    String p;
+    p.reserve(length);
     for (unsigned int i = 0; i < length; i++) p += (char)payload[i];
     if (commandCb_) {
         commandCb_(String(topic), p);

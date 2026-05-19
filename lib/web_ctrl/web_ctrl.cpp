@@ -737,19 +737,24 @@ void WebCtrl::loop() {
 
   if (mqtt_) {
       mqtt_->loop();
-      static uint32_t lastMqttPush = 0;
-      if (now - lastMqttPush >= 2000) { // 2s update rate
-          lastMqttPush = now;
-          if (mqtt_->isConnected()) {
-              mqtt_->publishState(makeStatusJson_());
-          }
-      }
   }
 
-  if (now >= nextProbeAt_) {
+  {
+    static uint32_t lastHeapLog = 0;
+    if (now - lastHeapLog >= 30000) {
+      lastHeapLog = now;
+      uint32_t freeHeap = ESP.getFreeHeap();
+      uint32_t minFreeHeap = ESP.getMinFreeHeap();
+      Serial.printf("[MEM] Heap frei: %u B, Min: %u B\n", freeHeap, minFreeHeap);
+      if (freeHeap < 20000) {
+        Serial.println(F("[MEM] WARNUNG: Heap kritisch niedrig (<20KB)!"));
+      }
+    }
+  }
+
+  if (now - nextProbeAt_ >= 60000) {
+    nextProbeAt_ = now;
     if (net_) net_->probeInternet();
-    // Alle 60s prüfen, aber mit 15s Versatz zu den 30s ToF-Ticks (30, 60, 90...)
-    nextProbeAt_ = now + 60000;
   }
 
   // System-Zeit aus RTC setzen wenn NTP nicht verfÃ¼gbar
@@ -784,9 +789,11 @@ void WebCtrl::loop() {
       }
     }
   }
-  if (now >= nextPushAt_) {
-    if (ws_.count() > 0) ws_.textAll(makeStatusJson_());
-    nextPushAt_ = now + 2000;
+  if (now - nextPushAt_ >= 2000) {
+    nextPushAt_ = now;
+    String statusJson = makeStatusJson_();
+    if (mqtt_ && mqtt_->isConnected()) mqtt_->publishState(statusJson);
+    if (ws_.count() > 0) ws_.textAll(statusJson);
   }
 
   // Sync stage from epoch periodically

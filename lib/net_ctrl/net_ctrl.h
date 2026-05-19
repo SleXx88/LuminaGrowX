@@ -103,6 +103,7 @@ private:
   bool     factoryTriggeredThisPress_ = false;
   uint32_t apAutoCloseAt_ = 0;
   bool     lastStaConnected_ = false;
+  uint32_t wifiDisconnectAt_ = 0;
 
   void restartMdns_();
 };

@@ -306,15 +306,26 @@ NetCtrl::ResetEvent NetCtrl::tick() {
   bool staNow = WiFi.isConnected();
   if (staNow && !lastStaConnected_) {
     Serial.printf("[NET] WiFi wiederverbunden (auto), IP=%s\n", WiFi.localIP().toString().c_str());
+    wifiDisconnectAt_ = 0;
     restartMdns_();
     probeInternet();
     trySetRTCOnce_();
   } else if (!staNow && lastStaConnected_) {
     Serial.println(F("[NET] WiFi Verbindung verloren"));
+    wifiDisconnectAt_ = millis();
     mdnsOk_ = false;
     internetOK_ = false;
   }
   lastStaConnected_ = staNow;
+
+  // Aktiver Watchdog: wenn Auto-Reconnect nach 45s nicht geklappt hat, manuell reconnecten
+  if (!staNow && wifiDisconnectAt_ > 0 && cfg_.ssid.length() > 0) {
+    if (millis() - wifiDisconnectAt_ > 45000) {
+      Serial.println(F("[NET] WiFi 45s offline -> erzwinge Neuverbindung"));
+      wifiDisconnectAt_ = millis();
+      reconnectSTA(false, 10000);
+    }
+  }
 
   if (apAutoCloseAt_ > 0 && millis() >= apAutoCloseAt_) {
     if (apActive_) {
