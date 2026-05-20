@@ -2,6 +2,16 @@
 
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
+## [V1.3.4] - 2026-05-20
+### Neue Funktionen
+*   **Blatttemperatur Entität für Home Assistant hinzugefügt:** Die Blatttemperatur wird jetzt an Home Assistant übertragen und kann das Monitoring erleichtern.
+*   **Softwareanpassung wegen neuer Hardware:** Aufgrund der Umstellung auf neue Abluftlüfter und die damit einhergehenden hardwaretechnischen Eigenschaften wurde das PWM-Mapping angepasst.
+*   **Abluftlüfter auf 0% einstellbar:** Abluftlüfter werden im Growprozess abgeschaltet, wenn der minimale Abluftparameter (in %) eingestellt wurde. Das Setzen auf 0% war vorher im Profi-Modus nicht möglich.
+*   **Bug im Regelprozess der Abluftlüfter behoben:** Der Regelprozess hielt die Abluftlüfter durch Hysterese am Laufen (~0,1 % PWM und nicht 0 % PWM) ohne Abluftbedarf.
+*   **Bugs in der Grow-Pause behoben:** Bei einem pausierten Grow (z. B. wenn die Tür offen war) bekam der Umluftlüfter kurze Spannungsimpulse innerhalb des Regelzyklus, dies äußerte sich durch leises Klicken des Lüfters. Ebenso konnte ein Flackern der LED wahrgenommen werden. Grund dafür war ein Overwrite der Aktorenparameter im Pause-Modus aus dem laufenden Grow.
+*   **Bugs im Inbetriebnahme-Assistenten behoben:** Es wurden Fehler behoben, bei denen in der Ersteinrichtung diverse Checkboxen automatisch aktiviert wurden, ohne dass diese jemals angeklickt worden waren. Ebenfalls werden Sensoranzeigen regelmäßig aktualisiert. Dies vereinfacht die Fehleranalyse beim Sensorikanschluss.
+*   **Bugs im Netzwerkstack behoben:** Eine Funktion wurde doppelt aufgerufen (MQTT + WebSocket). Dies verursachte unnötige Heap-Allokationen. Ebenso wurde ein aktiver WiFi-Watchdog hinzugefügt. Auslöser waren vermutlich DHCP-Lease-Abläufe.
+
 ## [V1.3.3] - 2026-04-11
 ### Neue Funktionen
 *   **Geänderter Grow-Ablauf:** Anpassungen der Steuerungsparameter für den Automatik-Betrieb.
