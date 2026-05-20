@@ -1775,6 +1775,11 @@ String WebCtrl::makeSetupStatusJson_() {
   doc["setup_done"] = setup_flag::is_done();
   doc["rtc_ok"] = rtc_ ? rtc_->isConnected() : false;
   
+  // DAC Verbindung im Setup-Modus dynamisch prüfen
+  if (dac_) {
+    bool dacOk = dac_->ping();
+    health::set_dac(dacOk);
+  }
   addModulesStatusToJson_(doc);
   addTofDataToJson_(doc);
 
@@ -1878,10 +1883,16 @@ String WebCtrl::makeStatusJson_() {
   }
   // Fallback im Setup-Modus: direkt aus SHT41 lesen, wenn Werte fehlen
   if ((isnan(tIn) || isnan(rhIn)) && shtIn_) {
-    float ti= NAN, rhi = NAN; if (shtIn_->read(ti, rhi)) { tIn = ti; rhIn = rhi; }
+    float ti=NAN, rhi=NAN;
+    bool ok = shtIn_->read(ti, rhi);
+    if (!ctrl_) health::set_sht_in(ok); // Health-Flag im Setup-Modus dynamisch aktualisieren
+    if (ok) { tIn=ti; rhIn=rhi; }
   }
   if ((isnan(tOut) || isnan(rhOut)) && shtOut_) {
-    float to = NAN, rho = NAN; if (shtOut_->read(to, rho)) { if (isnan(tOut)) tOut = to; if (isnan(rhOut)) rhOut = rho; }
+    float to=NAN, rho=NAN;
+    bool ok = shtOut_->read(to, rho);
+    if (!ctrl_) health::set_sht_out(ok); // Health-Flag im Setup-Modus dynamisch aktualisieren
+    if (ok) { if (isnan(tOut)) tOut=to; if (isnan(rhOut)) rhOut=rho; }
   }
   auto round1 = [](float x){ return isnan(x)? NAN : (float)roundf(x*10.f)/10.f; };
   auto round2 = [](float x){ return isnan(x)? NAN : (float)roundf(x*100.f)/100.f; };

@@ -114,6 +114,17 @@ public:
   // Optional: 0–10V-Bereich setzen
   bool setRange10V() { return writeReg1Byte(0x01, 0x77); }
 
+  // I²C-Verbindungstest: sendet nur die Adresse und wertet ACK aus (keine Daten)
+  bool ping() {
+    xSemaphoreTakeRecursive(health::i2c_mutex(), portMAX_DELAY);
+    _wire->beginTransmission(I2C_ADDR);
+    bool ok = (_wire->endTransmission() == 0);
+    xSemaphoreGiveRecursive(health::i2c_mutex());
+    if (ok) _error = false;
+    else { _error = true; _lastErrorMs = millis(); }
+    return ok;
+  }
+
 private:
   TwoWire* _wire;
   float    minVoltAt1Pct_ = 1.0f; // Default: 1.0V bei 1%

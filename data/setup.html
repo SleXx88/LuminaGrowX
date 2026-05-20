@@ -829,9 +829,17 @@
           const live = await fetchJSON("/api/status");
           const st = await fetchJSON("/api/setup/status");
 
-          // SHT
-          if (live.temp_c) $("shtIn").textContent = live.temp_c.toFixed(1) + "°C / " + live.humi_rh.toFixed(0) + "%";
-          if (live.temp_out_c) $("shtOut").textContent = live.temp_out_c.toFixed(1) + "°C / " + live.humi_out_rh.toFixed(0) + "%";
+          // SHT – Echtzeit-Anzeige: immer aktualisieren, Platzhalter wenn kein Wert
+          const shtInOk = typeof live.temp_c === 'number' && live.temp_c !== null;
+          $("shtIn").textContent = shtInOk
+            ? live.temp_c.toFixed(1) + "°C / " + live.humi_rh.toFixed(0) + "%"
+            : "- °C / - %";
+          setBadge("b_sht_in", shtInOk);
+          const shtOutOk = typeof live.temp_out_c === 'number' && live.temp_out_c !== null;
+          $("shtOut").textContent = shtOutOk
+            ? live.temp_out_c.toFixed(1) + "°C / " + live.humi_out_rh.toFixed(0) + "%"
+            : "- °C / - %";
+          setBadge("b_sht_out", shtOutOk);
 
           // Fans
           if (typeof live.fan_rpm !== "undefined") $("fanRpm").textContent = live.fan_rpm;
@@ -921,7 +929,7 @@
              updateFinalUrl(live.device_name);
              if (live.device_name !== "LisaPro") {
                 $("nameState").textContent = "Gespeichert: " + live.device_name;
-                $("cb_name").checked = true;
+                // cb_name wird nur durch aktives Speichern gesetzt, nicht auto-checked
              }
           }
 
@@ -930,14 +938,17 @@
              for(let r of rad) {
                 if(parseInt(r.value) === st.cabinet_height) {
                     r.checked = true;
-                    $("cb_cabinet").checked = true;
+                    // cb_cabinet wird nur durch aktive Auswahl gesetzt, nicht auto-checked
                     $("cabinetState").textContent = "Gespeichert: " + st.cabinet_height + "cm";
                     $("cabinetState").style.color = "var(--ok)";
                 }
              }
           }
-          
-          if (st.rtc_ok) $("cb_rtc").checked = true;
+
+          // DAC Badge aus Setup-Status aktualisieren (ergänzend zum WebSocket)
+          if (st.modules) setBadge("b_dac", st.modules.dac);
+
+          // cb_rtc wird nur durch aktives Zeitsetzen gecheckt, nicht auto-checked
           if (live.wifi_connected || (st.wifi_ssid && st.wifi_ssid.length > 0)) $("cb_wifi_done").checked = true;
 
           validateCurrentStep();
