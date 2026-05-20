@@ -369,7 +369,7 @@ bool PlantCtrl::update() {
       const float stepperMm  = step_->status().position_mm;
       const float canopyMm   = (float)cabinetInnerMm - stepperMm - 35.0f - (float)lastTofMm_;
       const float hCanopyCm  = canopyMm / 10.0f;
-      const float hSensCm    = (float)(cabinetInnerMm - 420) / 10.0f; // Sensor 42cm von Decke
+      const float hSensCm    = (float)(cabinetInnerMm - 330) / 10.0f; // Sensor 33cm von Decke
       const float pLed01     = currentLedPercentEffective() / 100.0f;
       const float f3Pct      = fan3_ ? fan3_->getPercent() : 0.0f;
       hCanopyCm_   = hCanopyCm;
