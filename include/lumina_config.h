@@ -271,7 +271,7 @@ namespace lumina
         /*Kp*/ 35.0f,              // 35%/kPa: bei 0.1 kPa Fehler -> 3.5% P-Anteil (sanft)
         /*Ki*/ 0.400f,             // 0.4(%/s)/kPa: nach 25s bei 0.1 kPa Fehler -> +1% (moderat)
         /*i_decay_rate*/ 0.07f,    // I-Term Zerfall im Totband: ~10s Halbwertszeit (ln2/0.07)
-        /*deadband_kPa*/ 0.08f,    // +-0.08 kPa Totzone (kein Eingriff wenn VPD nahe am Ziel)
+        /*deadband_kPa*/ 0.05f,    // +-0.05 kPa Totzone (frühere Reaktion vor Unterschreiten von vpdMin)
         /*rate_limit_pct_s*/ 4.0f, // max. 4% Lüfteränderung pro Sekunde (Sanftanlauf)
         /*ema_alpha*/ 0.20f,       // VPD-Filter: 0.20 = ca. 4-5 Zyklen Einschwingezeit
 

@@ -594,6 +594,16 @@ bool PlantCtrl::update() {
   if (blockActive) fanCmd = baseFan;
 
   fanCmd = clamp(fanCmd, baseFan, fanMaxEff);
+
+  // --- VPD-Untergrenzenschutz (überstimmt PI nach oben, analog zum Taupunktschutz) ---
+  // Greift wenn VPD trotz PI-Regelung unter vpdMin fällt; blockActive verhindert
+  // Eingriff wenn Außenluft feuchter ist als Innenluft.
+  if (!blockActive && vpdFilt_ < curVpdMin) {
+    float vpdLowErr   = curVpdMin - vpdFilt_;   // positiv wenn zu tief
+    float vpdLowBoost = vpdLowErr * 80.0f;      // 80%/kPa = 8% pro 0,1 kPa unter Min
+    fanCmd = fmaxf(fanCmd, clamp(baseFan + vpdLowBoost, baseFan, fanMaxEff));
+  }
+
   fanCmd = limitRate(fanCmd, lastFanOut_, dt_s);
 
   if (lumina::debug::ENABLE_VPD_DEBUG && (now % 2000 < 50)) {
