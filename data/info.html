@@ -221,6 +221,14 @@
                 <div class="tech-label">Pumpe (Luft)</div>
                 <div class="tech-val mono" id="valPump">-</div>
               </div>
+              <div class="tech-card">
+                <div class="tech-label">Vernebler</div>
+                <div class="tech-val" id="valNeb">-</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Vernebler Status</div>
+                <div class="tech-val mono" id="valNebState">-</div>
+              </div>
             </div>
           </div>
         </article>
@@ -464,6 +472,18 @@
         $("valDoor").className = "tech-val " + (s.door_open ? "warn" : "ok");
         $("valPump").textContent = s.pump_on ? "AN" : "AUS";
         $("valPump").className = "tech-val " + (s.pump_on ? "ok" : "");
+
+        if (typeof s.nebulizer_on !== 'undefined') {
+          $("valNeb").textContent = s.nebulizer_on ? "AN" : "AUS";
+          $("valNeb").className = "tech-val " + (s.nebulizer_on ? "ok" : "");
+          const stateNames = ["Bereit", "Wartet...", "Aktiv", "Abkühlt"];
+          let stateText = stateNames[s.nebulizer_state] || "-";
+          if (s.nebulizer_state === 1 && s.nebulizer_wait_remain_s > 0)
+            stateText += " (" + s.nebulizer_wait_remain_s + "s)";
+          if (s.nebulizer_state === 3 && s.nebulizer_cool_remain_s > 0)
+            stateText += " (" + s.nebulizer_cool_remain_s + "s)";
+          $("valNebState").textContent = stateText;
+        }
 
         $("valIp").textContent = s.ip || "-";
         $("valSsid").textContent = s.ssid || (s.wifi_connected ? "Verbunden" : "Nicht verbunden");

@@ -502,10 +502,35 @@
         </div>
       </div>
 
-      <!-- SCHRITT 13: WLAN -->
+      <!-- SCHRITT 13: VERNEBLER -->
       <div class="wizard-card" id="step13">
         <div class="wizard-header">
           <span class="step-tag">Schritt 13</span>
+          <h2>Vernebler (Luftbefeuchter)</h2>
+        </div>
+        <div class="wizard-content">
+          <div class="instruction">
+            Teste den Vernebler (Ultraschall-Befeuchter). Anschluss: Klemme <strong>IO-Port</strong>, Ausgang <strong>AI</strong>.
+          </div>
+          <div class="btn-row">
+            <button id="nebOff" class="secondary">AUS</button>
+            <button id="nebOn" class="secondary">AN (Test)</button>
+          </div>
+          <div class="checklist-box">
+            <label><input type="checkbox" id="cb_neb" onchange="onNebCheck(this)" /> OK – Vernebler funktioniert</label>
+            <label style="margin-top: 0.5rem;"><input type="checkbox" id="cb_neb_skip" onchange="onNebSkipCheck(this)" /> Wird nicht verwendet (Vernebler deaktivieren)</label>
+          </div>
+        </div>
+        <div class="wizard-footer">
+          <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
+          <button class="primary nav-btn" onclick="nextStepNeb()" id="next13" disabled>Weiter</button>
+        </div>
+      </div>
+
+      <!-- SCHRITT 14: WLAN -->
+      <div class="wizard-card" id="step14">
+        <div class="wizard-header">
+          <span class="step-tag">Schritt 14</span>
           <h2>WLAN Verbindung</h2>
         </div>
         <div class="wizard-content">
@@ -546,19 +571,19 @@
         </div>
         <div class="wizard-footer">
           <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
-          <button class="primary nav-btn" onclick="nextStep()" id="next13" disabled>Weiter</button>
+          <button class="primary nav-btn" onclick="nextStep()" id="next14" disabled>Weiter</button>
         </div>
       </div>
 
-      <!-- SCHRITT 14: ABSCHLUSS -->
-      <div class="wizard-card" id="step14">
+      <!-- SCHRITT 15: ABSCHLUSS -->
+      <div class="wizard-card" id="step15">
         <div class="wizard-header">
           <span class="step-tag">Finale</span>
           <h2>Fertigstellung</h2>
         </div>
 
         <!-- Normalansicht -->
-        <div class="wizard-content" style="text-align: center;" id="step14Normal">
+        <div class="wizard-content" style="text-align: center;" id="step15Normal">
           <div style="font-size: 3rem; color: var(--ok); margin-bottom: 1rem;">✓</div>
           <h3>Alles bereit!</h3>
           <p style="font-size: 0.9rem;">LisaPro ist vollständig konfiguriert und bereit für Deinen ersten Grow.</p>
@@ -574,7 +599,7 @@
         </div>
 
         <!-- Neustart-Overlay -->
-        <div class="wizard-content" style="text-align: center; display: none;" id="step14Reboot">
+        <div class="wizard-content" style="text-align: center; display: none;" id="step15Reboot">
           <div style="font-size: 3rem; margin-bottom: 1rem;">🔄</div>
           <h3 style="margin-bottom: 0.5rem;">System startet neu…</h3>
           <p style="font-size: 0.85rem; color: var(--text-dim);">Bitte einen Moment Geduld.</p>
@@ -585,7 +610,7 @@
           </div>
         </div>
 
-        <div class="wizard-footer" id="step14Footer">
+        <div class="wizard-footer" id="step15Footer">
           <button class="secondary nav-btn" onclick="prevStep()">Zurück</button>
           <button class="success nav-btn" id="btnDone" style="font-weight: 800;">Abschließen & Neustart</button>
         </div>
@@ -677,7 +702,7 @@
 
     <script>
       let currentStep = 1;
-      const totalSteps = 14;
+      const totalSteps = 15;
 
       function initProgress() {
         const bar = document.getElementById("progressBar");
@@ -725,7 +750,8 @@
         else if (currentStep === 10) ok = document.getElementById("cb_step_home").checked && document.getElementById("cb_step_down").checked && document.getElementById("cb_step_up").checked;
         else if (currentStep === 11) ok = document.getElementById("cb_door").checked && document.getElementById("cb_water").checked;
         else if (currentStep === 12) ok = document.getElementById("cb_pump").checked;
-        else if (currentStep === 13) ok = document.getElementById("cb_wifi_done").checked;
+        else if (currentStep === 13) ok = document.getElementById("cb_neb").checked || document.getElementById("cb_neb_skip").checked;
+        else if (currentStep === 14) ok = document.getElementById("cb_wifi_done").checked;
 
         nextBtn.disabled = !ok;
       }
@@ -758,7 +784,7 @@
             ipLink.textContent = url;
           } else {
             ipLink.href = "#";
-            ipLink.textContent = "Noch nicht verbunden – bitte zuerst WLAN konfigurieren (Schritt 13)";
+            ipLink.textContent = "Noch nicht verbunden – bitte zuerst WLAN konfigurieren (Schritt 14)";
             ipLink.style.color = "var(--text-dim)";
             ipLink.style.fontWeight = "normal";
           }
@@ -981,6 +1007,27 @@
       bind("fan3Off", "/api/fan3", false); bind("fan3On", "/api/fan3", true);
       bind("ledOff", "/api/dac", false); bind("ledOn", "/api/dac", true);
       bind("pumpOff", "/api/pump", false); bind("pumpOn", "/api/pump", true);
+      bind("nebOff",  "/api/nebulizer", false); bind("nebOn", "/api/nebulizer", true);
+
+      function onNebCheck(cb) {
+        if (cb.checked) $("cb_neb_skip").checked = false;
+        validateCurrentStep();
+      }
+      function onNebSkipCheck(cb) {
+        if (cb.checked) {
+          $("cb_neb").checked = false;
+          fetch("/api/nebulizer", { method: "POST", body: JSON.stringify({ on: false }), headers: { "Content-Type": "application/json" } });
+          fetch("/api/settings/nebulizer", { method: "POST", body: JSON.stringify({ enabled: false }), headers: { "Content-Type": "application/json" } });
+        }
+        validateCurrentStep();
+      }
+      async function nextStepNeb() {
+        if ($("cb_neb").checked) {
+          await fetchJSON("/api/settings/nebulizer", { method: "POST", body: JSON.stringify({ enabled: true }) });
+          await fetchJSON("/api/nebulizer", { method: "POST", body: JSON.stringify({ on: false }) });
+        }
+        nextStep();
+      }
 
       $("stepHome").onclick = async () => {
         stepHomingActive = true; $("stepMsg").textContent = "Referenzfahrt läuft...";
@@ -1144,9 +1191,9 @@
 
         if ((await fetch("/api/setup/done", { method: "POST" })).ok) {
           // Normalansicht + Footer ausblenden, Reboot-Overlay einblenden
-          $("step14Normal").style.display = "none";
-          $("step14Footer").style.display = "none";
-          $("step14Reboot").style.display = "block";
+          $("step15Normal").style.display = "none";
+          $("step15Footer").style.display = "none";
+          $("step15Reboot").style.display = "block";
 
           if (targetIP) {
             $("rebootRedirectInfo").style.display = "block";

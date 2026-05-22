@@ -46,6 +46,7 @@ static const char* NVS_PHASES = "cfg_phases";
 static const char* NVS_MQTT = "mqtt";
 static const char* NVS_SILENT = "cfg_silent";
 static const char* NVS_DOOR_ACT = "cfg_door_act";
+static const char* NVS_NEB      = "cfg_neb";
 
 // GitHub Releases (latest) defaults – fest im Code hinterlegt
 static const char* GH_OWNER = "SleXx88";
@@ -530,6 +531,46 @@ bool WebCtrl::saveDoorActions(const DoorActionCfg& c) {
   return true;
 }
 
+bool WebCtrl::loadNebulizerCfg(NebulizerCfg& out) {
+  Preferences prefs;
+  if (!prefs.begin(NVS_NEB, true)) return false;
+  out.enabled   = prefs.getBool("neb_enabled",  false);
+  out.delayMin  = (uint16_t)prefs.getUInt("neb_delay_m",  5);
+  out.minOnS    = (uint16_t)prefs.getUInt("neb_min_on_s", 30);
+  out.cooldownS = (uint16_t)prefs.getUInt("neb_cool_s",   120);
+  prefs.end();
+  nebulizer_cfg_ = out;
+  if (ctrl_) {
+    plant_ctrl::NebulizerConfig nc;
+    nc.enabled   = out.enabled;
+    nc.delayMin  = out.delayMin;
+    nc.minOnS    = out.minOnS;
+    nc.cooldownS = out.cooldownS;
+    ctrl_->setNebulizerConfig(nc);
+  }
+  return true;
+}
+
+bool WebCtrl::saveNebulizerCfg(const NebulizerCfg& c) {
+  Preferences prefs;
+  if (!prefs.begin(NVS_NEB, false)) return false;
+  prefs.putBool("neb_enabled",  c.enabled);
+  prefs.putUInt("neb_delay_m",  (uint32_t)c.delayMin);
+  prefs.putUInt("neb_min_on_s", (uint32_t)c.minOnS);
+  prefs.putUInt("neb_cool_s",   (uint32_t)c.cooldownS);
+  prefs.end();
+  nebulizer_cfg_ = c;
+  if (ctrl_) {
+    plant_ctrl::NebulizerConfig nc;
+    nc.enabled   = c.enabled;
+    nc.delayMin  = c.delayMin;
+    nc.minOnS    = c.minOnS;
+    nc.cooldownS = c.cooldownS;
+    ctrl_->setNebulizerConfig(nc);
+  }
+  return true;
+}
+
 #pragma pack(push, 1)
 struct PhaseBlob {
   plant_ctrl::LightSchedule schedule;
@@ -607,7 +648,7 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
 
   // Ensure all NVS namespaces exist by opening in RW mode once
   {
-    const char* ns[] = {NVS_APP, NVS_GROW, NVS_DRY, NVS_NOTIFY, NVS_STEPPER, NVS_TOF, NVS_UPDATE, NVS_PHASES, NVS_MQTT, NVS_SILENT, NVS_DOOR_ACT};
+    const char* ns[] = {NVS_APP, NVS_GROW, NVS_DRY, NVS_NOTIFY, NVS_STEPPER, NVS_TOF, NVS_UPDATE, NVS_PHASES, NVS_MQTT, NVS_SILENT, NVS_DOOR_ACT, NVS_NEB};
     Preferences p; for (auto s : ns) { p.begin(s, false); p.end(); }
   }
 
@@ -634,7 +675,9 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
   silent_ = tmpGS;
   DoorActionCfg tmpDA; loadDoorActions(tmpDA);
   door_actions_ = tmpDA;
-  
+  NebulizerCfg tmpNeb; loadNebulizerCfg(tmpNeb);
+  nebulizer_cfg_ = tmpNeb;
+
   if (ctrl_) {
     loadPhases(ctrl_);
     grow_proc_.loadFromFile();
@@ -979,6 +1022,38 @@ void WebCtrl::setupRoutes_() {
              int p = lumina::pins::PUMP_EN;
              if (p >= 0) { digitalWrite(p, on ? HIGH : LOW); }
              JsonDocument resp; resp["ok"]=ok; String out; serializeJson(resp, out); req->send(200, "application/json", out);
+           });
+  // Vernebler Test (Setup / Manuell)
+  http_.on("/api/nebulizer", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
+           [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
+             JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
+             bool on = doc["on"].as<bool>();
+             int pin = lumina::pins::NEBULIZER_EN;
+             if (pin >= 0) digitalWrite(pin, on ? HIGH : LOW);
+             JsonDocument resp; resp["ok"] = true; String out; serializeJson(resp, out);
+             req->send(200, "application/json", out);
+           });
+  // Vernebler Einstellungen GET
+  http_.on("/api/settings/nebulizer", HTTP_GET, [this](AsyncWebServerRequest* req){
+    JsonDocument doc;
+    doc["enabled"]    = nebulizer_cfg_.enabled;
+    doc["delay_min"]  = nebulizer_cfg_.delayMin;
+    doc["min_on_s"]   = nebulizer_cfg_.minOnS;
+    doc["cooldown_s"] = nebulizer_cfg_.cooldownS;
+    String out; serializeJson(doc, out); req->send(200, "application/json", out);
+  });
+  // Vernebler Einstellungen POST
+  http_.on("/api/settings/nebulizer", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
+           [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
+             JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
+             NebulizerCfg c = nebulizer_cfg_;
+             if (!doc["enabled"].isNull())    c.enabled   = doc["enabled"].as<bool>();
+             if (!doc["delay_min"].isNull())  c.delayMin  = doc["delay_min"].as<uint16_t>();
+             if (!doc["min_on_s"].isNull())   c.minOnS    = doc["min_on_s"].as<uint16_t>();
+             if (!doc["cooldown_s"].isNull()) c.cooldownS = doc["cooldown_s"].as<uint16_t>();
+             bool ok = saveNebulizerCfg(c);
+             JsonDocument resp; resp["ok"] = ok; String out; serializeJson(resp, out);
+             req->send(ok ? 200 : 500, "application/json", out);
            });
   http_.on("/api/stepper/jog", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
            [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
@@ -1960,6 +2035,19 @@ String WebCtrl::makeStatusJson_() {
         
   
         int pPin = lumina::pins::PUMP_EN;  doc["pump_on"]  = (pPin >= 0) && (digitalRead(pPin) == HIGH);
+
+  // Vernebler-Status
+  if (ctrl_) {
+    auto ns = ctrl_->getNebulizerStatus();
+    doc["nebulizer_on"]            = ns.on;
+    doc["nebulizer_state"]         = ns.state;
+    doc["nebulizer_wait_remain_s"] = ns.waitRemainS;
+    doc["nebulizer_cool_remain_s"] = ns.coolRemainS;
+    doc["nebulizer_last_on_epoch"] = ns.lastOnEpoch;
+  } else {
+    doc["nebulizer_on"]    = false;
+    doc["nebulizer_state"] = 0;
+  }
 
   // TÃ¼r-Status
   bool doorOpen = ctrl_ ? ctrl_->isDoorOpen() : false;

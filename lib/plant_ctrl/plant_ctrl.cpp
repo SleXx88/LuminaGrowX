@@ -254,6 +254,10 @@ void PlantCtrl::setGrowActive(bool active) {
     }
     lastTofMm_ = -1; // Messwert ungültig: nach erneutem Start muss frisch gemessen werden
     growActive_ = false;
+    // Vernebler sicherstellen AUS
+    { int nPin = lumina::pins::NEBULIZER_EN; if (nPin >= 0) digitalWrite(nPin, LOW); }
+    nebStatus_ = NebulizerStatus{};
+    nebVpdAboveMs_ = 0; nebActiveMs_ = 0; nebCooldownUntil_ = 0;
   }
 }
 
@@ -279,6 +283,80 @@ void PlantCtrl::setDynamicGrowSettings(float ledPercent, float vpdMin, float vpd
 
 void PlantCtrl::setGrowMessages(const String& msg) {
   growMsg_ = msg;
+}
+
+void PlantCtrl::setNebulizerConfig(const NebulizerConfig& cfg) {
+  nebCfg_ = cfg;
+  if (!cfg.enabled) {
+    int pin = lumina::pins::NEBULIZER_EN;
+    if (pin >= 0) digitalWrite(pin, LOW);
+    nebStatus_ = NebulizerStatus{};
+    nebVpdAboveMs_ = 0;
+    nebActiveMs_ = 0;
+    nebCooldownUntil_ = 0;
+  }
+}
+
+void PlantCtrl::updateNebulizer_(uint32_t now, float vpdFilt, float vpdMax, float vpdMin, int si) {
+  const int pin = lumina::pins::NEBULIZER_EN;
+  if (!nebCfg_.enabled || pin < 0 || !growActive_) {
+    if (nebStatus_.on) { digitalWrite(pin, LOW); nebStatus_.on = false; }
+    nebStatus_.state = 0;
+    nebStatus_.waitRemainS = 0;
+    nebStatus_.coolRemainS = 0;
+    return;
+  }
+
+  const float rhCap = rhCap_[si];
+  const bool rhInterlock = (!isnan(rhIn_) && (float)rhIn_ >= rhCap);
+  const bool vpdAbove    = (!isnan(vpdFilt) && vpdFilt > vpdMax);
+  const bool vpdInRange  = (!isnan(vpdFilt) && vpdFilt <= vpdMax);
+  const uint32_t delayMs = (uint32_t)nebCfg_.delayMin * 60000UL;
+  const uint32_t minOnMs = (uint32_t)nebCfg_.minOnS   * 1000UL;
+
+  switch (nebStatus_.state) {
+    case 0: // IDLE
+      if (vpdAbove && !rhInterlock && now >= nebCooldownUntil_) {
+        nebVpdAboveMs_ = now;
+        nebStatus_.state = 1;
+      }
+      break;
+
+    case 1: // WAITING
+      if (!vpdAbove || rhInterlock) {
+        nebStatus_.state = 0; nebVpdAboveMs_ = 0; nebStatus_.waitRemainS = 0; break;
+      }
+      nebStatus_.waitRemainS = (int32_t)((delayMs - (now - nebVpdAboveMs_)) / 1000);
+      if (now - nebVpdAboveMs_ >= delayMs) {
+        digitalWrite(pin, HIGH);
+        nebStatus_.on = true;
+        nebStatus_.state = 2;
+        nebActiveMs_ = now;
+        nebStatus_.lastOnEpoch = (uint32_t)time(nullptr);
+        nebStatus_.waitRemainS = 0;
+        Serial.println(F("[NEB] Vernebler AN"));
+      }
+      break;
+
+    case 2: // ACTIVE
+      if (rhInterlock || (vpdInRange && (now - nebActiveMs_ >= minOnMs))) {
+        digitalWrite(pin, LOW);
+        nebStatus_.on = false;
+        nebStatus_.state = 3;
+        nebCooldownUntil_ = now + (uint32_t)nebCfg_.cooldownS * 1000UL;
+        Serial.println(F("[NEB] Vernebler AUS -> Abkühlung"));
+      }
+      break;
+
+    case 3: // COOLDOWN
+      nebStatus_.coolRemainS = (now < nebCooldownUntil_)
+        ? (int32_t)((nebCooldownUntil_ - now) / 1000) : 0;
+      if (now >= nebCooldownUntil_) {
+        nebStatus_.state = 0;
+        nebStatus_.coolRemainS = 0;
+      }
+      break;
+  }
 }
 
 void PlantCtrl::tickSetup() {
@@ -373,7 +451,7 @@ bool PlantCtrl::update() {
       const float pLed01     = currentLedPercentEffective() / 100.0f;
       const float f3Pct      = fan3_ ? fan3_->getPercent() : 0.0f;
       hCanopyCm_   = hCanopyCm;
-      tLeafOffset_ = computeLeafTempOffset(pLed01, hCanopyCm - hSensCm, f3Pct);
+      tLeafOffset_ = computeLeafTempOffset(pLed01, hCanopyCm - hSensCm, f3Pct, (float)rhIn_);
       vpdIn_       = computeLeafVpd(tIn_, rhIn_, tLeafOffset_);
       leafVpdValid = true;
     }
@@ -631,6 +709,9 @@ bool PlantCtrl::update() {
     if (doorActions_.pumpOff) { int pPin = lumina::pins::PUMP_EN; if (pPin >= 0) digitalWrite(pPin, LOW); }
   }
   
+  // Vernebler-Steuerung
+  updateNebulizer_(now, (float)vpdFilt_, curVpdMax, curVpdMin, si);
+
   // Im Setup-Modus übernimmt tickSetup() das distanceTick_
   if (!setupMode_) {
     distanceTick_(now);

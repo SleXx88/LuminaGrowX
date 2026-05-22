@@ -111,24 +111,34 @@ namespace vpd_calc
 
     // --- Leaf-VPD ---
 
-    float computeLeafTempOffset(float pLed01, float deltaH_cm, float f3Pct)
+    float computeLeafTempOffset(float pLed01, float deltaH_cm, float f3Pct, float relHumidity)
     {
         // T_leaf = T_air + (P_led × 1.8) - transpCooling + (ΔH × 0.03)
         //
         // 1.8  : Strahlungswärme + LED-Downwash (50W, LED-eigener Lüfter immer aktiv)
         //        → unabhängig vom Umluft-Lüfter (fan3)
         //
-        // transpCooling = 0.5 + (f3Pct/100) × 2.0
-        //   f3 =   0% → −0.5°C  (passive Diffusion, Grenzschicht gesättigt, kaum Transpiration)
-        //   f3 =  50% → −1.5°C  (teilweise Grenzschichterneuerung)
-        //   f3 = 100% → −2.5°C  (maximale Grenzschichterneuerung, volle Transpiration)
-        //   Funktioniert ohne Sonderfall für PWM (0–100%) und An/Aus (0 oder 100%)
+        // transpCooling = (0.5 + (f3Pct/100) × 2.0) × stomataFactor × rhFactor
+        //
+        //   stomataFactor = 0.1 + 0.9 × pLed01
+        //     Stomata schließen ohne Licht → Transpiration bricht ein.
+        //     Dunkel → 10% Restkühlung (passive Diffusion), Volllicht → 100%.
+        //
+        //   rhFactor: linear von 1.0 bei ≤60% rF auf 0.1 bei 100% rF.
+        //     Hohe Luftfeuchtigkeit unterdrückt Transpiration unabhängig vom Lüfter.
         //
         // 0.03 : thermischer Gradient pro cm Höhendiff. (gering wegen aktiver Durchmischung durch Downwash)
 
-        if (f3Pct < 0.0f)   f3Pct = 0.0f;
-        if (f3Pct > 100.0f) f3Pct = 100.0f;
-        const float transpCooling = 0.5f + (f3Pct / 100.0f) * 2.0f;
+        if (f3Pct < 0.0f)        f3Pct = 0.0f;
+        if (f3Pct > 100.0f)      f3Pct = 100.0f;
+        if (relHumidity < 0.0f)  relHumidity = 0.0f;
+        if (relHumidity > 100.0f) relHumidity = 100.0f;
+
+        const float stomataFactor = 0.1f + 0.9f * pLed01;
+        const float rhFactor = (relHumidity <= 60.0f)
+            ? 1.0f
+            : (1.0f - 0.9f * ((relHumidity - 60.0f) / 40.0f));
+        const float transpCooling = (0.5f + (f3Pct / 100.0f) * 2.0f) * stomataFactor * rhFactor;
 
         float offset = (pLed01 * 1.8f) - transpCooling + (deltaH_cm * 0.03f);
 

@@ -360,6 +360,12 @@ void setup()
     digitalWrite(lumina::pins::PUMP_EN, LOW);
   }
 
+  // Vernebler (GPIO4, ehemals CO2_MQ_VAL)
+  if (lumina::pins::NEBULIZER_EN >= 0) {
+    pinMode(lumina::pins::NEBULIZER_EN, OUTPUT);
+    digitalWrite(lumina::pins::NEBULIZER_EN, LOW);
+  }
+
   // ===== 5) Weitere Aktoren + Controller =====
   // Controller verbinden und konfigurieren (inkl. Stepper/ToF/RTC/Tuer)
   controller.begin(sht_in, sht_out, dac, fan, &fan2, &fan3, step, tof, &rtc, lumina::plant::DOOR_SWITCH_PIN);

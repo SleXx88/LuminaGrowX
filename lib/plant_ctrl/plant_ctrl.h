@@ -77,6 +77,23 @@ struct DoorActionSettings {
   bool approachOnClose = false; // Abstand zur Pflanze bei Türschließen korrigieren
 };
 
+// Vernebler-Konfiguration
+struct NebulizerConfig {
+  bool     enabled    = false;
+  uint16_t delayMin   = 5;    // Wartezeit vor Aktivierung [min]
+  uint16_t minOnS     = 30;   // Mindest-Einschaltdauer [s]
+  uint16_t cooldownS  = 120;  // Abkühlzeit nach Abschalten [s]
+};
+
+// Vernebler-Statusdaten (für UI/MQTT)
+struct NebulizerStatus {
+  uint8_t  state       = 0;   // 0=IDLE, 1=WAITING, 2=ACTIVE, 3=COOLDOWN
+  bool     on          = false;
+  int32_t  waitRemainS = 0;
+  int32_t  coolRemainS = 0;
+  uint32_t lastOnEpoch = 0;
+};
+
 class PlantCtrl {
 public:
   PlantCtrl();
@@ -169,6 +186,12 @@ public:
   // Grow-Maßnahmen Konfiguration
   void setDoorActions(const DoorActionSettings& s) { doorActions_ = s; }
   DoorActionSettings getDoorActions() const { return doorActions_; }
+
+  // Vernebler
+  void            setNebulizerConfig(const NebulizerConfig& cfg);
+  NebulizerConfig getNebulizerConfig() const { return nebCfg_; }
+  bool            isNebulizerOn()      const { return nebStatus_.on; }
+  NebulizerStatus getNebulizerStatus() const { return nebStatus_; }
 
   // Temperatur-Leitplanke (Lüfter-Deckelung bei Untertemperatur)
   void setTempRailing(bool enable) { enableTempRailing_ = enable; }
@@ -375,6 +398,14 @@ private:
 
   // Tür-Maßnahmen
   DoorActionSettings doorActions_;
+
+  // Vernebler
+  NebulizerConfig  nebCfg_;
+  NebulizerStatus  nebStatus_;
+  uint32_t         nebVpdAboveMs_    = 0;
+  uint32_t         nebActiveMs_      = 0;
+  uint32_t         nebCooldownUntil_ = 0;
+  void             updateNebulizer_(uint32_t now, float vpdFilt, float vpdMax, float vpdMin, int si);
 
   // Dynamische Grow-Einstellungen (aus grow_ablauf.json)
   float dynamicLed_ = NAN;

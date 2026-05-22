@@ -296,6 +296,7 @@ void MqttCtrl::sendDiscovery() {
     // Binary Status
     publishDiscovery_("binary_sensor", "door_open", "Tür", nullptr, "door", nullptr);
     publishDiscovery_("binary_sensor", "pump_on", "Pumpe (Luft)", nullptr, "running", nullptr);
+    publishDiscovery_("binary_sensor", "nebulizer_on", "Vernebler", nullptr, nullptr, nullptr, "mdi:air-humidifier", nullptr);
     publishDiscovery_("binary_sensor", "light_on", "LED Beleuchtung", nullptr, nullptr, nullptr, "mdi:led-on");
     publishDiscovery_("binary_sensor", "fan_on", "Lüfter Status", nullptr, "running", nullptr);
 

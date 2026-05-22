@@ -56,6 +56,12 @@ struct DoorActionCfg {
   bool liftPanel       = false;
   bool approachOnClose = false;
 };
+struct NebulizerCfg {
+  bool     enabled    = false;
+  uint16_t delayMin   = 5;
+  uint16_t minOnS     = 30;
+  uint16_t cooldownS  = 120;
+};
 
 class WebCtrl {
 public:
@@ -92,6 +98,8 @@ public:
   bool saveGlobalSilent(const GlobalSilentCfg& c);
   bool loadDoorActions(DoorActionCfg& out);
   bool saveDoorActions(const DoorActionCfg& c);
+  bool loadNebulizerCfg(NebulizerCfg& out);
+  bool saveNebulizerCfg(const NebulizerCfg& c);
 
 private:
   // HTTP handlers
@@ -168,6 +176,7 @@ private:
   MqttConfig mqtt_cfg_;
   GlobalSilentCfg silent_;
   DoorActionCfg door_actions_;
+  NebulizerCfg nebulizer_cfg_;
   grow_process::GrowProcess grow_proc_;
 
   uint32_t nextPushAt_ = 0;
