@@ -298,8 +298,10 @@
               <div style="background:rgba(255,200,0,0.08); border-left:3px solid #ca8a04; border-radius:6px; padding:0.5rem 0.75rem; font-size:0.78rem; color:var(--text-dim); margin-bottom:0.75rem;">
                 <strong style="color:#ca8a04;">Hinweis:</strong> Dies ist eine <em>Näherungskorrektur</em>. Je nach Wachstumsphase
                 und Blattwerk-Dichte kann der tatsächliche Fehler variieren – die Kalibrierung in der Blüte gilt nicht
-                zwingend für den Keimling. Empfehlung: Wert einmalig in der Phase setzen, in der Genauigkeit am wichtigsten ist,
-                und nur bei <strong>pausiertem Grow</strong> oder außerhalb des Grows kalibrieren.<br>
+                zwingend für den Keimling.<br>
+                <strong>Wichtig:</strong> Kalibriere nur bei <strong>pausiertem Grow</strong>, wenn die LED auf der <strong>Sollposition</strong> steht
+                (ToF&nbsp;≈&nbsp;260&thinsp;mm zur Pflanze = LED 270&thinsp;mm). Eine Kalibrierung in einer anderen Höhe gilt nicht für den Betriebsabstand
+                und führt zu falschen Ergebnissen.<br>
                 Aktueller Faktor: <strong id="tofScaleVal">–</strong>
                 <span id="tofScaleGrowWarn" style="display:none; margin-left:0.5rem; color:#ef4444;">&mdash; Grow aktiv, Änderung nicht empfohlen</span>
               </div>
@@ -313,8 +315,8 @@
               </div>
               <div style="display:grid; gap:0.5rem;">
                 <div class="input-row">
-                  <label>Sensor liest (mm)</label>
-                  <input type="number" id="tofScaleMeasured" min="50" max="1000" placeholder="z.B. 270" style="width:7rem;">
+                  <label>Angezeigter ToF-Abstand (mm)</label>
+                  <input type="number" id="tofScaleMeasured" min="50" max="1000" placeholder="z.B. 260" style="width:7rem;">
                   <span class="unit">mm</span>
                 </div>
                 <div class="input-row">
@@ -930,7 +932,10 @@
       if (!measured || !actual || measured <= 0 || actual <= 0) {
         msg.textContent = 'Bitte beide Werte eingeben.'; msg.style.color = 'var(--err)'; return;
       }
-      const k = actual / measured;
+      // "measured" ist der angezeigte (bereits korrigierte) Wert: measured = raw × K_alt.
+      // Korrekte Formel: K_neu = actual / raw = (actual / measured) × K_alt
+      const currentK = parseFloat($('tofScaleVal').textContent) || 1.0;
+      const k = (actual / measured) * currentK;
       if (k < 0.1 || k > 2.0) { msg.textContent = 'Faktor außerhalb des erlaubten Bereichs (0.1–2.0).'; msg.style.color = 'var(--err)'; return; }
       try {
         const r = await fetch('/api/tof/scale', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({scale: k}) });
