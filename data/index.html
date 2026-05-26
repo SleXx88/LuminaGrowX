@@ -640,8 +640,8 @@
                   <div class="mode-settings-block" style="margin-bottom: 0.75rem;">
                     <strong class="mode-label">Klima & Lüfter</strong>
                     <div class="mode-inputs-list">
-                      <div class="input-row"><label>VPD Min</label><input type="number" id="phVpdMin" step="0.01"><span class="unit">kPa</span></div>
-                      <div class="input-row"><label>VPD Max</label><input type="number" id="phVpdMax" step="0.01"><span class="unit">kPa</span></div>
+                      <div class="input-row"><label>VPD Min</label><input type="number" id="phVpdMin" min="0" max="5" step="0.01"><span class="unit">kPa</span></div>
+                      <div class="input-row"><label>VPD Max</label><input type="number" id="phVpdMax" min="0.1" max="5" step="0.01"><span class="unit">kPa</span></div>
                       <div class="input-row"><label>Abluft Min</label><input type="number" id="phFanExhMin" min="0" max="100"><span class="unit">%</span></div>
                       <div class="input-row"><label>Abluft Max</label><input type="number" id="phFanExhMax" min="0" max="100"><span class="unit">%</span></div>
                     </div>
@@ -945,18 +945,72 @@
         disp.textContent = `${String(offH).padStart(2, '0')}:${String(offM).padStart(2, '0')} (${hours}h Licht)`;
       }
 
+      function clampNumberInput(el) {
+        let val = parseFloat(el.value);
+        if (isNaN(val)) return null;
+        const min = parseFloat(el.min), max = parseFloat(el.max);
+        if (!isNaN(min) && val < min) val = min;
+        if (!isNaN(max) && val > max) val = max;
+        el.value = val;
+        return val;
+      }
+
+      function syncPhasePairLimits(changedId) {
+        const id = parseInt($("phaseSel").value);
+        const p = phaseData.find(x => x.id === id);
+        if (!p) return;
+
+        const vpdMinEl = $("phVpdMin");
+        const vpdMaxEl = $("phVpdMax");
+        let vpdMin = clampNumberInput(vpdMinEl);
+        let vpdMax = clampNumberInput(vpdMaxEl);
+        if (vpdMin != null && vpdMax != null) {
+          let vpdAdjusted = false;
+          if (changedId === "phVpdMax" && vpdMax < vpdMin + 0.1) {
+            vpdMin = +(vpdMax - 0.1).toFixed(2);
+            if (vpdMin < 0) {
+              vpdMin = 0;
+              vpdMax = 0.1;
+            }
+            vpdAdjusted = true;
+          } else if (vpdMax < vpdMin + 0.1) {
+            vpdMax = +(vpdMin + 0.1).toFixed(2);
+            vpdAdjusted = true;
+          }
+          vpdMin = +vpdMin.toFixed(2);
+          vpdMax = +vpdMax.toFixed(2);
+          if (vpdAdjusted || changedId === "") {
+            vpdMinEl.value = vpdMin.toFixed(2);
+            vpdMaxEl.value = vpdMax.toFixed(2);
+          }
+          p.settings.vpdMin = vpdMin;
+          p.settings.vpdMax = vpdMax;
+        }
+
+        const fanMinEl = $("phFanExhMin");
+        const fanMaxEl = $("phFanExhMax");
+        let fanMin = clampNumberInput(fanMinEl);
+        let fanMax = clampNumberInput(fanMaxEl);
+        if (fanMin != null && fanMax != null) {
+          if (changedId === "phFanExhMax" && fanMax < fanMin) {
+            fanMin = fanMax;
+            fanMinEl.value = fanMin;
+          } else if (fanMax < fanMin) {
+            fanMax = fanMin;
+            fanMaxEl.value = fanMax;
+          }
+          p.settings.fanExhaustMin = fanMin;
+          p.settings.fanExhaustMax = fanMax;
+        }
+      }
+
       function enforceLimits(el) {
         const id = parseInt($("phaseSel").value);
         const p = phaseData.find(x => x.id === id);
         if (!p) return;
 
-        let val = parseFloat(el.value);
-        if (isNaN(val)) val = 0;
-        const min = parseFloat(el.min), max = parseFloat(el.max);
-        
-        if (!isNaN(min) && val < min) val = min;
-        if (!isNaN(max) && val > max) val = max;
-        el.value = val;
+        let val = clampNumberInput(el);
+        if (val == null) val = 0;
 
         if (el.id === "phDayEnd") {
           p.settings.dayEnd = val;
@@ -991,6 +1045,8 @@
           };
           if (map[el.id]) p.settings[map[el.id]] = val;
         }
+
+        syncPhasePairLimits(el.id);
         
         renderPhase();
       }
@@ -1022,10 +1078,10 @@
         $("phLightHours").value = s.lightHours || 18;
         $("phSunriseMin").value = s.sunriseMin || 20;
         $("phSunsetMin").value = s.sunsetMin || 20;
-        $("phVpdMin").value = s.vpdMin || 0.8;
-        $("phVpdMax").value = s.vpdMax || 1.2;
+        $("phVpdMin").value = s.vpdMin ?? 0.8;
+        $("phVpdMax").value = s.vpdMax ?? 1.2;
         $("phFanExhMin").value = s.fanExhaustMin ?? 20;
-        $("phFanExhMax").value = s.fanExhaustMax || 100;
+        $("phFanExhMax").value = s.fanExhaustMax ?? 100;
         
         updateLightOffDisplay();
       }
@@ -1046,6 +1102,7 @@
         p.schedule.pump = $("phPump").checked;
 
         // Settings (Tag Start/Ende wurden bereits kaskadiert in phaseData gespeichert via enforceLimits)
+        syncPhasePairLimits("");
         p.settings.ledStart = parseFloat($("phLedStart").value) || 0;
         p.settings.ledEnd = parseFloat($("phLedEnd").value) || 0;
         p.settings.distStart = parseFloat($("phDistStart").value) || 100;
@@ -1053,10 +1110,10 @@
         p.settings.lightHours = parseInt($("phLightHours").value) || 18;
         p.settings.sunriseMin = parseInt($("phSunriseMin").value) || 20;
         p.settings.sunsetMin = parseInt($("phSunsetMin").value) || 20;
-        p.settings.vpdMin = parseFloat($("phVpdMin").value) || 0.5;
-        p.settings.vpdMax = parseFloat($("phVpdMax").value) || 1.0;
+        { const v = parseFloat($("phVpdMin").value); p.settings.vpdMin = isNaN(v) ? 0.5 : v; }
+        { const v = parseFloat($("phVpdMax").value); p.settings.vpdMax = isNaN(v) ? 1.0 : v; }
         { const v = parseFloat($("phFanExhMin").value); p.settings.fanExhaustMin = isNaN(v) ? 20 : v; }
-        p.settings.fanExhaustMax = parseFloat($("phFanExhMax").value) || 100;
+        { const v = parseFloat($("phFanExhMax").value); p.settings.fanExhaustMax = isNaN(v) ? 100 : v; }
 
         try {
           const hasLcFilter = $("phFan3LcFilter").checked;
@@ -1416,6 +1473,9 @@
 
       ["phDayStart","phDayEnd","phDistStart","phDistEnd","phLedStart","phLedEnd","phVpdMin","phVpdMax","phFanExhMin","phFanExhMax","phLightHours","phSunriseMin","phSunsetMin"].forEach(id => {
         $(id).addEventListener("change", (e) => enforceLimits(e.target));
+      });
+      ["phVpdMin","phVpdMax","phFanExhMin","phFanExhMax"].forEach(id => {
+        $(id).addEventListener("input", (e) => syncPhasePairLimits(e.target.id));
       });
 
       $("phOn").addEventListener("change", (e) => {

@@ -33,6 +33,38 @@
         grid-template-columns: 1fr;
         gap: 1rem;
       }
+      .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+      }
+      .summary-card {
+        background: var(--muted);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 0.55rem 0.65rem;
+        display: grid;
+        gap: 0.2rem;
+        min-width: 0;
+      }
+      .summary-label {
+        color: var(--text-dim);
+        font-size: 0.66rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        line-height: 1.2;
+        text-transform: uppercase;
+      }
+      .summary-value {
+        color: var(--text);
+        font-size: 0.95rem;
+        font-weight: 700;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+      }
+      .summary-value.ok { color: var(--ok); }
+      .summary-value.warn { color: var(--warn); }
+      .summary-value.err { color: var(--err); }
       .card-header {
         display: flex;
         align-items: center;
@@ -105,6 +137,7 @@
         /* 2-column layout on desktop */
         .info-grid { grid-template-columns: 1fr 1fr; }
         .info-card-full { grid-column: 1 / -1; }
+        .summary-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
         .tech-grid { grid-template-columns: repeat(3, 1fr); }
       }
     </style>
@@ -126,200 +159,180 @@
 
       <div class="info-grid">
 
-        <!-- Klima Innen & Außen -->
+        <!-- Überblick -->
+        <article class="info-card-full" style="margin:0">
+          <header class="card-header" onclick="toggleCard(this)">
+            <div class="card-header-left">
+              <svg style="width:16px;height:16px;color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
+              <h3>Überblick</h3>
+            </div>
+            <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
+          </header>
+          <div class="card-content" style="padding:0.75rem;">
+            <div class="summary-grid">
+              <div class="summary-card">
+                <div class="summary-label">Grow</div>
+                <div class="summary-value" id="sumGrow">-</div>
+              </div>
+              <div class="summary-card">
+                <div class="summary-label">Phase</div>
+                <div class="summary-value" id="sumPhase">-</div>
+              </div>
+              <div class="summary-card">
+                <div class="summary-label">Fortschritt</div>
+                <div class="summary-value mono" id="sumGrowProgress">-</div>
+              </div>
+              <div class="summary-card">
+                <div class="summary-label">Sorte</div>
+                <div class="summary-value" id="sumSeed">-</div>
+              </div>
+              <div class="summary-card">
+                <div class="summary-label">Trocknung</div>
+                <div class="summary-value" id="sumDrying">-</div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Klima -->
         <article style="margin:0">
           <header class="card-header" onclick="toggleCard(this)">
             <div class="card-header-left">
-              <svg style="width:16px;height:16px;color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>
+              <svg style="width:16px;height:16px;color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>
               <h3>Klima</h3>
             </div>
             <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
           </header>
-          <div class="card-content" style="padding: 0.75rem; display: grid; gap: 0.5rem;">
+          <div class="card-content" style="padding:0.75rem; display:grid; gap:0.5rem;">
             <div class="tech-grid">
               <div class="tech-card">
-                <div class="tech-label">Temperatur Innen</div>
+                <div class="tech-label">Temperatur innen</div>
                 <div class="tech-val mono" id="valTIn">- °C</div>
               </div>
               <div class="tech-card">
-                <div class="tech-label">Luftfeuchte Innen</div>
+                <div class="tech-label">Luftfeuchte innen</div>
                 <div class="tech-val mono" id="valHIn">- %</div>
               </div>
               <div class="tech-card">
-                <div class="tech-label">Temperatur Außen</div>
-                <div class="tech-val mono" id="valTOut">- °C</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Luftfeuchte Außen</div>
-                <div class="tech-val mono" id="valHOut">- %</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Leaf VPD</div>
+                <div class="tech-label">VPD am Blatt</div>
                 <div class="tech-val mono"><span id="valVpd">-</span> kPa</div>
               </div>
               <div class="tech-card">
-                <div class="tech-label">Air VPD</div>
+                <div class="tech-label">Temperatur außen</div>
+                <div class="tech-val mono" id="valTOut">- °C</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Luftfeuchte außen</div>
+                <div class="tech-val mono" id="valHOut">- %</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">VPD der Luft</div>
                 <div class="tech-val mono"><span id="valVpdAir">-</span> kPa</div>
               </div>
-              <div class="tech-card">
-                <div class="tech-label">Blatt-Offset</div>
-                <div class="tech-val mono"><span id="valLeafOffset">-</span> °C</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Taupunkt</div>
-                <div class="tech-val mono"><span id="valDew">-</span> °C</div>
-              </div>
             </div>
           </div>
         </article>
 
-        <!-- Lüfter-System -->
+        <!-- Licht & Lüftung -->
         <article style="margin:0">
           <header class="card-header" onclick="toggleCard(this)">
             <div class="card-header-left">
-              <svg style="width:16px;height:16px;color:#fb923c" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5Z"/><path d="M12 12c0 2.76 2.24 5 5 5s5-2.24 5-5-2.24-5-5-5-5 2.24-5 5Z"/><path d="M12 12c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5Z"/><path d="M12 12c0-2.76-2.24-5-5-5s-5 2.24-5 5 2.24 5 5 5 5-2.24 5-5Z"/></svg>
-              <h3>Lüfter</h3>
+              <svg style="width:16px;height:16px;color:#fb923c" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+              <h3>Licht &amp; Lüftung</h3>
             </div>
             <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
           </header>
-          <div class="card-content" style="padding: 0.75rem; display: grid; gap: 0.5rem;">
+          <div class="card-content" style="padding:0.75rem; display:grid; gap:0.5rem;">
             <div class="tech-grid">
               <div class="tech-card">
-                <div class="tech-label">Abluft (Lüfter 1)</div>
-                <div class="tech-val mono" id="valFan1">-</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Abluft 2 (Lüfter 2)</div>
-                <div class="tech-val mono" id="valFan2">-</div>
-              </div>
-              <div class="tech-card" style="grid-column: 1 / -1;">
-                <div class="tech-label">Umluft (Lüfter 3)</div>
-                <div class="tech-val mono" id="valFan3">-</div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        <!-- Aktoren & Gehäuse -->
-        <article style="margin:0">
-          <header class="card-header" onclick="toggleCard(this)">
-            <div class="card-header-left">
-              <svg style="width:16px;height:16px;color:#a78bfa" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 10h14"/><path d="M5 14h14"/></svg>
-              <h3>Aktoren</h3>
-            </div>
-            <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
-          </header>
-          <div class="card-content" style="padding: 0.75rem; display: grid; gap: 0.5rem;">
-            <div class="tech-grid">
-              <div class="tech-card">
-                <div class="tech-label">LED Dimmer</div>
+                <div class="tech-label">LED</div>
                 <div class="tech-val mono" id="valLed">- %</div>
               </div>
               <div class="tech-card">
-                <div class="tech-label">Tür-Status</div>
-                <div class="tech-val" id="valDoor">-</div>
+                <div class="tech-label">Abluft</div>
+                <div class="tech-val mono" id="valFan1">-</div>
               </div>
               <div class="tech-card">
-                <div class="tech-label">Pumpe (Luft)</div>
+                <div class="tech-label">Abluft 2</div>
+                <div class="tech-val mono" id="valFan2">-</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Umluft</div>
+                <div class="tech-val mono" id="valFan3">-</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Pumpe</div>
                 <div class="tech-val mono" id="valPump">-</div>
               </div>
               <div class="tech-card">
                 <div class="tech-label">Vernebler</div>
                 <div class="tech-val" id="valNeb">-</div>
               </div>
-              <div class="tech-card">
-                <div class="tech-label">Vernebler Status</div>
-                <div class="tech-val mono" id="valNebState">-</div>
-              </div>
             </div>
           </div>
         </article>
 
-        <!-- ToF & Mechanik -->
+        <!-- Pflanze & Abstand -->
         <article style="margin:0">
           <header class="card-header" onclick="toggleCard(this)">
             <div class="card-header-left">
-              <svg style="width:16px;height:16px;color:#10b981" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
-              <h3>ToF &amp; Mechanik</h3>
+              <svg style="width:16px;height:16px;color:#10b981" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 20h10"/><path d="M10 20c5.5-2.5 8-6.4 8-10"/><path d="M14 20c-5.5-2.5-8-6.4-8-10"/><path d="M12 20V4"/></svg>
+              <h3>Pflanze &amp; Abstand</h3>
             </div>
             <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
           </header>
-          <div class="card-content" style="padding: 0.75rem; display: grid; gap: 0.5rem;">
+          <div class="card-content" style="padding:0.75rem; display:grid; gap:0.5rem;">
             <div class="tech-grid">
-              <div class="tech-card">
-                <div class="tech-label">LED-Abstand (Effektiv)</div>
-                <div class="tech-val mono" id="valLedDist">- mm</div>
-              </div>
               <div class="tech-card">
                 <div class="tech-label">Pflanzenhöhe</div>
                 <div class="tech-val mono" id="valPlantHeight">- mm</div>
               </div>
               <div class="tech-card">
-                <div class="tech-label">ToF Roh</div>
-                <div class="tech-val mono" id="valTof">- mm</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">ToF Offset</div>
-                <div class="tech-val mono" id="valTofOff">- mm</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Stepper Position</div>
-                <div class="tech-val mono" id="valStepPos">- mm</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Max. Fahrweg</div>
-                <div class="tech-val mono" id="valStepMax">- mm</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Stepper Status</div>
-                <div class="tech-val" id="valStepStatus">-</div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        <!-- Netzwerk & System — full width -->
-        <article class="info-card-full" style="margin:0">
-          <header class="card-header" onclick="toggleCard(this)">
-            <div class="card-header-left">
-              <svg style="width:16px;height:16px;color:#9ca3af" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg>
-              <h3>Netzwerk &amp; System</h3>
-            </div>
-            <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
-          </header>
-          <div class="card-content" style="padding: 0.75rem; display: grid; gap: 0.5rem;">
-            <div class="tech-grid">
-              <div class="tech-card">
-                <div class="tech-label">IP Adresse</div>
-                <div class="tech-val mono" id="valIp">-</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">WLAN SSID</div>
-                <div class="tech-val mono" id="valSsid">-</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Signalstärke (RSSI)</div>
-                <div class="tech-val mono" id="valRssi">- dBm</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Uptime</div>
-                <div class="tech-val mono" id="valUptime">-</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">ESP32 Chip-Temp</div>
-                <div class="tech-val mono" id="valEspTemp">- °C</div>
+                <div class="tech-label">LED-Abstand</div>
+                <div class="tech-val mono" id="valLedDist">- mm</div>
               </div>
               <div class="tech-card">
                 <div class="tech-label">Gehäuse-Höhe</div>
                 <div class="tech-val mono" id="valCabinet">- cm</div>
               </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Netzwerk & System -->
+        <article style="margin:0">
+          <header class="card-header" onclick="toggleCard(this)">
+            <div class="card-header-left">
+              <svg style="width:16px;height:16px;color:#9ca3af" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/></svg>
+              <h3>Netzwerk &amp; System</h3>
+            </div>
+            <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
+          </header>
+          <div class="card-content" style="padding:0.75rem; display:grid; gap:0.5rem;">
+            <div class="tech-grid">
               <div class="tech-card">
-                <div class="tech-label">Firmware Version</div>
+                <div class="tech-label">IP-Adresse</div>
+                <div class="tech-val mono" id="valIp">-</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">WLAN</div>
+                <div class="tech-val mono" id="valSsid">-</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Signalstärke</div>
+                <div class="tech-val mono" id="valRssi">- dBm</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Tür</div>
+                <div class="tech-val" id="valDoor">-</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Firmware</div>
                 <div class="tech-val mono" id="valFw">-</div>
               </div>
               <div class="tech-card">
-                <div class="tech-label">Build Datum</div>
-                <div class="tech-val mono" id="valBuild">-</div>
+                <div class="tech-label">Laufzeit</div>
+                <div class="tech-val mono" id="valUptime">-</div>
               </div>
             </div>
           </div>
@@ -337,6 +350,61 @@
           <div class="card-content" style="padding: 0.75rem; display: grid; gap: 0.5rem;">
             <p style="margin:0; color:var(--text-dim); font-size:0.82rem;">Nur auffällige Komponenten werden angezeigt. Details helfen bei Support und Fehlersuche.</p>
             <div id="healthList" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.4rem;"></div>
+          </div>
+        </article>
+
+        <!-- Erweiterte Diagnose -->
+        <article class="info-card-full collapsed" style="margin:0">
+          <header class="card-header" onclick="toggleCard(this)">
+            <div class="card-header-left">
+              <svg style="width:16px;height:16px;color:#9ca3af" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/><path d="M15 2v2"/><path d="M9 2v2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M15 20v2"/><path d="M9 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/></svg>
+              <h3>Erweiterte Diagnose</h3>
+            </div>
+            <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
+          </header>
+          <div class="card-content" style="padding:0.75rem; display:grid; gap:0.5rem;">
+            <div class="tech-grid">
+              <div class="tech-card">
+                <div class="tech-label">Blatt-Offset</div>
+                <div class="tech-val mono"><span id="valLeafOffset">-</span> °C</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Taupunkt</div>
+                <div class="tech-val mono"><span id="valDew">-</span> °C</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Abstandssensor Rohwert</div>
+                <div class="tech-val mono" id="valTof">- mm</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Abstandssensor Offset</div>
+                <div class="tech-val mono" id="valTofOff">- mm</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Motor Position</div>
+                <div class="tech-val mono" id="valStepPos">- mm</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Max. Fahrweg</div>
+                <div class="tech-val mono" id="valStepMax">- mm</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Motor Status</div>
+                <div class="tech-val" id="valStepStatus">-</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Vernebler Status</div>
+                <div class="tech-val mono" id="valNebState">-</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Chip-Temperatur</div>
+                <div class="tech-val mono" id="valEspTemp">- °C</div>
+              </div>
+              <div class="tech-card">
+                <div class="tech-label">Build Datum</div>
+                <div class="tech-val mono" id="valBuild">-</div>
+              </div>
+            </div>
           </div>
         </article>
 
@@ -455,7 +523,24 @@
         return `${m}m ${s}s`;
       }
 
+      function setSummary(id, text, state, mono) {
+        const el = $(id);
+        if (!el) return;
+        el.textContent = text;
+        el.className = "summary-value" + (mono ? " mono" : "") + (state ? " " + state : "");
+      }
+
       function updateUI(s) {
+        const grow = s.grow || {};
+        const drying = s.drying || {};
+        const growTotal = grow.total_days || 0;
+        const growDay = grow.day || 0;
+        setSummary("sumGrow", grow.started ? `Tag ${growDay}` : "Nicht aktiv", grow.started ? "ok" : "");
+        setSummary("sumPhase", grow.started ? (grow.phase || "-") : "-", grow.started ? "" : "");
+        setSummary("sumGrowProgress", grow.started && growTotal ? `${growDay}/${growTotal} Tage` : "-", "", true);
+        setSummary("sumSeed", grow.started && s.seed ? s.seed : "-", "");
+        setSummary("sumDrying", drying.active ? `Tag ${drying.day || 0}/14` : "Nicht aktiv", drying.active ? "warn" : "");
+
         $("valTIn").textContent = (s.temp_c != null ? s.temp_c.toFixed(1) : "-") + " °C";
         $("valHIn").textContent = (s.humi_rh != null ? s.humi_rh.toFixed(1) : "-") + " %";
         $("valTOut").textContent = (s.temp_out_c != null ? s.temp_out_c.toFixed(1) : "-") + " °C";
@@ -489,8 +574,10 @@
         }
 
         $("valIp").textContent = s.ip || "-";
-        $("valSsid").textContent = s.ssid || (s.wifi_connected ? "Verbunden" : "Nicht verbunden");
+        $("valSsid").textContent = s.ssid || (s.wifi_connected ? "Verbunden" : (s.ap && s.ap.ssid ? "AP-Modus" : "Nicht verbunden"));
+        $("valSsid").className = "tech-val mono " + (s.wifi_connected ? "ok" : (s.ap && s.ap.ssid ? "warn" : "err"));
         $("valRssi").textContent = (s.rssi != null && s.rssi > -127 ? s.rssi : "-") + " dBm";
+        $("valRssi").className = "tech-val mono " + (s.wifi_connected ? "ok" : (s.ap && s.ap.ssid ? "warn" : "err"));
         $("valUptime").textContent = formatUptime(s.uptime_s || s.uptime);
         $("valEspTemp").textContent = (s.esp_temp != null ? s.esp_temp.toFixed(1) : "-") + " °C";
         $("valFw").textContent = s.fw || "-";
@@ -509,7 +596,7 @@
           let st = "Bereit", stClass = "ok";
           if (s.stepper.homing) { st = "Homing..."; stClass = "warn"; }
           else if (s.stepper.moving) { st = "Fährt..."; stClass = "warn"; }
-          if (!s.stepper.uart_ok) { st += " (UART Fehler!)"; stClass = "err"; }
+          if (!s.stepper.uart_ok) { st += " (Kommunikationsfehler)"; stClass = "err"; }
           $("valStepStatus").textContent = st;
           $("valStepStatus").className = "tech-val " + stClass;
         }
@@ -541,6 +628,8 @@
             list.appendChild(div);
           });
           $("healthSection").style.display = errorCount > 0 ? "block" : "none";
+        } else {
+          $("healthSection").style.display = "none";
         }
       }
 
