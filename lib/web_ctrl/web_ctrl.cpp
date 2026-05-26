@@ -630,6 +630,19 @@ bool WebCtrl::savePhases(plant_ctrl::PlantCtrl* ctrl) {
   return true;
 }
 
+uint16_t WebCtrl::effectiveGrowTotalDays_() const {
+  if (grow_.profi_mode && ctrl_) {
+    auto ps = ctrl_->getPhaseSettings(vpd_calc::GrowthStage::Flowering);
+    if (ps.dayEnd > 0) return ps.dayEnd;
+  }
+
+  if (grow_proc_.isLoaded()) {
+    return grow_proc_.getTotalDays();
+  }
+
+  return grow_.total_days > 0 ? grow_.total_days : 90;
+}
+
 static uint64_t uptime_s() { return millis() / 1000ULL; }
 
 void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
@@ -681,6 +694,11 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
   if (ctrl_) {
     loadPhases(ctrl_);
     grow_proc_.loadFromFile();
+    uint16_t totalDays = effectiveGrowTotalDays_();
+    if (grow_.total_days != totalDays) {
+      grow_.total_days = totalDays;
+      saveGrow(grow_);
+    }
     syncControllerStage_();
   }
 
@@ -1129,6 +1147,8 @@ void WebCtrl::setupRoutes_() {
       ctrl_->setPhaseSettings(stages[i], lumina::defaults::PHASE_MODE[i][0]);
     }
     savePhases(ctrl_);
+    grow_.total_days = effectiveGrowTotalDays_();
+    saveGrow(grow_);
     req->send(200, "application/json", "{\"ok\":true}");
   });
   
@@ -1158,7 +1178,6 @@ void WebCtrl::setupRoutes_() {
              // Profi-Modus global setzen
              if (!doc["profi_mode"].isNull()) {
                grow_.profi_mode = doc["profi_mode"].as<bool>();
-               saveGrow(grow_);
                if (ctrl_) ctrl_->setProfiMode(grow_.profi_mode);
                Serial.printf("[WEB] Profi-Modus via Phases-Save: %s\n", grow_.profi_mode ? "AN" : "AUS");
              }
@@ -1219,6 +1238,8 @@ void WebCtrl::setupRoutes_() {
                }
              }
              savePhases(ctrl_);
+             grow_.total_days = effectiveGrowTotalDays_();
+             saveGrow(grow_);
              req->send(200, "application/json", "{\"ok\":true}");
            });
 
@@ -1627,7 +1648,7 @@ void WebCtrl::setupRoutes_() {
                if (!doc["start_epoch"].isNull()) grow_.start_epoch = doc["start_epoch"].as<uint32_t>();
                else grow_.start_epoch = (uint32_t)now;
                
-               if (!doc["total_days"].isNull()) grow_.total_days = (uint16_t)doc["total_days"].as<uint16_t>();
+               grow_.total_days = effectiveGrowTotalDays_();
                saveGrow(grow_);
                if (ctrl_) {
                  ctrl_->setGrowActive(true);
@@ -2085,7 +2106,8 @@ String WebCtrl::makeStatusJson_() {
       time_t nowT = time(nullptr);
       if (nowT >= (time_t)grow_.start_epoch) {
         uint32_t d = (uint32_t)((nowT - grow_.start_epoch) / 86400UL) + 1;
-        if (d > grow_.total_days) d = grow_.total_days;
+        const uint16_t totalDays = effectiveGrowTotalDays_();
+        if (d > totalDays) d = totalDays;
         curDay = (uint16_t)d;
       }
     }
@@ -2154,13 +2176,14 @@ String WebCtrl::makeStatusJson_() {
   g["initial_approach_pending"] = initialApproachCheckPending_;
   g["profi_mode"] = grow_.profi_mode;
   g["start_epoch"] = grow_.start_epoch;
-  g["total_days"] = grow_.total_days;
+  const uint16_t totalDays = effectiveGrowTotalDays_();
+  g["total_days"] = totalDays;
   uint16_t day = 0;
   if (grow_.started && grow_.start_epoch) {
     time_t now = time(nullptr);
     if (now >= grow_.start_epoch) {
       uint32_t days = (uint32_t)((now - grow_.start_epoch)/86400UL) + 1;
-      if (days > grow_.total_days) days = grow_.total_days;
+      if (days > totalDays) days = totalDays;
       day = (uint16_t)days;
     }
   }
@@ -3032,7 +3055,8 @@ void WebCtrl::writeLogLine_(const char* event) {
   uint16_t growDay = 0;
   if (grow_.started && grow_.start_epoch && nowT >= (time_t)grow_.start_epoch) {
     uint32_t d = (uint32_t)((nowT - grow_.start_epoch) / 86400UL) + 1;
-    if (d > grow_.total_days) d = grow_.total_days;
+    const uint16_t totalDays = effectiveGrowTotalDays_();
+    if (d > totalDays) d = totalDays;
     growDay = (uint16_t)d;
   }
 

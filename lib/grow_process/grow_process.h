@@ -48,6 +48,7 @@ public:
     bool loadFromFile(const char* path = "/grow_ablauf.json");
     const GrowStep* getStepForDay(int day) const;
     const GrowStep* getStepByPhase(const char* phase) const;
+    uint16_t getTotalDays() const;
     
     // Interpolierte Werte berechnen
     float getLedPercent(int day) const;

@@ -137,43 +137,6 @@
         text-overflow: ellipsis;
       }
 
-      /* System-Health Bar — zwischen Grid und Footer */
-      .system-health-bar {
-        background: var(--glass);
-        border: 1px solid var(--border);
-        border-radius: var(--radius);
-        padding: 0.6rem 0.75rem;
-        backdrop-filter: blur(8px);
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
-      }
-      .system-health-bar .strip-zone-label {
-        color: var(--text-dim);
-      }
-      .health-dots {
-        display: grid;
-        grid-template-columns: repeat(5, 1fr);
-        gap: 0.4rem;
-      }
-      .health-dot-item {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 0.35rem;
-        padding: 0.4rem 0.2rem;
-        background: var(--muted);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-sm);
-      }
-      .health-dot-item .dot {
-        width: 12px !important;
-        height: 12px !important;
-        flex-shrink: 0;
-      }
-      .health-dot-item small { font-size: 0.7rem; color: var(--text-dim); }
-
       /* ── GROW CARDS ──────────────────────────── */
       .grow-title { font-size: clamp(1.2rem, 3vw, 1.8rem); margin: 0; }
       .grow-meta { display: flex; gap: 1rem; flex-wrap: wrap; color: var(--text-dim); }
@@ -718,21 +681,6 @@
 
       </div> <!-- Ende von Grid Area wrapper -->
 
-      <!-- System-Health — zwischen Grow/Dry und Footer -->
-      <section class="system-health-bar">
-        <div class="strip-zone-label">
-          <span class="icon strip-icon" id="iconSystem"></span>
-          <span>Systemstatus</span>
-        </div>
-        <div class="health-dots">
-          <div class="health-dot-item"><span class="dot ok" id="dotModShtIn"></span><small>Innen</small></div>
-          <div class="health-dot-item"><span class="dot ok" id="dotModShtOut"></span><small>Außen</small></div>
-          <div class="health-dot-item"><span class="dot ok" id="dotModToF"></span><small>ToF</small></div>
-          <div class="health-dot-item"><span class="dot ok" id="dotModDac"></span><small>LED</small></div>
-          <div class="health-dot-item"><span class="dot ok" id="dotModRtc"></span><small>RTC</small></div>
-        </div>
-      </section>
-
       <div id="mainFooter" style="display: flex; flex-direction: column; gap: 1rem;">
         <footer class="site">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
@@ -1123,7 +1071,10 @@
           };
           const r = await fetch("/api/settings/phases", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
           showSaveResult("btnSavePhases", r.ok);
-          if (r.ok) { profiUserChange = false; lcFilterUserChanged = false; fan3OnOffUserChanged = false; }
+          if (r.ok) {
+            profiUserChange = false; lcFilterUserChanged = false; fan3OnOffUserChanged = false;
+            try { updateStatus(await fetchJSON("/api/status")); } catch(_) {}
+          }
         } catch(e) { showSaveResult("btnSavePhases", false); }
       }
 
@@ -1253,27 +1204,17 @@
           hb.classList.toggle("ok", !err);
           if (err) {
             let m = []; const mods = h.modules || {};
-            if (mods.sht_in === false) m.push("Innen-Sensor SHT41 Fehler"); 
-            if (mods.sht_out === false) m.push("Außen-Sensor SHT41 Fehler");
-            if (mods.dac === false) m.push("LED-DAC Fehler"); 
-            if (mods.rtc === false) m.push("RTC Fehler"); 
-            if (mods.tof === false) m.push("ToF Fehler");
+            if (mods.sht_in === false) m.push("Innen-Sensor Fehler");
+            if (mods.sht_out === false) m.push("Außen-Sensor Fehler");
+            if (mods.dac === false) m.push("LED-Steuerung Fehler");
+            if (mods.rtc === false) m.push("Echtzeituhr Fehler");
+            if (mods.tof === false) m.push("Abstandssensor Fehler");
             hb.innerHTML = `<strong>Fehler erkannt:</strong> ${h.message || ""} <ul class="health-list"><li>${m.join("</li><li>")}</li></ul>`;
           } else {
             hb.innerHTML = "";
           }
         }
         if (s.ap && s.ap.ssid) $("apInfo").textContent = "AP: " + s.ap.ssid + " @ " + s.ap.ip;
-
-        // Health module dots im Status Strip
-        const modMap = { ModShtIn:'sht_in', ModShtOut:'sht_out', ModToF:'tof', ModDac:'dac', ModRtc:'rtc' };
-        const mods = (s.health && s.health.modules) || {};
-        Object.entries(modMap).forEach(([k, key]) => {
-          const el = $('dot' + k);
-          if (!el) return;
-          el.classList.remove('ok', 'err');
-          el.classList.add(mods[key] === false ? 'err' : 'ok');
-        });
 
         // Topf-Konfiguration aktualisieren (nur wenn User nicht gerade selbst geändert hat)
         const potEditable = !s.grow?.started || !!s.door_open || !!(s.health && s.health.control_paused);
@@ -1499,14 +1440,18 @@
         if (confirm("Wirklich alle Phasen auf Werkseinstellungen zurücksetzen?")) {
           try {
             const r = await fetch("/api/settings/phases/reset", { method: "POST" });
-            if (r.ok) { showSaveResult("btnResetPhases", true); loadPhases(); }
+            if (r.ok) {
+              showSaveResult("btnResetPhases", true);
+              loadPhases();
+              try { updateStatus(await fetchJSON("/api/status")); } catch(_) {}
+            }
             else showSaveResult("btnResetPhases", false);
           } catch(e) { showSaveResult("btnResetPhases", false); }
         }
       });
 
       function initIcons() {
-        const map = { iconKlimaIn:'thermo', iconAktoren:'bolt', iconRaum:'home', iconSystem:'cpu', iconMsg:'msg' };
+        const map = { iconKlimaIn:'thermo', iconAktoren:'bolt', iconRaum:'home', iconMsg:'msg' };
         Object.entries(map).forEach(([id, key]) => { const el = $(id); if (el) el.innerHTML = icons[key] || icons.info; });
       }
 

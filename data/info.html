@@ -84,6 +84,8 @@
         border-radius: var(--radius-sm);
         font-size: 0.82rem;
       }
+      .health-module-card .health-module-name { font-weight: 600; }
+      .health-module-card .health-module-detail { color: var(--text-dim); font-size: 0.72rem; }
 
       /* ── BOTTOM NAV ──────────────────────────── */
       .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 200; display: flex; justify-content: space-around; align-items: stretch; background: var(--glass-strong); border-top: 1px solid var(--border); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); padding-bottom: env(safe-area-inset-bottom); }
@@ -333,6 +335,7 @@
             <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
           </header>
           <div class="card-content" style="padding: 0.75rem; display: grid; gap: 0.5rem;">
+            <p style="margin:0; color:var(--text-dim); font-size:0.82rem;">Nur auffällige Komponenten werden angezeigt. Details helfen bei Support und Fehlersuche.</p>
             <div id="healthList" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.4rem;"></div>
           </div>
         </article>
@@ -516,18 +519,28 @@
           const list = $("healthList");
           list.innerHTML = "";
           const names = {
-            sht_in: "SHT41 Innen", sht_out: "SHT41 Außen", dac: "LED DAC (GP8211)",
-            fan: "Lüfter-Steuerung", rtc: "RTC (Echtzeituhr)", tof: "ToF (Abstand)",
-            i2c0: "I2C Bus 0", i2c1: "I2C Bus 1", fs: "Dateisystem"
+            sht_in: ["Innen-Sensor", "Temperatur und Luftfeuchte"],
+            sht_out: ["Außen-Sensor", "Temperatur und Luftfeuchte"],
+            dac: ["LED-Steuerung", "Dimmung / Treiber"],
+            fan: ["Lüfter-Steuerung", "Abluft und Umluft"],
+            rtc: ["Echtzeituhr", "Datum und Uhrzeit"],
+            tof: ["Abstandssensor", "LED-Abstand / Pflanzenhöhe"],
+            i2c0: ["Interner Datenbus 1", "Sensor-Kommunikation"],
+            i2c1: ["Interner Datenbus 2", "Sensor-Kommunikation"],
+            fs: ["Dateisystem", "Weboberfläche und Logs"]
           };
-          for (const key in m) {
+          let errorCount = 0;
+          Object.keys(m).forEach(key => {
             const ok = m[key];
+            if (ok !== false) return;
+            errorCount++;
+            const label = names[key] || [key, "Komponente"];
             const div = document.createElement("div");
             div.className = "health-module-card";
-            div.innerHTML = `<span class="dot ${ok ? 'ok' : 'err'}"></span><span>${names[key] || key}</span>`;
+            div.innerHTML = `<span class="dot err"></span><span><span class="health-module-name">${label[0]}</span><br><span class="health-module-detail">${label[1]}</span></span>`;
             list.appendChild(div);
-          }
-          $("healthSection").style.display = "block";
+          });
+          $("healthSection").style.display = errorCount > 0 ? "block" : "none";
         }
       }
 

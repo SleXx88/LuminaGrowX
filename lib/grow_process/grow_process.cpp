@@ -56,7 +56,7 @@ bool GrowProcess::loadFromFile(const char* path) {
         
         step.fanExhaustMin = obj["fanExhaustMin"];
         step.fanExhaustMax = obj["fanExhaustMax"];
-        if (obj.containsKey("fanCirc")) {
+        if (!obj["fanCirc"].isNull()) {
             step.fanCirc = obj["fanCirc"];
         } else {
             step.fanCirc = NAN;
@@ -85,6 +85,16 @@ const GrowStep* GrowProcess::getStepForDay(int day) const {
     }
     if (!steps_.empty() && day > steps_.back().dayEnd) return &steps_.back();
     return nullptr;
+}
+
+uint16_t GrowProcess::getTotalDays() const {
+    int total = 0;
+    for (const auto& step : steps_) {
+        if (step.dayEnd > total) total = step.dayEnd;
+    }
+    if (total < 1) total = 90;
+    if (total > 65535) total = 65535;
+    return (uint16_t)total;
 }
 
 float GrowProcess::interpolate(float startVal, float endVal, int startDay, int endDay, int currentDay) const {
