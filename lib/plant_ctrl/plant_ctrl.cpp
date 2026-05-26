@@ -8,6 +8,7 @@
 #include "../../include/setup_flag.h"
 #include <math.h>
 #include <time.h>
+#include <Preferences.h>
 
 using namespace plant_ctrl;
 using vpd_calc::computeVpd;
@@ -56,7 +57,8 @@ void PlantCtrl::begin(SHT41Ctrl& sensorIndoor,
   }
 
   lastMs_    = millis();
-  lastBackgroundTofMs_ = lastMs_; 
+  lastBackgroundTofMs_ = lastMs_;
+  loadFanLead_(); // gespeicherten Lead-Lüfter + Tageskennung wiederherstellen
   lastFanOut_ = fanOut_ = profiPhases_[idxStage(stage_)].fanExhaustMin;
   // LED auf Basiswert setzen
   ledOut_ = profiPhases_[idxStage(stage_)].ledStart;
@@ -187,6 +189,95 @@ float PlantCtrl::limitRate(float tgt, float last, float dt_s) const {
   const float lo = last - maxDelta;
   const float hi = last + maxDelta;
   return clamp(tgt, lo, hi);
+}
+
+void PlantCtrl::applyExhaust_(float demandPct, bool force, uint32_t now, float dt_s) {
+  using namespace lumina::fanmix;
+  (void)dt_s;
+  demandPct = clamp(demandPct, 0.0f, 100.0f);
+
+  // Gesamt-Luftmenge in Einzel-%-Einheiten (0..200): historisch liefen beide Lüfter auf
+  // demandPct, also Summe = 2 x demandPct. Daraus folgt der Stellbereich und der
+  // luftstrom-stetige Split-Punkt.
+  const float totalTarget = 2.0f * demandPct;
+
+  // --- Aus/Ein-Entscheidung mit Hysterese + Mindestverweilzeit (in Luftmengen-Einheiten) ---
+  // Einschalten, sobald mindestens ein Lüfter bei Mindestdrehzahl laufen soll (MIN_RUN_PCT).
+  // Verweilzeiten verhindern schnelles Takten; bei Override (force) werden sie umgangen.
+  const float onThr  = MIN_RUN_PCT;
+  const float offThr = fmaxf(0.0f, MIN_RUN_PCT - ON_HYST_PCT);
+  bool wantOn = exhaustOn_;
+  if (!exhaustOn_) {
+    if (totalTarget >= onThr && (force || (now - exhaustStateMs_) >= MIN_OFF_MS)) wantOn = true;
+  } else {
+    if (totalTarget < offThr && (force || (now - exhaustStateMs_) >= MIN_ON_MS)) wantOn = false;
+  }
+
+  if (wantOn != exhaustOn_) {
+    if (wantOn) blankUntilMs_ = now + BLANK_MS; // Kickstart-Spike nicht in den PI integrieren
+    exhaustOn_      = wantOn;
+    exhaustStateMs_ = now;
+  }
+
+  // --- Stellwerte auf beide Lüfter aufteilen ---
+  // Unter SPLIT_TOTAL trägt nur der Lead-Lüfter (stufenlos MIN_RUN_PCT..SPLIT_TOTAL),
+  // darüber teilen sich beide die Last (leiser, am Umschaltpunkt luftstrom-stetig:
+  // 1x30 % -> 2x15 %). Der Lead-Lüfter wechselt täglich (updateFanLeadDaily_).
+  float f1 = 0.0f, f2 = 0.0f;
+  if (exhaustOn_) {
+    const float total = fmaxf(totalTarget, MIN_RUN_PCT); // beim Laufen nicht unter Mindestdrehzahl
+    float lead, lag;
+    if (total <= SPLIT_TOTAL) { lead = total;        lag = 0.0f; }
+    else                      { lead = total * 0.5f; lag = total * 0.5f; }
+    lead = clamp(lead, 0.0f, 100.0f);
+    lag  = clamp(lag,  0.0f, 100.0f);
+    if (exhaustLead_ == 0) { f1 = lead; f2 = lag; }
+    else                   { f1 = lag;  f2 = lead; }
+  }
+
+  fanApplied_[0] = f1; fanApplied_[1] = f2;
+  if (fan_)  fan_->setPercent(f1);
+  if (fan2_) fan2_->setPercent(f2);
+}
+
+void PlantCtrl::loadFanLead_() {
+  Preferences p;
+  if (p.begin("fanlead", true)) {
+    exhaustLead_  = p.getUChar("lead", 0) ? 1 : 0;
+    leadDayToken_ = p.getUInt("day", 0);
+    p.end();
+  }
+}
+
+void PlantCtrl::saveFanLead_() {
+  Preferences p;
+  if (p.begin("fanlead", false)) {
+    p.putUChar("lead", exhaustLead_);
+    p.putUInt("day", leadDayToken_);
+    p.end();
+  }
+}
+
+void PlantCtrl::updateFanLeadDaily_() {
+  // Heutigen Kalendertag bestimmen (NTP bevorzugt, sonst RTC)
+  uint16_t y; uint8_t mo, d, hh, mi, ss; bool ok = false;
+  time_t ts = time(nullptr); struct tm tmL; localtime_r(&ts, &tmL);
+  if (tmL.tm_year >= 120) { y = tmL.tm_year + 1900; mo = tmL.tm_mon + 1; d = tmL.tm_mday; ok = true; }
+  else if (rtc_ && rtc_->readComponents(y, mo, d, hh, mi, ss)) ok = true;
+  if (!ok) return; // keine gültige Zeit -> Lead unverändert lassen
+
+  const uint32_t token = (uint32_t)y * 10000UL + (uint32_t)mo * 100UL + (uint32_t)d;
+  if (leadDayToken_ == 0) {            // Erststart: aktuellen Tag merken, Lead beibehalten
+    leadDayToken_ = token;
+    saveFanLead_();
+    return;
+  }
+  if (token != leadDayToken_) {        // Neuer Tag: Lead wechseln + persistieren
+    exhaustLead_  = 1 - exhaustLead_;
+    leadDayToken_ = token;
+    blankUntilMs_ = millis() + lumina::fanmix::BLANK_MS; // Umschalt-Kickstart nicht integrieren
+    saveFanLead_();
+  }
 }
 
 void PlantCtrl::detectDoorOrTransient(float t_now, float rh_now, uint32_t now_ms) {
@@ -388,6 +479,8 @@ bool PlantCtrl::update() {
   const float dt_s = (lastMs_ == 0) ? 0.0f : (float)(now - lastMs_) / 1000.0f;
   lastMs_ = now;
 
+  updateFanLeadDaily_(); // Lead-Lüfter einmal pro Kalendertag wechseln
+
   {
     silentActive_ = false;
     if (silent_.enabled) {
@@ -430,12 +523,13 @@ bool PlantCtrl::update() {
   }
 
   if (!okIn && !okOut) {
-    if (fan_) fan_->setPercent(0.0f); if (fan2_) fan2_->setPercent(0.0f); if (fan3_) fan3_->setPercent(0.0f); if (led_) led_->setPercent(0.0f);
+    applyExhaust_(0.0f, true, now, dt_s);
+    if (fan3_) fan3_->setPercent(0.0f); if (led_) led_->setPercent(0.0f);
     vpdIn_ = NAN; return true;
   }
   // Innensensor ausgefallen: Lüfter auf Maximum als Sicherheits-Fallback (RH/VPD unbekannt -> Worst-case annehmen)
   if (!okIn) {
-    if (fan_) fan_->setPercent(100.0f); if (fan2_) fan2_->setPercent(100.0f);
+    applyExhaust_(100.0f, true, now, dt_s);
     vpdIn_ = NAN; return true;
   }
 
@@ -472,9 +566,9 @@ bool PlantCtrl::update() {
     float targetLed = 0.0f;
     if (!lastDoorClosed_ && doorActions_.lightOn) targetLed = 10.0f;
     if (led_ && (isnan(ledApplied_) || fabsf(ledOut_ - targetLed) > 0.1f)) { ledOut_ = targetLed; ledApplied_ = targetLed; led_->setPercent(targetLed); }
-    if (fanOut_ != 0.0f) {
+    if (fanOut_ != 0.0f || exhaustOn_) {
       fanOut_ = 0.0f; lastFanOut_ = 0.0f;
-      if (fan_) fan_->setPercent(0.0f); if (fan2_) fan2_->setPercent(0.0f);
+      applyExhaust_(0.0f, true, now, 0.0f);
     }
     if (fan3_) fan3_->setPercent(0.0f);
     if (lumina::pins::PUMP_EN >= 0) digitalWrite(lumina::pins::PUMP_EN, LOW);
@@ -489,7 +583,7 @@ bool PlantCtrl::update() {
     if (rhIn_ < targetRhMin) fanCmd = fanMin; else if (rhIn_ > targetRhMax) fanCmd = fanMax;
     else { float ratio = (rhIn_ - targetRhMin) / (targetRhMax - targetRhMin); fanCmd = fanMin + ratio * (fanMax - fanMin); }
     fanCmd = limitRate(fanCmd, lastFanOut_, dt_s); lastFanOut_ = fanOut_ = fanCmd;
-    fan_->setPercent(fanOut_); if (fan2_) fan2_->setPercent(fanOut_); if (fan3_) fan3_->setPercent(0.0f); 
+    applyExhaust_(fanCmd, false, now, dt_s); if (fan3_) fan3_->setPercent(0.0f);
     distanceTick_(now); return true;
   }
 
@@ -605,46 +699,49 @@ bool PlantCtrl::update() {
   // --- VPD PI-Regelung ---
   // Der Lüfter (Abluft nach außen) erhöht immer den VPD (trocknet Innenluft).
   // Regelvorzeichen: VPD zu niedrig (error < 0) -> mehr Lüfter; VPD zu hoch (error > 0) -> weniger Lüfter.
-  // iTermFan_ speichert den integrierten Offset relativ zu baseFan (Bereich: 0 .. fanMaxEff-baseFan).
-  float fanCmd = baseFan;
+  // iTermFan_ ist der absolute Stellwunsch-Integrator (Bereich 0 .. fanMaxEff). Der Boden
+  // ist 0 (Aus ist ein gültiger Regelzustand, um den VPD zu senken); die Mindestdrehzahl
+  // beim Laufen setzt erst die Stellglied-Schicht applyExhaust_().
+  float fanCmd = 0.0f;
   float pTerm = 0.0f;
 
-  if (now >= holdUntilMs_) {
+  // Blanking nach Lüfterstart: PI einfrieren, damit der Kickstart-Luftpuls nicht in den
+  // I-Term integriert wird (zusätzlich zum normalen Hold nach Tür/Moduswechsel).
+  const bool piFrozen = (now < holdUntilMs_) || (now < blankUntilMs_);
+
+  if (!piFrozen) {
     const float error = (float)vpdFilt_ - vpdTarget; // positiv = VPD zu hoch
     float e = 0.0f;
     if      (error < -deadband_) e = error + deadband_;  // VPD zu niedrig: mehr Lüfter
     else if (error >  deadband_) e = error - deadband_;  // VPD zu hoch: weniger Lüfter
-    // e == 0 im Totband: kein Eingriff
+    // e == 0 im (kleinen) Totband: kein Eingriff
 
     // P-Term: negativ bei zu niedrigem VPD (mehr Lüfter = Fan+ bei negativem e)
     // Wir invertieren das Vorzeichen: Fan steigt wenn VPD zu tief (e negativ)
     pTerm = -kpFan_ * e;
 
-    // I-Term: integriert, Anti-Windup via Clamping
-    // Im Totband (e==0): I-Term zerfällt aktiv zurück Richtung 0.
-    // Zerfallszeitkonstante: tau = 1/iDecayRate_ Sekunden (z.B. 0.05 -> ~20s auf 0).
-    // Das stellt sicher, dass der Fan nach Störungen (Diffusor, Türöffnung) ohne Verzug
-    // auf Minimum zurückfährt sobald VPD wieder im Zielbereich liegt.
+    // I-Term: integriert, Anti-Windup via Clamping. Im Totband zerfällt er nur sehr
+    // langsam (iDecayRate_ ~0.005) -> der Integrator HÄLT den Arbeitspunkt, der die
+    // Soll-Mitte ergibt, statt zur Bandkante zurückzufallen.
     float iDelta;
     if (fabsf(e) < 1e-6f) {
-      // Totband: I-Term immer zerfallen lassen, kein Anti-Windup (clamp unten verhindert < 0)
       iDelta = -iTermFan_ * iDecayRate_ * dt_s;
       iTermFan_ += iDelta;
     } else {
       iDelta = -kiFan_ * e * dt_s;
-      const float fanRaw = baseFan + iTermFan_ + pTerm + iDelta;
-      const float fanClamped = clamp(fanRaw, baseFan, fanMaxEff);
+      const float fanRaw = iTermFan_ + pTerm + iDelta;
+      const float fanClamped = clamp(fanRaw, 0.0f, fanMaxEff);
       // Anti-Windup: nur bei aktivem Integrieren (nicht im Totband)
       const bool atMax = (fanClamped >= fanMaxEff - 0.1f) && (iDelta > 0);
-      const bool atMin = (fanClamped <= baseFan   + 0.1f) && (iDelta < 0);
+      const bool atMin = (fanClamped <= 0.1f)            && (iDelta < 0);
       if (!atMax && !atMin) iTermFan_ += iDelta;
     }
-    iTermFan_ = clamp(iTermFan_, 0.0f, fanMaxEff - baseFan);
+    iTermFan_ = clamp(iTermFan_, 0.0f, fanMaxEff);
 
-    fanCmd = clamp(baseFan + iTermFan_ + pTerm, baseFan, fanMaxEff);
+    fanCmd = clamp(iTermFan_ + pTerm, 0.0f, fanMaxEff);
   } else {
-    // Während Hold: I-Term einfrieren, Fan auf baseFan+iTermFan_ (sanfter Übergang)
-    fanCmd = clamp(baseFan + iTermFan_, baseFan, fanMaxEff);
+    // Während Hold/Blanking: I-Term einfrieren, Fan auf iTermFan_ (sanfter Übergang)
+    fanCmd = clamp(iTermFan_, 0.0f, fanMaxEff);
   }
 
   // --- Feuchte-Schutz (überstimmt VPD-Regelung nach oben) ---
@@ -671,7 +768,7 @@ bool PlantCtrl::update() {
   // Außenluft blockiert: kein Übersteuern über baseFan
   if (blockActive) fanCmd = baseFan;
 
-  fanCmd = clamp(fanCmd, baseFan, fanMaxEff);
+  fanCmd = clamp(fanCmd, 0.0f, fanMaxEff);
 
   // --- VPD-Untergrenzenschutz (überstimmt PI nach oben, analog zum Taupunktschutz) ---
   // Greift wenn VPD trotz PI-Regelung unter vpdMin fällt; blockActive verhindert
@@ -692,14 +789,17 @@ bool PlantCtrl::update() {
   }
 
   lastFanOut_ = fanOut_ = fanCmd;
-  fan_->setPercent(fanOut_); if (fan2_) fan2_->setPercent(fanOut_);
+  // Sicherheits-/Feuchte-/Temperatur-Override darf die Verweilzeiten der Stellglied-
+  // Schicht umgehen (force), damit der Schutz sofort greift.
+  const bool exhaustForce = humidityPriorityActive_ || moisturePanic || dpTooNear || (tIn_ >= tempHighFanC_);
+  applyExhaust_(fanCmd, exhaustForce, now, dt_s);
 
 
   if (!lastDoorClosed_) {
     if (doorActions_.pauseControl) {
       health::state().control_paused = true;
       fanOut_ = 0.0f; lastFanOut_ = 0.0f;
-      if (fan_) fan_->setPercent(0.0f); if (fan2_) fan2_->setPercent(0.0f);
+      applyExhaust_(0.0f, true, now, 0.0f);
       if (fan3_) { fan3_->setPercent(0.0f); fan3WasOff_ = true; } // fan3WasOff_ sicherstellen damit Kick-Start nach Tür schließen korrekt neu startet
       ledOut_ = doorActions_.lightOn ? 10.0f : 0.0f;
       if (led_) led_->setPercent(ledOut_); ledApplied_ = ledOut_;

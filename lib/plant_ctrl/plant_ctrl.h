@@ -263,6 +263,15 @@ private:
   static float lerp(float v1, float v2, float t) { return v1 + t * (v2 - v1); }
 
   float limitRate(float tgt, float last, float dt_s) const;
+  // Verteilt den Abluft-Stellwunsch (0..100 %) auf FAN1/FAN2: Einzelbetrieb am unteren
+  // Rand, geteilter Doppelbetrieb darüber (leiser, luftstrom-stetig), sanftes Aus/Ein
+  // mit Verweilzeit und Lead/Lag-Rotation für gleichmäßige Laufzeit.
+  void applyExhaust_(float demandPct, bool force, uint32_t now, float dt_s);
+  // Lead-Lüfter einmal pro Kalendertag wechseln (gleichmäßige Laufzeit), Auswahl in NVS
+  // gespeichert, damit ein Neustart denselben Lead für den laufenden Tag beibehält.
+  void updateFanLeadDaily_();
+  void loadFanLead_();
+  void saveFanLead_();
   void detectDoorOrTransient(float t_now, float rh_now, uint32_t now_ms);
   void updateFanSignFromDewpoints();
   void updateDoorState_(uint32_t now);
@@ -348,6 +357,14 @@ private:
   float    iTermFan_  = 0.0f;
   uint32_t lastMs_    = 0;
   uint32_t holdUntilMs_ = 0;
+
+  // Abluft-Stellglied (Split + sanftes Aus/Ein + tägliche Lead-Rotation)
+  uint8_t  exhaustLead_     = 0;        // 0 = FAN1 ist Lead, 1 = FAN2 ist Lead
+  bool     exhaustOn_       = false;    // läuft mindestens ein Abluftlüfter?
+  uint32_t exhaustStateMs_  = 0;        // Zeitstempel des letzten Aus/Ein-Wechsels
+  uint32_t blankUntilMs_    = 0;        // PI-Blanking nach Lüfterstart (Kickstart-Spike)
+  uint32_t leadDayToken_    = 0;        // Tageskennung (yyyymmdd) des aktuellen Lead-Lüfters
+  float    fanApplied_[2]   = {0.0f, 0.0f}; // zuletzt gesetzte %-Werte je Lüfter
 
   // Abstand / ToF / Stepper Laufzeit
   uint32_t lastTofReadMs_ = 0;

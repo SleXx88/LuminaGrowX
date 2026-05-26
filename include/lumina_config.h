@@ -195,6 +195,38 @@ namespace lumina
     constexpr uint32_t AUTO_APPROACH_TIMEOUT_MS = 45000; // Max. Zeitfenster für eine Korrekturfahrt
   }
 
+  // --- Abluftlüfter: Stellglied-Mischung (Split + sanftes Aus/Ein) ---
+  // Wandelt den einzelnen PI-Stellwunsch (0..100 %) in zwei Lüfter-Befehle um.
+  // Ziel: leiser (beide Lüfter teilen sich die Last), kein Luftsprung beim Zuschalten
+  // des zweiten Lüfters, gleichmäßige Laufzeit, und seltenes statt zyklisches Takten.
+  namespace fanmix
+  {
+    // Niedrigste DAUERHAFT ruhige Drehzahl eines Lüfters (Befehls-%, vor FanCtrl-Remap).
+    // Das ist der kleinste Luftstrom, den der Regler stellen kann -> bestimmt, wie fein
+    // bei wenig Feuchteanfall getrimmt werden kann. Je niedriger, desto eher hält der
+    // Regler einen stationären Punkt statt zu pendeln (solange der Lüfter dort ruhig läuft).
+    // TODO bench: am Gerät auf den niedrigsten ruhigen Dauerlauf setzen (der Lüfter läuft
+    // laut User schon bei ~1 % dauerhaft; der Kickstart tritt nur beim Start auf).
+    constexpr float MIN_RUN_PCT = 5.0f;
+
+    // Gesamt-Luftmenge (Summe beider Lüfter in Einzel-%-Einheiten, 0..200), ab der von
+    // Einzel- auf Doppelbetrieb umgeschaltet wird. Beispiel 30 => 1 Lüfter @30 % wird zu
+    // 2 Lüfter @15 % (gleicher Lufthub, leiser). TODO bench: Lautstärke/Lufthub prüfen.
+    constexpr float SPLIT_TOTAL = 30.0f;
+
+    // Hysterese für die Aus-Entscheidung am unteren Rand (Luftmengen-Einheiten).
+    constexpr float ON_HYST_PCT = 2.0f;
+
+    // Mindestverweilzeiten gegen schnelles Takten [ms]. Werden bei Sicherheits-/Feuchte-/
+    // Temperatur-Override umgangen (force=true), damit der Schutz sofort greift.
+    constexpr uint32_t MIN_ON_MS  = 60000; // min. Einschaltdauer
+    constexpr uint32_t MIN_OFF_MS = 60000; // min. Ausschaltdauer
+
+    // Blanking: nach jedem Lüfterstart den PI kurz einfrieren, damit der Kickstart-
+    // Luftpuls (und sein VPD-Spike) nicht in den I-Term integriert wird [ms].
+    constexpr uint32_t BLANK_MS = 6000;
+  }
+
   // --- Zentrale Regelparameter (hier veränderst du ALLES) ---
   namespace ctrl
   {
@@ -269,12 +301,16 @@ namespace lumina
     // Kp [%/kPa]: P-Anteil pro kPa Fehler. Ki [(%/s)/kPa]: I-Anteil pro kPa*s.
     // deadband: Totzone um VPD-Sollwert (+/- kPa). ema_alpha: VPD-Glättung (0=träge, 1=ungefiltert).
     constexpr Params PARAMS{
-        /*Kp*/ 35.0f,              // 35%/kPa: bei 0.1 kPa Fehler -> 3.5% P-Anteil (sanft)
-        /*Ki*/ 0.400f,             // 0.4(%/s)/kPa: nach 25s bei 0.1 kPa Fehler -> +1% (moderat)
-        /*i_decay_rate*/ 0.07f,    // I-Term Zerfall im Totband: ~10s Halbwertszeit (ln2/0.07)
-        /*deadband_kPa*/ 0.05f,    // +-0.05 kPa Totzone (frühere Reaktion vor Unterschreiten von vpdMin)
-        /*rate_limit_pct_s*/ 4.0f, // max. 4% Lüfteränderung pro Sekunde (Sanftanlauf)
-        /*ema_alpha*/ 0.20f,       // VPD-Filter: 0.20 = ca. 4-5 Zyklen Einschwingezeit
+        // --- Zentrierung auf die VPD-Mitte (Mai 2026) ---
+        // Das Totband regelt nicht mehr nur die Bandkanten an, der I-Term hält den
+        // stationären Arbeitspunkt (kaum Zerfall) -> der Regler steht im Mittel auf der
+        // Soll-Mitte (z.B. 1,15 kPa) statt an der unteren Kante zu parken.
+        /*Kp*/ 18.0f,              // 18%/kPa: sanfter P-Anteil, weniger Reaktion auf Spikes
+        /*Ki*/ 0.40f,              // 0.4(%/s)/kPa: stationäre Zentrierung, etwas zügiger zur Mitte
+        /*i_decay_rate*/ 0.005f,   // I-Term hält (Halbwertszeit ~140s); nur sanfte Selbstkorrektur
+        /*deadband_kPa*/ 0.01f,    // +-0.01 kPa: regelt eng auf die Mitte (1,15) statt an der Bandkante zu parken
+        /*rate_limit_pct_s*/ 2.5f, // max. 2.5% Lüfteränderung pro Sekunde (sanfter)
+        /*ema_alpha*/ 0.10f,       // stärkere VPD-Glättung gegen Kickstart-Spikes
 
         /*outside_block*/ true,         // Lüfter blockieren wenn außen feuchter
         /*dp_hyst_C*/ 0.5f,             // Hysterese für Taupunktvergleich
