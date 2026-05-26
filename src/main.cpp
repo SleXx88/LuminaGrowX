@@ -200,7 +200,8 @@ void setup()
   cfg.pwmFreq = 25000;
   cfg.resolutionBits = 8;
   cfg.invert = false;
-  cfg.tachoPin = lumina::pins::FAN_TACHO; 
+  cfg.minPercent = 1.0f; // 1:1-Abbildung Befehl% = PWM%; physischen Boden setzt der Regler (fanmix::MIN_RUN_PCT)
+  cfg.tachoPin = lumina::pins::FAN_TACHO;
   fan.begin(cfg);
   fan.setPercent(0);
 
@@ -211,6 +212,7 @@ void setup()
   cfg2.pwmFreq = 25000;
   cfg2.resolutionBits = 8;
   cfg2.invert = false;
+  cfg2.minPercent = 1.0f; // 1:1-Abbildung Befehl% = PWM%; physischen Boden setzt der Regler (fanmix::MIN_RUN_PCT)
   cfg2.tachoPin = lumina::pins::FAN2_TACHO;
   fan2.begin(cfg2);
   fan2.setPercent(0);

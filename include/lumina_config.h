@@ -201,12 +201,10 @@ namespace lumina
   // des zweiten Lüfters, gleichmäßige Laufzeit, und seltenes statt zyklisches Takten.
   namespace fanmix
   {
-    // Niedrigste DAUERHAFT ruhige Drehzahl eines Lüfters (Befehls-%, vor FanCtrl-Remap).
-    // Das ist der kleinste Luftstrom, den der Regler stellen kann -> bestimmt, wie fein
-    // bei wenig Feuchteanfall getrimmt werden kann. Je niedriger, desto eher hält der
-    // Regler einen stationären Punkt statt zu pendeln (solange der Lüfter dort ruhig läuft).
-    // TODO bench: am Gerät auf den niedrigsten ruhigen Dauerlauf setzen (der Lüfter läuft
-    // laut User schon bei ~1 % dauerhaft; der Kickstart tritt nur beim Start auf).
+    // Physischer Boden des Lüfters in % PWM (fan1/fan2 nutzen 1:1-Abbildung Befehl%=PWM%).
+    // Arctic P12 PRO: 0 rpm unter 5 % PWM, Minimum ~600 rpm bei 5 % PWM -> tiefer geht der
+    // Lüfter nicht (Physik). Bestimmt den kleinsten Luftstrom und damit die Trimm-Feinheit.
+    // Bei Anlaufproblemen am Rand ggf. auf 6 anheben.
     constexpr float MIN_RUN_PCT = 5.0f;
 
     // Gesamt-Luftmenge (Summe beider Lüfter in Einzel-%-Einheiten, 0..200), ab der von
