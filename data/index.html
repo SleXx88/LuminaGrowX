@@ -137,6 +137,65 @@
         text-overflow: ellipsis;
       }
 
+      /* ── VPD KARTE ───────────────────────────── */
+      .vpd-card-content {
+        padding: 0.75rem;
+        display: grid;
+        gap: 0.55rem;
+      }
+      .vpd-chart-wrap {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 2.1 / 1;
+        min-height: 235px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: #303235;
+      }
+      #vpdChart {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .vpd-meta {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        font-size: 0.78rem;
+        color: var(--text-dim);
+      }
+      .vpd-legend {
+        display: flex;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .vpd-legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        white-space: nowrap;
+      }
+      .vpd-swatch {
+        width: 0.72rem;
+        height: 0.72rem;
+        border-radius: 3px;
+        display: inline-block;
+      }
+      .vpd-empty {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 1rem;
+        text-align: center;
+        color: var(--text-dim);
+        font-size: 0.85rem;
+        background: rgba(20, 22, 25, 0.72);
+      }
+
       /* ── GROW CARDS ──────────────────────────── */
       .grow-title { font-size: clamp(1.2rem, 3vw, 1.8rem); margin: 0; }
       .grow-meta { display: flex; gap: 1rem; flex-wrap: wrap; color: var(--text-dim); }
@@ -242,6 +301,21 @@
         body { padding-bottom: 96px; padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
         header.hero.top-bar { border-radius: 0; margin: -1rem -1rem 0; width: calc(100% + 2rem); }
         .status-strip { grid-template-columns: 1fr 1fr; }
+        .vpd-chart-wrap {
+          aspect-ratio: 1.7 / 1;
+          min-height: 220px;
+        }
+        .grid {
+          display: flex !important;
+          flex-direction: column;
+          gap: 1rem;
+        }
+        #artGrow,
+        #artVpd,
+        #artDry {
+          width: 100%;
+          min-width: 0;
+        }
       }
 
       /* Sehr schmale Displays (Smartphones) */
@@ -265,10 +339,13 @@
         .grid {
           display: grid !important;
           grid-template-columns: 1fr 1fr !important;
-          grid-template-areas: "grow dry" !important;
+          grid-template-areas:
+            "grow dry"
+            "vpd  dry" !important;
           align-items: start;
         }
         #artGrow { grid-area: grow; }
+        #artVpd { grid-area: vpd; }
         #artDry  { grid-area: dry; }
         #modesGrid { display: grid !important; grid-template-columns: repeat(2, 1fr) !important; gap: 0.75rem !important; }
         .badge { font-size: 0.72rem !important; padding: 0.18rem 0.45rem !important; }
@@ -640,8 +717,8 @@
                   <div class="mode-settings-block" style="margin-bottom: 0.75rem;">
                     <strong class="mode-label">Klima & Lüfter</strong>
                     <div class="mode-inputs-list">
-                      <div class="input-row"><label>VPD Min</label><input type="number" id="phVpdMin" min="0" max="5" step="0.01"><span class="unit">kPa</span></div>
-                      <div class="input-row"><label>VPD Max</label><input type="number" id="phVpdMax" min="0.1" max="5" step="0.01"><span class="unit">kPa</span></div>
+                      <div class="input-row"><label>VPD Min</label><input type="text" id="phVpdMin" inputmode="decimal" pattern="[0-9]+([,.][0-9]+)?" data-min="0" data-max="5"><span class="unit">kPa</span></div>
+                      <div class="input-row"><label>VPD Max</label><input type="text" id="phVpdMax" inputmode="decimal" pattern="[0-9]+([,.][0-9]+)?" data-min="0.1" data-max="5"><span class="unit">kPa</span></div>
                       <div class="input-row"><label>Abluft Min</label><input type="number" id="phFanExhMin" min="0" max="100"><span class="unit">%</span></div>
                       <div class="input-row"><label>Abluft Max</label><input type="number" id="phFanExhMax" min="0" max="100"><span class="unit">%</span></div>
                     </div>
@@ -654,6 +731,27 @@
               </div>
             </div>
 
+          </div>
+        </article>
+
+        <article id="artVpd">
+          <header class="card-header" onclick="toggleCard('artVpd')">
+            <h2>VPD</h2>
+            <span class="collapse-icon"><svg style="width:18px;height:18px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
+          </header>
+          <div class="card-content vpd-card-content">
+            <div class="vpd-chart-wrap">
+              <canvas id="vpdChart"></canvas>
+              <div id="vpdChartEmpty" class="vpd-empty hidden">Warte auf Klima-Messwerte.</div>
+            </div>
+            <div class="vpd-meta">
+              <span id="vpdChartInfo" class="mono">-</span>
+              <div class="vpd-legend">
+                <span><i class="vpd-swatch" style="background:#2f80bd"></i>zu feucht</span>
+                <span><i class="vpd-swatch" style="background:#f7b642"></i>Zielbereich</span>
+                <span><i class="vpd-swatch" style="background:#d95434"></i>zu trocken</span>
+              </div>
+            </div>
           </div>
         </article>
 
@@ -796,7 +894,133 @@
       function toggleCard(id) { $(id).classList.toggle("collapsed"); }
       function setCardCollapsed(id, collapsed) { if (collapsed) $(id).classList.add("collapsed"); else $(id).classList.remove("collapsed"); }
 
-      let autoCollapseDone = false;
+      function svpKpa(tempC) {
+        return 0.6108 * Math.exp((17.27 * tempC) / (tempC + 237.3));
+      }
+
+      function leafVpdKpa(airTempC, rhPct, leafTempC) {
+        const avp = svpKpa(airTempC) * (rhPct / 100);
+        return Math.max(0, svpKpa(leafTempC) - avp);
+      }
+
+      function chartVpdKpa(leafTempC, rhPct, leafOffsetC) {
+        return leafVpdKpa(leafTempC - leafOffsetC, rhPct, leafTempC);
+      }
+
+      function activePhaseIndex(status) {
+        const phase = ((status.grow && status.grow.phase) || "").toLowerCase();
+        if (phase.includes("blüte") || phase.includes("bluete") || phase.includes("flower")) return 2;
+        if (phase.includes("wach") || phase.includes("veg")) return 1;
+        return 0;
+      }
+
+      function currentVpdTarget(status) {
+        const idx = activePhaseIndex(status);
+        const fromSettings = phaseData.find(p => p.id === idx);
+        const settings = fromSettings && fromSettings.settings ? fromSettings.settings : null;
+        if (settings && settings.vpdMin != null && settings.vpdMax != null) {
+          return { min: +settings.vpdMin, max: +settings.vpdMax };
+        }
+        if (idx === 2) return { min: 1.05, max: 1.35 };
+        if (idx === 1) return { min: 0.80, max: 1.10 };
+        return { min: 0.55, max: 0.85 };
+      }
+
+      function drawVpdChart(status) {
+        const canvas = $("vpdChart");
+        const empty = $("vpdChartEmpty");
+        const info = $("vpdChartInfo");
+        const card = $("artVpd");
+        if (!canvas || !card || card.classList.contains("hidden")) return;
+
+        const temp = status.temp_c == null ? NaN : +status.temp_c;
+        const rh = status.humi_rh == null ? NaN : +status.humi_rh;
+        const leafOffset = status.vpd_leaf_offset_c == null ? 0 : +status.vpd_leaf_offset_c;
+        const leafTemp = status.leaf_temp_c != null ? +status.leaf_temp_c : temp + leafOffset;
+        const chartLeafOffset = leafTemp - temp;
+        const vpd = status.vpd_kpa != null ? +status.vpd_kpa : leafVpdKpa(temp, rh, leafTemp);
+        const valid = [temp, rh, leafTemp, vpd].every(Number.isFinite);
+        if (empty) empty.classList.toggle("hidden", valid);
+        if (!valid) return;
+
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width < 20 || rect.height < 20) return;
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        const w = rect.width;
+        const h = rect.height;
+        const padL = 48, padR = 18, padT = 36, padB = 22;
+        const x0 = padL, y0 = padT, pw = w - padL - padR, ph = h - padT - padB;
+        const minRh = 30, maxRh = 90, minT = 18, maxT = 32;
+        const target = currentVpdTarget(status);
+        const targetMid = (target.min + target.max) / 2;
+        const visualMin = target.min;
+        const visualMax = target.max;
+        const warnBand = Math.max(0.22, (target.max - target.min) * 1.8);
+        if (info) info.textContent =
+          `Leaf VPD ${vpd.toFixed(2)} kPa · Ziel ${target.min.toFixed(2)}-${target.max.toFixed(2)} kPa · Mitte ${targetMid.toFixed(2)} kPa`;
+
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = "#303235";
+        ctx.fillRect(0, 0, w, h);
+
+        const cols = Math.max(180, Math.round(pw / 2));
+        const rows = Math.max(90, Math.round(ph / 2));
+        const cellW = Math.ceil(pw / cols) + 1;
+        const cellH = Math.ceil(ph / rows) + 1;
+        for (let yi = 0; yi < rows; yi++) {
+          const t = minT + (yi / (rows - 1)) * (maxT - minT);
+          for (let xi = 0; xi < cols; xi++) {
+            const r = maxRh - (xi / (cols - 1)) * (maxRh - minRh);
+            const kpa = chartVpdKpa(t, r, chartLeafOffset);
+            let fill = "#323437";
+            if (kpa >= visualMin - warnBand && kpa < visualMin) fill = "#2f80bd";
+            else if (kpa >= visualMin && kpa <= visualMax) fill = "#f7b642";
+            else if (kpa > visualMax && kpa <= visualMax + warnBand) fill = "#d95434";
+            ctx.fillStyle = fill;
+            ctx.fillRect(x0 + (xi / cols) * pw, y0 + (yi / rows) * ph, cellW, cellH);
+          }
+        }
+
+        ctx.strokeStyle = "rgba(255,255,255,0.16)";
+        ctx.lineWidth = 1;
+        ctx.font = "12px sans-serif";
+        ctx.fillStyle = "rgba(255,255,255,0.9)";
+        ctx.textBaseline = "middle";
+        [90, 80, 70, 60, 50, 40, 30].forEach(r => {
+          const x = x0 + ((maxRh - r) / (maxRh - minRh)) * pw;
+          ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y0 + ph); ctx.stroke();
+          ctx.fillText(`${r}%`, x - 12, 20);
+        });
+        [18, 20, 22, 24, 26, 28, 30, 32].forEach(t => {
+          const y = y0 + ((t - minT) / (maxT - minT)) * ph;
+          ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + pw, y); ctx.stroke();
+          ctx.fillText(`${t}°C`, 12, y);
+        });
+
+        ctx.strokeStyle = "rgba(255,255,255,0.55)";
+        ctx.beginPath();
+        const mx = x0 + ((maxRh - rh) / (maxRh - minRh)) * pw;
+        const my = y0 + ((leafTemp - minT) / (maxT - minT)) * ph;
+        ctx.moveTo(mx, y0); ctx.lineTo(mx, y0 + ph);
+        ctx.moveTo(x0, my); ctx.lineTo(x0 + pw, my);
+        ctx.stroke();
+
+        const markerX = Math.min(x0 + pw, Math.max(x0, mx));
+        const markerY = Math.min(y0 + ph, Math.max(y0, my));
+        ctx.fillStyle = "#f8fafc";
+        ctx.beginPath(); ctx.arc(markerX, markerY, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(0,0,0,0.65)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      let modeViewState = "";
       let phaseData = [];
       let profiUserChange = false; // Flag für manuelle Änderung am Profi-Modus
       let lcFilterUserChanged  = false; // Flag: User hat LC-Filter-Checkbox geändert (nicht per Poll überschreiben)
@@ -805,6 +1029,32 @@
       let potUserChange = false; // Flag: User hat Topf-Tab gerade geändert (nicht per Status überschreiben)
       let potSavedCustom = false; // Merkt ob beim letzten Speichern "Benutzerdefiniert" gewählt war
       let seedUserChange = false; // Flag: User hat Sorte geändert (nicht per Status überschreiben)
+
+      function updateModeCardVisibility(status) {
+        const growActive = !!(status.grow && status.grow.started);
+        const dryingActive = !!(status.drying && status.drying.active);
+        const nextState = dryingActive ? "drying" : (growActive ? "grow" : "idle");
+        if (nextState === modeViewState) return;
+        modeViewState = nextState;
+
+        const growCard = $("artGrow");
+        const dryCard = $("artDry");
+        const vpdCard = $("artVpd");
+        if (growCard) growCard.classList.toggle("hidden", nextState === "drying");
+        if (dryCard) dryCard.classList.toggle("hidden", nextState === "grow");
+        if (vpdCard) vpdCard.classList.toggle("hidden", nextState === "drying");
+
+        if (nextState === "idle") {
+          setCardCollapsed("artGrow", false);
+          setCardCollapsed("artDry", false);
+          setCardCollapsed("artVpd", false);
+        } else if (nextState === "grow") {
+          setCardCollapsed("artGrow", false);
+          setCardCollapsed("artVpd", false);
+        } else {
+          setCardCollapsed("artDry", false);
+        }
+      }
 
       function updateDoorApproachState() {
         const approach = $("doorApproachOnClose");
@@ -927,6 +1177,7 @@
             const j = await r.json();
             phaseData = j.phases || [];
             renderPhase();
+            if (live.lastStatus) drawVpdChart(live.lastStatus);
           }
         } catch(_) {}
       }
@@ -946,9 +1197,9 @@
       }
 
       function clampNumberInput(el) {
-        let val = parseFloat(el.value);
+        let val = parseFloat(String(el.value).replace(",", "."));
         if (isNaN(val)) return null;
-        const min = parseFloat(el.min), max = parseFloat(el.max);
+        const min = parseFloat(el.min || el.dataset.min), max = parseFloat(el.max || el.dataset.max);
         if (!isNaN(min) && val < min) val = min;
         if (!isNaN(max) && val > max) val = max;
         el.value = val;
@@ -1110,8 +1361,8 @@
         p.settings.lightHours = parseInt($("phLightHours").value) || 18;
         p.settings.sunriseMin = parseInt($("phSunriseMin").value) || 20;
         p.settings.sunsetMin = parseInt($("phSunsetMin").value) || 20;
-        { const v = parseFloat($("phVpdMin").value); p.settings.vpdMin = isNaN(v) ? 0.5 : v; }
-        { const v = parseFloat($("phVpdMax").value); p.settings.vpdMax = isNaN(v) ? 1.0 : v; }
+        { const v = parseFloat($("phVpdMin").value.replace(",", ".")); p.settings.vpdMin = isNaN(v) ? 0.5 : v; }
+        { const v = parseFloat($("phVpdMax").value.replace(",", ".")); p.settings.vpdMax = isNaN(v) ? 1.0 : v; }
         { const v = parseFloat($("phFanExhMin").value); p.settings.fanExhaustMin = isNaN(v) ? 20 : v; }
         { const v = parseFloat($("phFanExhMax").value); p.settings.fanExhaustMax = isNaN(v) ? 100 : v; }
 
@@ -1137,11 +1388,7 @@
 
       function updateStatus(s) {
         live.lastStatus = s;
-        if (s.grow && s.drying && !autoCollapseDone) {
-          if (!!s.grow.started) { setCardCollapsed("artDry", true); setCardCollapsed("artGrow", false); }
-          else if (!!s.drying.active) { setCardCollapsed("artGrow", true); setCardCollapsed("artDry", false); }
-          autoCollapseDone = true;
-        }
+        updateModeCardVisibility(s);
         
         const liveEl = $("liveIcon"); if (liveEl) { if (!liveEl.innerHTML) liveEl.innerHTML = icons.wifi; liveEl.classList.remove("ok", "warn", "err"); if (s.internet_ok) liveEl.classList.add("ok"); else if (s.wifi_connected) liveEl.classList.add("warn"); else liveEl.classList.add("err"); }
         const waEl = $("waIcon"); if (waEl) { if (!waEl.innerHTML) waEl.innerHTML = icons.mail; waEl.classList.remove("ok", "warn", "err"); waEl.classList.add(!!(s.notify && s.notify.enabled) ? "ok" : "err"); }
@@ -1230,6 +1477,7 @@
         $("stT").textContent = format1(s.temp_c); $("stH").textContent = format1(s.humi_rh); 
         $("stVpd").textContent = format2(s.vpd_kpa); $("stDew").textContent = format1(s.dew_c);
         if ($("stTOut")) $("stTOut").textContent = format1(s.temp_out_c); if ($("stHOut")) $("stHOut").textContent = format1(s.humi_out_rh);
+        drawVpdChart(s);
         if ($("fwTop")) $("fwTop").textContent = (s.fw || '-');
         const fwUpd = $("fwTopUpd"); if (fwUpd) { if (s.update && s.update.has_update) { fwUpd.style.display = ''; fwUpd.textContent = 'Neu: ' + s.update.latest; } else fwUpd.style.display = 'none'; }
 
@@ -1474,9 +1722,6 @@
       ["phDayStart","phDayEnd","phDistStart","phDistEnd","phLedStart","phLedEnd","phVpdMin","phVpdMax","phFanExhMin","phFanExhMax","phLightHours","phSunriseMin","phSunsetMin"].forEach(id => {
         $(id).addEventListener("change", (e) => enforceLimits(e.target));
       });
-      ["phVpdMin","phVpdMax","phFanExhMin","phFanExhMax"].forEach(id => {
-        $(id).addEventListener("input", (e) => syncPhasePairLimits(e.target.id));
-      });
 
       $("phOn").addEventListener("change", (e) => {
         const p = phaseData.find(x => x.id === parseInt($("phaseSel").value));
@@ -1525,6 +1770,10 @@
         const first = document.querySelector('.tab-btn');
         if (first) first.click();
       }
+
+      window.addEventListener("resize", () => {
+        if (live.lastStatus) drawVpdChart(live.lastStatus);
+      });
 
       (async function init() {
         initIcons(); initTabs(); startWS();
