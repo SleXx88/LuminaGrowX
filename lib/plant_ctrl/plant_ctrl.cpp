@@ -215,6 +215,7 @@ void PlantCtrl::applyExhaust_(float demandPct, bool force, uint32_t now, float d
 
   if (wantOn != exhaustOn_) {
     if (wantOn) blankUntilMs_ = now + BLANK_MS; // Kickstart-Spike nicht in den PI integrieren
+    else { splitActive_ = false; splitStateMs_ = now; } // Neustart beginnt im Einzelbetrieb
     exhaustOn_      = wantOn;
     exhaustStateMs_ = now;
   }
@@ -226,9 +227,26 @@ void PlantCtrl::applyExhaust_(float demandPct, bool force, uint32_t now, float d
   float f1 = 0.0f, f2 = 0.0f;
   if (exhaustOn_) {
     const float total = fmaxf(totalTarget, MIN_RUN_PCT); // beim Laufen nicht unter Mindestdrehzahl
+
+    // --- Einzel<->Doppel-Entscheidung mit Hysterese + Verweilzeit ---
+    // Hochsplitten sofort, sobald die Last zwei Lüfter braucht (leiser; ein Einzellüfter
+    // liefe sonst laut hoch und stößt bei total>100 an seine Grenze). Zurück auf Einzel-
+    // betrieb erst, wenn total DEUTLICH (< MERGE_TOTAL) und LANGE GENUG (SPLIT_DWELL_MS)
+    // darunter liegt -> kein Flattern 1x30 % <-> 2x15 % am Umschaltpunkt.
+    bool wantSplit = splitActive_;
+    if (!splitActive_) {
+      if (total > SPLIT_TOTAL) wantSplit = true;
+    } else {
+      if (total < MERGE_TOTAL && (force || (now - splitStateMs_) >= SPLIT_DWELL_MS)) wantSplit = false;
+    }
+    if (wantSplit != splitActive_) {
+      splitActive_  = wantSplit;
+      splitStateMs_ = now;
+    }
+
     float lead, lag;
-    if (total <= SPLIT_TOTAL) { lead = total;        lag = 0.0f; }
-    else                      { lead = total * 0.5f; lag = total * 0.5f; }
+    if (!splitActive_) { lead = total;        lag = 0.0f; }
+    else               { lead = total * 0.5f; lag = total * 0.5f; }
     lead = clamp(lead, 0.0f, 100.0f);
     lag  = clamp(lag,  0.0f, 100.0f);
     if (exhaustLead_ == 0) { f1 = lead; f2 = lag; }

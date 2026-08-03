@@ -407,7 +407,7 @@
               <div style="padding:0.75rem 1rem; font-size:0.82rem; color:var(--text-dim); border-bottom:1px solid var(--border);">
                 Alle 10 Minuten sowie bei Ereignissen (Grow-Start/-Stop, Tür, Beschnitt) werden Klima-, Aktuator- und Pflanzendaten als CSV gespeichert.<br>
                 Die Datei kann direkt mit <strong>Excel</strong> geöffnet werden (Trennzeichen: Semikolon).<br>
-                <strong>Spalten:</strong> Datum, Zeit, Grow-Tag, Phase, Sorte, Temp, RH, Leaf-VPD, Air-VPD, Blatt-Offset, Taupunkt, Temp außen, RH außen, LED, Abluft, Umluft, Fan3, Pflanzenhöhe, Höhe roh, Canopy-Höhe, LED-Abstand, Stepper, Topf, Substrat, Tür, Ereignis
+                <strong>Spalten:</strong> Datum, Zeit, Grow-Tag, Phase, Sorte, Temp, RH, Leaf-VPD, Air-VPD, Blatt-Offset, Taupunkt, Temp außen, RH außen, LED, Abluft 1, Abluft 2, Umluft, Pflanzenhöhe, Höhe roh, Canopy-Höhe, LED-Abstand, Stepper, Topf, Substrat, Tür, Ereignis
               </div>
               <div id="logGrowInfo" style="padding:0.6rem 1rem; display:flex; gap:1.5rem; flex-wrap:wrap; font-size:0.8rem;">
                 <span>Einträge: <strong id="logGrowEntries">–</strong></span>
@@ -576,12 +576,12 @@
       // Aktoren & Status
       { c: 'sensor', id: 'light_pct',      n: 'Licht (%)',             cat: 'act' },
       { c: 'binary_sensor', id: 'light_on',n: 'LED Beleuchtung',       cat: 'act' },
-      { c: 'sensor', id: 'fan_pct',        n: 'Abluft-Lüfter (%)',     cat: 'act' },
-      { c: 'sensor', id: 'fan_rpm',        n: 'Abluft-Lüfter (RPM)',   cat: 'act' },
-      { c: 'sensor', id: 'fan2_pct',       n: 'Umluft-Lüfter (%)',     cat: 'act' },
-      { c: 'sensor', id: 'fan2_rpm',       n: 'Umluft-Lüfter (RPM)',   cat: 'act' },
-      { c: 'sensor', id: 'fan3_pct',       n: 'Lüfter 3 (%)',          cat: 'act' },
-      { c: 'binary_sensor', id: 'fan_on',  n: 'Lüfter Status',         cat: 'act' },
+      { c: 'sensor', id: 'fan_pct',        n: 'Abluftlüfter 1 (%)',    cat: 'act' },
+      { c: 'sensor', id: 'fan_rpm',        n: 'Abluftlüfter 1 (RPM)',  cat: 'act' },
+      { c: 'sensor', id: 'fan2_pct',       n: 'Abluftlüfter 2 (%)',    cat: 'act' },
+      { c: 'sensor', id: 'fan2_rpm',       n: 'Abluftlüfter 2 (RPM)',  cat: 'act' },
+      { c: 'sensor', id: 'fan3_pct',       n: 'Umluftlüfter (%)',      cat: 'act' },
+      { c: 'binary_sensor', id: 'fan_on',  n: 'Abluftlüfter Status',   cat: 'act' },
       { c: 'binary_sensor', id: 'pump_on',       n: 'Pumpe (Luft)',  cat: 'act' },
       { c: 'binary_sensor', id: 'nebulizer_on', n: 'Vernebler',     cat: 'act' },
       { c: 'binary_sensor', id: 'door_open',n: 'Tür',                  cat: 'act' },

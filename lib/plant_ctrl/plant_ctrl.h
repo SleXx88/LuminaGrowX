@@ -365,6 +365,8 @@ private:
   uint32_t blankUntilMs_    = 0;        // PI-Blanking nach Lüfterstart (Kickstart-Spike)
   uint32_t leadDayToken_    = 0;        // Tageskennung (yyyymmdd) des aktuellen Lead-Lüfters
   float    fanApplied_[2]   = {0.0f, 0.0f}; // zuletzt gesetzte %-Werte je Lüfter
+  bool     splitActive_     = false;    // false = Einzelbetrieb (nur Lead), true = beide teilen sich die Last
+  uint32_t splitStateMs_    = 0;        // Zeitstempel des letzten Einzel<->Doppel-Wechsels
 
   // Abstand / ToF / Stepper Laufzeit
   uint32_t lastTofReadMs_ = 0;

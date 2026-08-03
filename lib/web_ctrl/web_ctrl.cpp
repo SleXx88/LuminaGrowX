@@ -28,7 +28,7 @@ static const char*   GROW_LOG_PATH   = "/grow_data.csv";
 static const char*   GROW_LOG_TMP    = "/grow_data.tmp";
 static const char*   GROW_LOG_HEADER =
   "Datum;Zeit;Grow_Tag;Phase;Sorte;Temp_In_C;RH_In_Proz;VPD_Leaf_kPa;VPD_Air_kPa;VPD_Leaf_Offset_C;Taupunkt_C;"
-  "Temp_Aus_C;RH_Aus_Proz;LED_Proz;Abluft_Proz;Umluft_Proz;Fan3_Proz;"
+  "Temp_Aus_C;RH_Aus_Proz;LED_Proz;Abluft1_Proz;Abluft2_Proz;Umluft_Proz;"
   "Hoehe_mm;Hoehe_roh_mm;Canopy_cm;LED_Abst_mm;Stepper_mm;Topf_mm;Substrat_mm;Tuer_offen;Event";
 static const size_t  GROW_LOG_TRIM_AT = 2000000UL; // ~1,95 MB: ~90 Tage @ 10 min
 static const int     GROW_LOG_SKIP    = 1000;       // Älteste 1000 Zeilen entfernen (~7 Tage)
@@ -2037,7 +2037,7 @@ String WebCtrl::makeStatusJson_() {
   
         doc["light_pct"] = round1(ledPct);
   
-        doc["fan_on"]   = fanPct > 0.5f;
+        doc["fan_on"]   = (fanPct > 0.5f) || (fan2Pct > 0.5f); // Abluft = beide Lüfter (Splitbetrieb)
   
         doc["fan_pct"]  = round1(fanPct);
   

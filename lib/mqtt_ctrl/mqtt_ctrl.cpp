@@ -281,11 +281,11 @@ void MqttCtrl::sendDiscovery() {
     publishDiscovery_("sensor", "humi_out_rh", "RH Außen", "%", "humidity", "measurement", nullptr, nullptr, 1);
 
     // Fans & Light
-    publishDiscovery_("sensor", "fan_pct", "Lüfter", "%", nullptr, "measurement", "mdi:fan", nullptr, 0);
-    publishDiscovery_("sensor", "fan_rpm", "Lüfter RPM", "rpm", nullptr, "measurement", "mdi:fan", nullptr, 0);
-    publishDiscovery_("sensor", "fan2_pct", "Lüfter 2", "%", nullptr, "measurement", "mdi:fan", nullptr, 0);
-    publishDiscovery_("sensor", "fan2_rpm", "Lüfter 2 RPM", "rpm", nullptr, "measurement", "mdi:fan", nullptr, 0);
-    publishDiscovery_("sensor", "fan3_pct", "Lüfter 3", "%", nullptr, "measurement", "mdi:fan", nullptr, 0);
+    publishDiscovery_("sensor", "fan_pct", "Abluftlüfter 1", "%", nullptr, "measurement", "mdi:fan", nullptr, 0);
+    publishDiscovery_("sensor", "fan_rpm", "Abluftlüfter 1 RPM", "rpm", nullptr, "measurement", "mdi:fan", nullptr, 0);
+    publishDiscovery_("sensor", "fan2_pct", "Abluftlüfter 2", "%", nullptr, "measurement", "mdi:fan", nullptr, 0);
+    publishDiscovery_("sensor", "fan2_rpm", "Abluftlüfter 2 RPM", "rpm", nullptr, "measurement", "mdi:fan", nullptr, 0);
+    publishDiscovery_("sensor", "fan3_pct", "Umluftlüfter", "%", nullptr, "measurement", "mdi:fan", nullptr, 0);
     publishDiscovery_("sensor", "light_pct", "Licht", "%", nullptr, "measurement", "mdi:led-strip", nullptr, 0);
     
     // Distance
@@ -298,7 +298,7 @@ void MqttCtrl::sendDiscovery() {
     publishDiscovery_("binary_sensor", "pump_on", "Pumpe (Luft)", nullptr, "running", nullptr);
     publishDiscovery_("binary_sensor", "nebulizer_on", "Vernebler", nullptr, nullptr, nullptr, "mdi:air-humidifier", nullptr);
     publishDiscovery_("binary_sensor", "light_on", "LED Beleuchtung", nullptr, nullptr, nullptr, "mdi:led-on");
-    publishDiscovery_("binary_sensor", "fan_on", "Lüfter Status", nullptr, "running", nullptr);
+    publishDiscovery_("binary_sensor", "fan_on", "Abluftlüfter Status", nullptr, "running", nullptr);
 
     // Stepper
     publishDiscovery_("sensor", "stepper.pos_mm", "Lampen Höhe", "mm", nullptr, "measurement", "mdi:arrow-up-down", nullptr, 1);

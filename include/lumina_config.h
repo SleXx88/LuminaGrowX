@@ -212,6 +212,16 @@ namespace lumina
     // 2 Lüfter @15 % (gleicher Lufthub, leiser). TODO bench: Lautstärke/Lufthub prüfen.
     constexpr float SPLIT_TOTAL = 30.0f;
 
+    // Rückschalt-Schwelle (Luftmengen-Einheiten): Vom Doppel- zurück in den Einzelbetrieb
+    // erst, wenn total UNTER diesen Wert fällt. Der Abstand zu SPLIT_TOTAL ist die
+    // Hysterese (hier 30 rauf / 24 runter = je Lüfter 15 % / 12 %) und verhindert das
+    // Flattern 1x30 % <-> 2x15 % am Umschaltpunkt.
+    constexpr float MERGE_TOTAL = 24.0f;
+
+    // Mindest-Verweilzeit im Doppelbetrieb, bevor wieder zusammengelegt werden darf [ms].
+    // Verhindert ein schnelles Split->Merge-Zurückspringen direkt nach dem Aufsplitten.
+    constexpr uint32_t SPLIT_DWELL_MS = 30000;
+
     // Hysterese für die Aus-Entscheidung am unteren Rand (Luftmengen-Einheiten).
     constexpr float ON_HYST_PCT = 2.0f;
 
