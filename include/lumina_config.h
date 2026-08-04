@@ -243,7 +243,7 @@ namespace lumina
       // Regelung (VPD -> Fan)
       float Kp;               // [%/kPa] Proportional
       float Ki;               // [(%/s)/kPa] Integrator
-      float i_decay_rate;     // [1/s] I-Term Zerfall im Totband (z.B. 0.05 -> ~14s Halbwertszeit)
+      uint32_t i_update_period_ms; // [ms] Totzeit-getaktete I-Term-Aktualisierung (siehe PARAMS-Kommentar)
       float deadband_kPa;     // Totband um Soll-VPD
       float rate_limit_pct_s; // max. % pro Sekunde (sanft)
       float ema_alpha;        // 0..1 (0 = sehr träge, 1 = ungefiltert)
@@ -309,16 +309,20 @@ namespace lumina
     // Kp [%/kPa]: P-Anteil pro kPa Fehler. Ki [(%/s)/kPa]: I-Anteil pro kPa*s.
     // deadband: Totzone um VPD-Sollwert (+/- kPa). ema_alpha: VPD-Glättung (0=träge, 1=ungefiltert).
     constexpr Params PARAMS{
-        // --- Zentrierung auf die VPD-Mitte (Mai 2026) ---
-        // Das Totband regelt nicht mehr nur die Bandkanten an, der I-Term hält den
-        // stationären Arbeitspunkt (kaum Zerfall) -> der Regler steht im Mittel auf der
-        // Soll-Mitte (z.B. 1,15 kPa) statt an der unteren Kante zu parken.
-        /*Kp*/ 18.0f,              // 18%/kPa: sanfter P-Anteil, weniger Reaktion auf Spikes
-        /*Ki*/ 0.40f,              // 0.4(%/s)/kPa: stationäre Zentrierung, etwas zügiger zur Mitte
-        /*i_decay_rate*/ 0.005f,   // I-Term hält (Halbwertszeit ~140s); nur sanfte Selbstkorrektur
-        /*deadband_kPa*/ 0.01f,    // +-0.01 kPa: regelt eng auf die Mitte (1,15) statt an der Bandkante zu parken
-        /*rate_limit_pct_s*/ 2.5f, // max. 2.5% Lüfteränderung pro Sekunde (sanfter)
-        /*ema_alpha*/ 0.10f,       // stärkere VPD-Glättung gegen Kickstart-Spikes
+        // --- Totzeit-getaktete I-Regelung (Aug 2026) ---
+        // Vorheriger Stand (Totband 0.01 kPa + I-Zerfall Richtung 0 im Totband, jeden Zyklus
+        // ~2s neu bewertet) erzeugte einen Sägezahn im Lüftersignal, obwohl VPD/RH nahezu
+        // konstant blieben -> reiner Regelkreis-Grenzzyklus, keine reale Störung. Ursache: die
+        // Box hat hohe Totzeit, der I-Term hat aber jeden Zyklus auf dieselbe, noch gar nicht
+        // sichtbare Störung nachgelegt und sich aufgeschaukelt. Fix: I-Term wird nur noch alle
+        // i_update_period_ms neu bewertet (Totzeit-Takt) und hält im Totband seinen Wert exakt
+        // (kein Zerfall Richtung 0 mehr) -> siehe plant_ctrl.cpp update().
+        /*Kp*/ 18.0f,                 // 18%/kPa: sanfter P-Anteil, reagiert weiter jeden Zyklus
+        /*Ki*/ 0.20f,                 // 0.2(%/s)/kPa: gedämpft, die Taktung übernimmt den Rest
+        /*i_update_period_ms*/ 60000, // I-Term nur alle 60s neu bewerten (Totzeit der Box)
+        /*deadband_kPa*/ 0.05f,       // +-0.05 kPa: echte Ruhezone statt Dauer-Nachregelung
+        /*rate_limit_pct_s*/ 2.5f,    // max. 2.5% Lüfteränderung pro Sekunde (sanfter)
+        /*ema_alpha*/ 0.10f,          // stärkere VPD-Glättung gegen Kickstart-Spikes
 
         /*outside_block*/ true,         // Lüfter blockieren wenn außen feuchter
         /*dp_hyst_C*/ 0.5f,             // Hysterese für Taupunktvergleich

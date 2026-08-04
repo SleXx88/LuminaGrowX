@@ -58,6 +58,7 @@ void PlantCtrl::begin(SHT41Ctrl& sensorIndoor,
 
   lastMs_    = millis();
   lastBackgroundTofMs_ = lastMs_;
+  lastIUpdateMs_ = lastMs_;
   loadFanLead_(); // gespeicherten Lead-Lüfter + Tageskennung wiederherstellen
   lastFanOut_ = fanOut_ = profiPhases_[idxStage(stage_)].fanExhaustMin;
   // LED auf Basiswert setzen
@@ -139,7 +140,7 @@ void PlantCtrl::applyLuminaConfig() {
   const auto& p = lumina::ctrl::PARAMS;
   setKpFan(p.Kp);
   setKiFan(p.Ki);
-  iDecayRate_ = (p.i_decay_rate > 0.0f) ? p.i_decay_rate : 0.05f;
+  setIUpdatePeriodMs(p.i_update_period_ms);
   setDeadband(p.deadband_kPa);
   setRateLimit(p.rate_limit_pct_s);
   setSmoothingAlpha(p.ema_alpha);
@@ -727,39 +728,53 @@ bool PlantCtrl::update() {
   // I-Term integriert wird (zusätzlich zum normalen Hold nach Tür/Moduswechsel).
   const bool piFrozen = (now < holdUntilMs_) || (now < blankUntilMs_);
 
-  if (!piFrozen) {
+  if (piFrozen) {
+    // Während Hold/Blanking: I-Term einfrieren, Fan auf iTermFan_ (sanfter Übergang).
+    // lastIUpdateMs_ wird mitgeschoben, damit das nächste I-Update nach dem Freeze nicht
+    // rückwirkend die aufgestaute Frier-Zeit als dt verrechnet.
+    lastIUpdateMs_ = now;
+    fanCmd = clamp(iTermFan_, 0.0f, fanMaxEff);
+  } else {
     const float error = (float)vpdFilt_ - vpdTarget; // positiv = VPD zu hoch
     float e = 0.0f;
-    if      (error < -deadband_) e = error + deadband_;  // VPD zu niedrig: mehr Lüfter
-    else if (error >  deadband_) e = error - deadband_;  // VPD zu hoch: weniger Lüfter
-    // e == 0 im (kleinen) Totband: kein Eingriff
+    // Totband nur oberhalb des Solls: Der Lüfter kann VPD nur erhöhen, nie aktiv senken
+    // (Einweg-Stellglied). Ein symmetrisches Totband lässt den Regler daher an der
+    // UNTEREN Kante (target-deadband) einfrieren statt am Sollwert, weil "mehr Fan" nur
+    // bis dorthin nötig ist und von dort nie überschossen wird. Verschiebt man die
+    // Ruhezone auf [target .. target+deadband], liegt ihre untere Kante genau auf dem
+    // Sollwert -> kein struktureller Offset mehr. Unterhalb des Solls bleibt jede
+    // Abweichung unkritisch sofort korrigiert (monoton, kein Oszillationsrisiko).
+    if      (error < 0.0f)       e = error;
+    else if (error >  deadband_) e = error - deadband_;
+    // e == 0 im (verschobenen) Totband: kein P-Eingriff
 
-    // P-Term: negativ bei zu niedrigem VPD (mehr Lüfter = Fan+ bei negativem e)
-    // Wir invertieren das Vorzeichen: Fan steigt wenn VPD zu tief (e negativ)
+    // P-Term: reagiert jeden Zyklus proportional auf den aktuellen Fehler. Das ist
+    // unkritisch (nicht-akkumulierend, kann nicht aufschaukeln).
     pTerm = -kpFan_ * e;
 
-    // I-Term: integriert, Anti-Windup via Clamping. Im Totband zerfällt er nur sehr
-    // langsam (iDecayRate_ ~0.005) -> der Integrator HÄLT den Arbeitspunkt, der die
-    // Soll-Mitte ergibt, statt zur Bandkante zurückzufallen.
-    float iDelta;
-    if (fabsf(e) < 1e-6f) {
-      iDelta = -iTermFan_ * iDecayRate_ * dt_s;
-      iTermFan_ += iDelta;
-    } else {
-      iDelta = -kiFan_ * e * dt_s;
-      const float fanRaw = iTermFan_ + pTerm + iDelta;
-      const float fanClamped = clamp(fanRaw, 0.0f, fanMaxEff);
-      // Anti-Windup: nur bei aktivem Integrieren (nicht im Totband)
-      const bool atMax = (fanClamped >= fanMaxEff - 0.1f) && (iDelta > 0);
-      const bool atMin = (fanClamped <= 0.1f)            && (iDelta < 0);
-      if (!atMax && !atMin) iTermFan_ += iDelta;
+    // I-Term: Totzeit-getaktet statt jeden Zyklus. Die Box reagiert erst nach vielen
+    // Sekunden auf eine Lüfteränderung (hohe Totzeit); ein Integrator, der jeden Zyklus
+    // (~2s) nachlegt, bewertet dieselbe, noch gar nicht sichtbare Störung mehrfach nach
+    // und schaukelt sich zum Sägezahn auf. Deshalb wird iTermFan_ nur alle
+    // iUpdatePeriodMs_ neu bewertet; im Totband bleibt er dabei exakt erhalten (echtes
+    // Halten des Arbeitspunkts statt Zerfall Richtung 0).
+    if (now - lastIUpdateMs_ >= iUpdatePeriodMs_) {
+      const float dtIntegral_s = (float)(now - lastIUpdateMs_) / 1000.0f;
+      lastIUpdateMs_ = now;
+      if (fabsf(e) >= 1e-6f) {
+        const float iDelta = -kiFan_ * e * dtIntegral_s;
+        const float fanRaw = iTermFan_ + pTerm + iDelta;
+        const float fanClamped = clamp(fanRaw, 0.0f, fanMaxEff);
+        // Anti-Windup: nur bei aktivem Integrieren (nicht im Totband)
+        const bool atMax = (fanClamped >= fanMaxEff - 0.1f) && (iDelta > 0);
+        const bool atMin = (fanClamped <= 0.1f)            && (iDelta < 0);
+        if (!atMax && !atMin) iTermFan_ += iDelta;
+        iTermFan_ = clamp(iTermFan_, 0.0f, fanMaxEff);
+      }
+      // e == 0 (im Totband): iTermFan_ bleibt unverändert -> Hold statt Decay.
     }
-    iTermFan_ = clamp(iTermFan_, 0.0f, fanMaxEff);
 
     fanCmd = clamp(iTermFan_ + pTerm, 0.0f, fanMaxEff);
-  } else {
-    // Während Hold/Blanking: I-Term einfrieren, Fan auf iTermFan_ (sanfter Übergang)
-    fanCmd = clamp(iTermFan_, 0.0f, fanMaxEff);
   }
 
   // --- Feuchte-Schutz (überstimmt VPD-Regelung nach oben) ---

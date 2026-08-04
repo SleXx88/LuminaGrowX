@@ -130,6 +130,7 @@ public:
   // Regelungsparameter
   void setKpFan(float kp);
   void setKiFan(float ki) { kiFan_ = fabsf(ki); } // (%/s)/kPa
+  void setIUpdatePeriodMs(uint32_t ms) { iUpdatePeriodMs_ = (ms > 0) ? ms : 1000; }
   void setDeadband(float vpd_kPa);
   void setRateLimit(float pct_per_s);
   void setSmoothingAlpha(float alpha);
@@ -297,7 +298,7 @@ private:
   // Regelungsparameter
   float kpFan_              = 18.0f;
   float kiFan_              = 0.015f;   // (%/s)/kPa
-  float iDecayRate_         = 0.05f;    // 1/s: I-Term Zerfall im Totband (0.05 -> ~20s Halbwertszeit)
+  uint32_t iUpdatePeriodMs_ = 60000;    // ms: Intervall für Totzeit-getaktete I-Term-Aktualisierung
   float deadband_           = 0.06f;    // kPa
   float rateLimitPctPerS_   = 6.0f;     // % per second
   float emaAlpha_           = 0.25f;    // VPD Glättung
@@ -357,6 +358,7 @@ private:
   float    iTermFan_  = 0.0f;
   uint32_t lastMs_    = 0;
   uint32_t holdUntilMs_ = 0;
+  uint32_t lastIUpdateMs_ = 0; // Zeitstempel der letzten I-Term-Aktualisierung (Totzeit-Takt)
 
   // Abluft-Stellglied (Split + sanftes Aus/Ein + tägliche Lead-Rotation)
   uint8_t  exhaustLead_     = 0;        // 0 = FAN1 ist Lead, 1 = FAN2 ist Lead
