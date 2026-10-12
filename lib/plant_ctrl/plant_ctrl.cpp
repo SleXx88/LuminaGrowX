@@ -172,6 +172,10 @@ void PlantCtrl::applyLuminaConfig() {
   dpGapMin_[1] = p.vegetative_dp_gap_min_C;
   dpGapMin_[2] = p.flowering_dp_gap_min_C;
 
+  nightVpdDelta_[0] = p.seedling_night_vpd_delta;
+  nightVpdDelta_[1] = p.vegetative_night_vpd_delta;
+  nightVpdDelta_[2] = p.flowering_night_vpd_delta;
+
   minTempPhase_[0] = p.seedling_min_tempC;
   minTempPhase_[1] = p.vegetative_min_tempC;
   minTempPhase_[2] = p.flowering_min_tempC;
@@ -651,6 +655,17 @@ bool PlantCtrl::update() {
         }
       }
     } else ledTarget = curLedBase;
+  }
+
+  // Nacht-Absenkung: Ohne LED sinkt der Leaf-VPD strukturell (weniger Blatterwärmung, siehe
+  // computeLeafTempOffset), die Pflanze transpiriert nachts kaum noch -> das Tagesziel ist
+  // nachts oft gar nicht erreichbar und der Lüfter würde sich sonst unbegrenzt hochregeln.
+  // Ganzes Band verschieben (nicht nur die Mitte), damit der VPD-Untergrenzenschutz
+  // (curVpdMin) konsistent zur abgesenkten Zone bleibt.
+  if (mode_ != DayMode::Day) {
+    const float delta = nightVpdDelta_[idxStage(stage_)];
+    curVpdMin = fmaxf(0.30f, curVpdMin - delta);
+    curVpdMax = fmaxf(curVpdMin + 0.05f, curVpdMax - delta);
   }
 
   const float vpdTarget = midpoint(curVpdMin, curVpdMax);

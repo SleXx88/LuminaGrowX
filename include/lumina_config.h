@@ -302,6 +302,14 @@ namespace lumina
       float seedling_rh_cap_hyst_low;
       float vegetative_rh_cap_hyst_low;
       float flowering_rh_cap_hyst_low;
+
+      // Nacht-Absenkung des VPD-Zielkorridors je Phase (kPa). Ohne LED sinkt der Leaf-VPD
+      // strukturell (weniger Blatterwärmung) und die Pflanze transpiriert kaum noch - ein
+      // Tagesziel ist nachts oft nicht erreichbar, der Lüfter würde sich sonst unbegrenzt
+      // hochregeln. Blüte bewusst klein halten (Schimmelrisiko bei dichten Blüten).
+      float seedling_night_vpd_delta;
+      float vegetative_night_vpd_delta;
+      float flowering_night_vpd_delta;
     };
 
     // Parameter für träge Systeme (kleine Box ~160L, passiver Einlass, hohe Totzeit)
@@ -318,9 +326,13 @@ namespace lumina
         // i_update_period_ms neu bewertet (Totzeit-Takt) und hält im Totband seinen Wert exakt
         // (kein Zerfall Richtung 0 mehr) -> siehe plant_ctrl.cpp update().
         /*Kp*/ 18.0f,                 // 18%/kPa: sanfter P-Anteil, reagiert weiter jeden Zyklus
-        /*Ki*/ 0.20f,                 // 0.2(%/s)/kPa: gedämpft, die Taktung übernimmt den Rest
+        /*Ki*/ 0.40f,                 // 0.4(%/s)/kPa: reicht jetzt aus, um einer langsamen
+                                       // Temperatur-Rampe über Stunden zu folgen (Aug 2026,
+                                       // 60s-Takt bleibt unverändert der Schwingungs-Schutz)
         /*i_update_period_ms*/ 60000, // I-Term nur alle 60s neu bewerten (Totzeit der Box)
-        /*deadband_kPa*/ 0.05f,       // +-0.05 kPa: echte Ruhezone statt Dauer-Nachregelung
+        /*deadband_kPa*/ 0.02f,       // Ruhezone [target; target+0.02]: 2x Sensorauflösung als
+                                       // Rauschpuffer, aber schmal genug um reale Drift früh zu
+                                       // erfassen (war 0.05, siehe project-vpd-sawtooth-fix)
         /*rate_limit_pct_s*/ 2.5f,    // max. 2.5% Lüfteränderung pro Sekunde (sanfter)
         /*ema_alpha*/ 0.10f,          // stärkere VPD-Glättung gegen Kickstart-Spikes
 
@@ -365,7 +377,11 @@ namespace lumina
 
         /*seedling_rh_cap_hyst_low*/   3.0f,
         /*vegetative_rh_cap_hyst_low*/ 3.0f,
-        /*flowering_rh_cap_hyst_low*/  2.0f
+        /*flowering_rh_cap_hyst_low*/  2.0f,
+
+        /*seedling_night_vpd_delta*/   0.10f,
+        /*vegetative_night_vpd_delta*/ 0.22f,
+        /*flowering_night_vpd_delta*/  0.08f
     };
   }
 

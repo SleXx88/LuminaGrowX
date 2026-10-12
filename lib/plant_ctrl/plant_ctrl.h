@@ -397,6 +397,7 @@ private:
   float rhCapHyst_[3]     = {3.0f,  3.0f,  2.0f};
   float rhCapHystLow_[3]  = {1.5f,  1.5f,  1.0f}; // Untere Hysterese
   float dpGapMin_[3]      = {2.0f,  5.0f,  7.0f};
+  float nightVpdDelta_[3] = {0.10f, 0.22f, 0.08f}; // Nacht-Absenkung des VPD-Ziels je Phase (kPa)
   float minTempPhase_[3]  = {20.0f, 20.5f, 20.0f};
   float minTempFanMaxScale_ = 0.6f;  // Deckel-Faktor für FanMax bei Untertemperatur
   bool  humidityPriorityStrict_ = true;
