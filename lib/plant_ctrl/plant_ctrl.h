@@ -13,6 +13,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include <time.h>
 #include "sht41_ctrl.h"
 #include "gp8211_ctrl.h"
 #include "fan_ctrl.h"
@@ -94,6 +95,56 @@ struct NebulizerStatus {
   uint32_t lastOnEpoch = 0;
 };
 
+// Trocknungsmodus: Regelzustand (für UI/MQTT)
+enum class DryState : uint8_t {
+  Off = 0,     // Trocknung nicht aktiv
+  TooHumid,    // RH über Ziel -> Lead-Lüfter regelt sanft
+  InRange,     // RH im Zielband -> Hysterese (Mindestdrehzahl halten oder aus bleiben)
+  TooDry,      // RH unter Band -> Abluft aus, nur Frischluft-Pulse
+  FreshAir,    // Frischluft-Puls läuft
+  MoldGuard,   // Schimmelschutz (RH/Taupunkt) -> kräftiger, Silent wird ignoriert
+  Check,       // täglicher Feuchte-Check (Abluft zu, ERH-Messung)
+  Door,        // Tür offen + Regelung pausiert
+  SensorFail   // Innensensor ausgefallen -> nur Frischluft-Pulse
+};
+
+// Einstellbare Trocknungs-Parameter (Defaults: lumina::drying, NVS über WebCtrl)
+struct DryingConfig {
+  uint16_t targetDays       = 10;
+  float    rhStart          = 60.0f;
+  float    rhEnd            = 56.0f;
+  float    rhBand           = 3.0f;
+  float    fanMax           = 30.0f;
+  uint16_t freshIntervalMin = 60;
+  uint16_t freshDurationMin = 3;
+  bool     checkEnabled     = true;
+  uint8_t  checkHour        = 3;
+  uint16_t checkDurationMin = 45;
+  uint8_t  circMode         = 3;      // 0=Aus, 1=Dauer, 2=Intervall, 3=Automatik
+  float    circPct          = 20.0f;  // nur mit LC-Filter wirksam, sonst 100 % An/Aus
+  uint16_t circOnMin        = 5;
+  uint16_t circPeriodMin    = 30;
+};
+
+// Trocknungs-Statusdaten (für UI/MQTT)
+struct DryingStatus {
+  DryState state          = DryState::Off;
+  float    rhTarget       = NAN;
+  float    leadPct        = 0.0f;   // Stellwert Lead-Lüfter [%]
+  float    circRaw        = 0.0f;   // Umluft-Stellwunsch [%]
+  uint8_t  leadFan        = 1;      // 1 oder 2
+  int32_t  freshRemainS   = -1;     // Sekunden bis zum nächsten Frischluft-Puls (-1 = Abluft läuft)
+  bool     checkActive    = false;
+  int32_t  checkRemainS   = 0;
+  float    lastErh        = NAN;    // letzte gemessene Gleichgewichtsfeuchte [%]
+  uint32_t lastErhEpoch   = 0;
+  bool     lastErhAborted = false;  // Check wegen hoher RH abgebrochen (ERH >= Wert)
+  uint32_t erhSeq         = 0;      // zählt jede neue ERH-Messung (Änderungserkennung)
+  bool     warnOutsideHumid = false;
+  bool     warnTempLow    = false;
+  bool     warnTempHigh   = false;
+};
+
 class PlantCtrl {
 public:
   PlantCtrl();
@@ -172,6 +223,10 @@ public:
   // Trocknungsmodus aktivieren/deaktivieren
   void setDryingMode(bool active);
   bool isDryingMode() const { return dryingMode_; }
+  void setDryingConfig(const DryingConfig& c) { dryCfg_ = c; }
+  DryingConfig getDryingConfig() const { return dryCfg_; }
+  void setDryingDay(uint16_t day) { dryDay_ = day; }
+  DryingStatus getDryingStatus() const { return dryStatus_; }
   bool isDoorOpen() const { return !lastDoorClosed_; }
   uint32_t lastTofVersion() const { return tofMeasVersion_; }
 
@@ -273,6 +328,13 @@ private:
   void updateFanLeadDaily_();
   void loadFanLead_();
   void saveFanLead_();
+  // Umluftlüfter (LED) setzen: mit LC-Filter Kickstart + PWM-Mapping, ohne nur 100 % An/Aus
+  void applyCircFan_(float rawPct, uint32_t now);
+  // Trocknungsregelung (ersetzt die VPD-Regelung solange dryingMode_ aktiv ist)
+  void updateDrying_(uint32_t now, float dt_s, bool sensorOk);
+  float dryingCircDemand_(DryState s, uint32_t now) const;
+  // Lokalzeit (NTP bevorzugt, sonst RTC)
+  bool localTime_(struct tm& out) const;
   void detectDoorOrTransient(float t_now, float rh_now, uint32_t now_ms);
   void updateFanSignFromDewpoints();
   void updateDoorState_(uint32_t now);
@@ -322,6 +384,20 @@ private:
   // Trocknungsmodus
   bool  dryingMode_         = false;
   bool  growActive_         = false;
+  DryingConfig dryCfg_;
+  DryingStatus dryStatus_;
+  uint16_t dryDay_             = 0;
+  bool     dryFanRunning_      = false; // Hysterese im Zielband: Abluft lief zuletzt
+  bool     freshPulseActive_   = false;
+  uint32_t freshPulseStartMs_  = 0;
+  uint32_t freshOffSinceMs_    = 0;     // seit wann die Abluft (Regelwunsch) aus ist
+  uint32_t circBaseMs_         = 0;     // Bezugszeit für das Umluft-Intervall
+  bool     checkActive_        = false;
+  uint32_t checkStartMs_       = 0;
+  uint32_t lastCheckYmd_       = 0;     // Tag (yyyymmdd) des letzten Feuchte-Checks
+  float    checkRhSum_         = 0.0f;
+  uint32_t checkRhCnt_         = 0;
+  uint32_t lastDryDebugMs_     = 0;
 
   // Tür/Transiente
   float doorDeltaRh_        = 8.0f;

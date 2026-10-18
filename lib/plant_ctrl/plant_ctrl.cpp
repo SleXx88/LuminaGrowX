@@ -27,6 +27,7 @@ PlantCtrl::PlantCtrl() {
   schedules_[0] = lumina::schedule::SEEDLING;
   schedules_[1] = lumina::schedule::VEGETATIVE;
   schedules_[2] = lumina::schedule::FLOWERING;
+  dryCfg_ = lumina::drying::defaultConfig(false);
 }
 
 void PlantCtrl::begin(SHT41Ctrl& sensorIndoor,
@@ -322,7 +323,234 @@ void PlantCtrl::updateFanSignFromDewpoints() {
 }
 
 void PlantCtrl::setDryingMode(bool active) {
+  if (dryingMode_ == active) return;
   dryingMode_ = active;
+  const uint32_t now = millis();
+  // Regelzustände zurücksetzen: Start beginnt "aus" mit vollem Frischluft-Intervall
+  dryStatus_         = DryingStatus{};
+  dryFanRunning_     = false;
+  freshPulseActive_  = false;
+  freshOffSinceMs_   = now;
+  circBaseMs_        = now;
+  checkActive_       = false;
+  checkRhSum_        = 0.0f;
+  checkRhCnt_        = 0;
+  if (!active) {
+    fanOut_ = 0.0f; lastFanOut_ = 0.0f;
+    applyExhaust_(0.0f, true, now, 0.0f);
+    applyCircFan_(0.0f, now);
+  }
+  Serial.printf("[DRY] Trocknungsmodus %s\n", active ? "AN" : "AUS");
+}
+
+bool PlantCtrl::localTime_(struct tm& out) const {
+  time_t ts = time(nullptr);
+  localtime_r(&ts, &out);
+  if (out.tm_year >= 120) return true;
+  uint16_t y; uint8_t mo, d, hh, mi, ss;
+  if (rtc_ && rtc_->readComponents(y, mo, d, hh, mi, ss)) {
+    out = tm{};
+    out.tm_year = y - 1900; out.tm_mon = mo - 1; out.tm_mday = d;
+    out.tm_hour = hh; out.tm_min = mi; out.tm_sec = ss;
+    return true;
+  }
+  return false;
+}
+
+void PlantCtrl::applyCircFan_(float f3Raw, uint32_t now) {
+  if (!fan3_) return;
+  float f3Eff = 0.0f;
+  if (f3Raw > 0.5f) {
+    if (fan3LcFilter_) {
+      // PWM-Regelung: Kick-Start + lineares Mapping
+      if (fan3WasOff_) { fan3KickUntilMs_ = now + 2000; fan3WasOff_ = false; }
+      f3Eff = (now < fan3KickUntilMs_) ? 50.0f : (20.0f + (f3Raw * 0.8f));
+    } else {
+      // Kein LC-Filter: MOSFET nur An/Aus (100% duty = volle Versorgungsspannung)
+      fan3WasOff_ = false;
+      f3Eff = 100.0f;
+    }
+  } else {
+    fan3WasOff_ = true;
+    f3Eff = 0.0f;
+  }
+  fan3_->setPercent(f3Eff);
+}
+
+float PlantCtrl::dryingCircDemand_(DryState s, uint32_t now) const {
+  const DryingConfig& c = dryCfg_;
+  const float pct = c.circPct;
+  auto interval = [&]() -> float {
+    const uint32_t periodMs = (uint32_t)(c.circPeriodMin > 0 ? c.circPeriodMin : 1) * 60000UL;
+    const uint32_t onMs     = (uint32_t)c.circOnMin * 60000UL;
+    return ((now - circBaseMs_) % periodMs) < onMs ? pct : 0.0f;
+  };
+  switch (c.circMode) {
+    case 1:  return pct;          // Dauer
+    case 2:  return interval();   // Intervall
+    case 3:                       // Automatik: bei Feuchte/Check durchwälzen, sonst Intervall
+      if (s == DryState::TooHumid || s == DryState::MoldGuard || s == DryState::Check) return pct;
+      return interval();
+    default: return 0.0f;         // Aus
+  }
+}
+
+// Trocknungsregelung: so wenig Abluft wie möglich, meist nur der Lead-Lüfter (täglicher
+// Wechsel über updateFanLeadDaily_). Zu trocken -> Abluft aus, nur Frischluft-Pulse.
+// Einmal täglich bleibt die Abluft für den Feuchte-Check zu: Die RH, auf die sich die
+// geschlossene Box einpendelt, ist die Gleichgewichtsfeuchte (ERH) der Blüten.
+void PlantCtrl::updateDrying_(uint32_t now, float dt_s, bool sensorOk) {
+  using namespace lumina::drying;
+  const float minRun = lumina::fanmix::MIN_RUN_PCT;
+  const DryingConfig& c = dryCfg_;
+  DryingStatus& st = dryStatus_;
+
+  // Zielfeuchte linear vom Start- zum Endwert über die Zieldauer, danach konstant (Halten)
+  const uint16_t days = c.targetDays >= 2 ? c.targetDays : 2;
+  const float tDay = clamp(((float)(dryDay_ > 0 ? dryDay_ : 1) - 1.0f) / (float)(days - 1), 0.0f, 1.0f);
+  st.rhTarget = lerp(c.rhStart, c.rhEnd, tDay);
+  const float rhLow = st.rhTarget - c.rhBand;
+
+  const bool doorOpen = !lastDoorClosed_;
+  const float ledTarget = (doorOpen && doorActions_.lightOn) ? 10.0f : LED_PERCENT;
+  if (led_ && (isnan(ledApplied_) || fabsf(ledApplied_ - ledTarget) > 0.1f)) {
+    ledOut_ = ledTarget; ledApplied_ = ledTarget; led_->setPercent(ledTarget);
+  }
+  if (lumina::pins::PUMP_EN >= 0) digitalWrite(lumina::pins::PUMP_EN, LOW);
+
+  // Tür offen + Regelpause: alles aus (wie im Grow)
+  if (doorOpen && doorActions_.pauseControl) {
+    health::state().control_paused = true;
+    st.state = DryState::Door;
+    st.leadPct = 0.0f; st.circRaw = 0.0f;
+    fanOut_ = 0.0f; lastFanOut_ = 0.0f;
+    applyExhaust_(0.0f, true, now, 0.0f);
+    applyCircFan_(0.0f, now);
+    return;
+  }
+
+  const uint32_t freshIntMs = (uint32_t)(c.freshIntervalMin > 0 ? c.freshIntervalMin : 1) * 60000UL;
+  const uint32_t freshDurMs = (uint32_t)(c.freshDurationMin > 0 ? c.freshDurationMin : 1) * 60000UL;
+
+  DryState s = DryState::TooDry;
+  float lead = 0.0f;
+  bool force = false;
+
+  const float rh = (float)rhIn_;
+  const float tC = (float)tIn_;
+  const bool moldGuard = sensorOk && (rh >= MOLD_RH || (tC - (float)dpIn_) < DP_GAP_MIN);
+  const bool outsideHumid = sensorOk && !isnan(dpIn_) && !isnan(dpOut_) && ((float)dpOut_ >= (float)dpIn_ + dpHumidHyst_);
+  st.warnOutsideHumid = outsideHumid;
+  st.warnTempLow  = sensorOk && tC < TEMP_WARN_LOW;
+  st.warnTempHigh = sensorOk && tC > TEMP_WARN_HIGH;
+
+  // --- Täglicher Feuchte-Check (ERH) ---
+  if (sensorOk && !checkActive_ && c.checkEnabled && dryDay_ >= 2 && !moldGuard) {
+    struct tm lt;
+    if (localTime_(lt) && lt.tm_hour == c.checkHour) {
+      const uint32_t ymd = (uint32_t)(lt.tm_year + 1900) * 10000UL + (uint32_t)(lt.tm_mon + 1) * 100UL + (uint32_t)lt.tm_mday;
+      if (ymd != lastCheckYmd_) {
+        lastCheckYmd_ = ymd;
+        checkActive_ = true; checkStartMs_ = now;
+        checkRhSum_ = 0.0f; checkRhCnt_ = 0;
+        Serial.printf("[DRY] Feuchte-Check gestartet (%u min)\n", c.checkDurationMin);
+      }
+    }
+  }
+  if (checkActive_) {
+    const uint32_t durMs = (uint32_t)(c.checkDurationMin > CHECK_AVG_MIN ? c.checkDurationMin : CHECK_AVG_MIN + 1) * 60000UL;
+    const uint32_t avgStartMs = durMs - (uint32_t)CHECK_AVG_MIN * 60000UL;
+    const uint32_t elapsed = now - checkStartMs_;
+    // Abbruch: Sensor weg, RH sehr hoch (die Blüten sind noch nass) oder Kondensationsgefahr
+    const bool abort = !sensorOk || rh >= CHECK_ABORT_RH || (tC - (float)dpIn_) < DP_GAP_MIN;
+    if (sensorOk && elapsed >= avgStartMs) { checkRhSum_ += rh; checkRhCnt_++; }
+    if (abort || elapsed >= durMs) {
+      checkActive_ = false;
+      if (sensorOk) {
+        st.lastErh        = (!abort && checkRhCnt_ > 0) ? (checkRhSum_ / (float)checkRhCnt_) : rh;
+        st.lastErhAborted = abort;
+        st.lastErhEpoch   = (uint32_t)time(nullptr);
+        st.erhSeq++;
+        Serial.printf("[DRY] Feuchte-Check %s: ERH %.1f %%\n", abort ? "abgebrochen" : "fertig", st.lastErh);
+      }
+      freshOffSinceMs_ = now; freshPulseActive_ = false;
+    } else {
+      s = DryState::Check;
+      st.checkRemainS = (int32_t)((durMs - elapsed) / 1000UL);
+    }
+  }
+  st.checkActive = checkActive_;
+  if (!checkActive_) st.checkRemainS = 0;
+
+  if (s != DryState::Check) {
+    if (!sensorOk) {
+      s = DryState::SensorFail;                 // Blindflug: nur Frischluft-Pulse
+      dryFanRunning_ = false;
+    } else if (moldGuard) {
+      s = DryState::MoldGuard;
+      lead = clamp(minRun + KP * (rh - st.rhTarget), fmaxf(c.fanMax, minRun), MOLD_FAN_MAX);
+      force = true;
+      dryFanRunning_ = true;
+    } else if (rh > st.rhTarget) {
+      s = DryState::TooHumid;
+      float cap = fmaxf(c.fanMax, minRun);
+      if (silentActive_) cap = fminf(cap, fmaxf(silent_.fanExhaustMax, minRun));
+      if (outsideHumid) cap = minRun;           // feuchtere Außenluft: nur Mindestluftwechsel
+      lead = clamp(minRun + KP * (rh - st.rhTarget), minRun, cap);
+      dryFanRunning_ = true;
+    } else if (rh >= rhLow) {
+      s = DryState::InRange;                    // Hysterese: bis zur Unterkante weiter sanft lüften
+      lead = dryFanRunning_ ? minRun : 0.0f;
+    } else {
+      s = DryState::TooDry;
+      dryFanRunning_ = false;
+    }
+
+    // Frischluft-Pulse, solange die Regelung die Abluft aus hält
+    if (lead <= 0.0f) {
+      if (freshPulseActive_) {
+        if (now - freshPulseStartMs_ < freshDurMs) { lead = minRun; s = DryState::FreshAir; }
+        else { freshPulseActive_ = false; freshOffSinceMs_ = now; }
+      } else if (now - freshOffSinceMs_ >= freshIntMs) {
+        freshPulseActive_ = true; freshPulseStartMs_ = now;
+        lead = minRun; s = DryState::FreshAir;
+      }
+      st.freshRemainS = freshPulseActive_ ? 0 : (int32_t)((freshIntMs - (now - freshOffSinceMs_)) / 1000UL);
+    } else {
+      freshPulseActive_ = false;
+      freshOffSinceMs_ = now;
+      st.freshRemainS = -1;
+    }
+
+    // Hitze: milder Boost, wenn die Außenluft kühler ist (Box kann nicht aktiv kühlen)
+    if (sensorOk && tC >= tempHighFanC_ && !isnan(tOut_) && tOut_ < tIn_) {
+      lead = fmaxf(lead, fminf(fmaxf(c.fanMax, minRun), minRun + tempHighFanBoost_));
+    }
+  } else {
+    st.freshRemainS = 0;
+  }
+
+  // Abschalten sofort, Hochfahren sanft
+  if (lead > 0.0f) lead = limitRate(lead, lastFanOut_, dt_s);
+  lastFanOut_ = fanOut_ = lead;
+  // applyExhaust_ rechnet in Gesamt-Luftmenge (2 x demand): demand = lead/2 ergibt
+  // unterhalb SPLIT_TOTAL Einzelbetrieb mit genau "lead" % auf dem Lead-Lüfter.
+  applyExhaust_(lead * 0.5f, force, now, dt_s);
+
+  const float circ = dryingCircDemand_(s, now);
+  applyCircFan_(circ, now);
+
+  st.state   = s;
+  st.leadPct = lead;
+  st.circRaw = circ;
+  st.leadFan = exhaustLead_ + 1;
+
+  if (lumina::debug::ENABLE_VPD_DEBUG && now - lastDryDebugMs_ >= 10000) {
+    lastDryDebugMs_ = now;
+    Serial.printf("[DRY] Tag:%u State:%u RH:%.1f%% Ziel:%.1f%% (Band -%.1f) T:%.1fC | Lead:F%u %.1f%% Umluft:%.0f%% | Puls in:%lds Check:%d(%lds) ERH:%.1f\n",
+                  dryDay_, (unsigned)s, rh, st.rhTarget, c.rhBand, tC, st.leadFan, lead, circ,
+                  (long)st.freshRemainS, st.checkActive, (long)st.checkRemainS, st.lastErh);
+  }
 }
 
 void PlantCtrl::setProfiMode(bool active) {
@@ -545,6 +773,15 @@ bool PlantCtrl::update() {
     } else { tOut_ = NAN; rhOut_ = NAN; }
   }
 
+  // Trocknung ohne Innensensor: kein 100 %-Fallback (würde die Blüten übertrocknen),
+  // sondern nur regelmäßige Frischluft-Pulse auf Mindestdrehzahl.
+  if (dryingMode_ && !growActive_ && !okIn) {
+    vpdIn_ = NAN;
+    updateDrying_(now, dt_s, false);
+    distanceTick_(now);
+    return true;
+  }
+
   if (!okIn && !okOut) {
     applyExhaust_(0.0f, true, now, dt_s);
     if (fan3_) fan3_->setPercent(0.0f); if (led_) led_->setPercent(0.0f);
@@ -599,14 +836,7 @@ bool PlantCtrl::update() {
   }
 
   if (dryingMode_) {
-    ledOut_ = lumina::drying::LED_PERCENT; led_->setPercent(ledOut_); ledApplied_ = ledOut_;
-    const float targetRhMin = lumina::drying::TARGET_RH_MIN; const float targetRhMax = lumina::drying::TARGET_RH_MAX;
-    const float fanMin = lumina::drying::FAN_MIN_PERCENT; const float fanMax = lumina::drying::FAN_MAX_PERCENT;
-    float fanCmd = fanMin;
-    if (rhIn_ < targetRhMin) fanCmd = fanMin; else if (rhIn_ > targetRhMax) fanCmd = fanMax;
-    else { float ratio = (rhIn_ - targetRhMin) / (targetRhMax - targetRhMin); fanCmd = fanMin + ratio * (fanMax - fanMin); }
-    fanCmd = limitRate(fanCmd, lastFanOut_, dt_s); lastFanOut_ = fanOut_ = fanCmd;
-    applyExhaust_(fanCmd, false, now, dt_s); if (fan3_) fan3_->setPercent(0.0f);
+    updateDrying_(now, dt_s, true);
     distanceTick_(now); return true;
   }
 
@@ -699,22 +929,7 @@ bool PlantCtrl::update() {
 
   if (fan3_ && !doorPauseActive) {
     float f3Raw = silentActive_ ? silent_.fanCirc : ((!isnan(dynamicFanCirc_) && !profiMode_) ? dynamicFanCirc_ : globalFanCirc_);
-    float f3Eff = 0.0f;
-    if (f3Raw > 0.5f) {
-      if (fan3LcFilter_) {
-        // PWM-Regelung: Kick-Start + lineares Mapping
-        if (fan3WasOff_) { fan3KickUntilMs_ = now + 2000; fan3WasOff_ = false; }
-        f3Eff = (now < fan3KickUntilMs_) ? 50.0f : (20.0f + (f3Raw * 0.8f));
-      } else {
-        // Kein LC-Filter: MOSFET nur An/Aus (100% duty = volle Versorgungsspannung)
-        fan3WasOff_ = false;
-        f3Eff = 100.0f;
-      }
-    } else {
-      fan3WasOff_ = true;
-      f3Eff = 0.0f;
-    }
-    fan3_->setPercent(f3Eff);
+    applyCircFan_(f3Raw, now);
   }
 
   if (fanMaxEff < baseFan) fanMaxEff = baseFan; if (fanMaxEff > 100.0f) fanMaxEff = 100.0f;

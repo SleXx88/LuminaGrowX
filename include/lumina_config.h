@@ -128,16 +128,68 @@ namespace lumina
         }};
   }
 
-  // --- Drying mode parameters ---
+  // --- Trocknungsmodus (Defaults, per UI änderbar -> NVS "drying") ---
+  // Langsame, schonende Trocknung nach der "60/60"-Praxisregel: ca. 60 % RH, 15-21 °C,
+  // dunkel, sanfte Luftbewegung. Die Abluft läuft so wenig wie möglich und meist nur
+  // mit dem (täglich wechselnden) Lead-Lüfter. Zu trocken -> Lüfter aus, nur kurze
+  // Frischluft-Pulse. Ein täglicher Feuchte-Check (Abluft zu) misst die Gleichgewichts-
+  // feuchte (ERH) der Blüten: <= 62 % entspricht dem Hygrometer-Wert im Curing-Glas.
   namespace drying
   {
-    // Trocknung: 14 Tage (fest), 45-55% RH, LED 0%, mindestens 20% Lüfter
-    constexpr uint16_t DURATION_DAYS = 14;
-    constexpr float TARGET_RH_MIN = 45.0f;
-    constexpr float TARGET_RH_MAX = 55.0f;
-    constexpr float LED_PERCENT = 0.0f;
-    constexpr float FAN_MIN_PERCENT = 20.0f;
-    constexpr float FAN_MAX_PERCENT = 100.0f;
+    constexpr float    LED_PERCENT        = 0.0f;   // Trocknung im Dunkeln
+
+    constexpr uint16_t TARGET_DAYS        = 10;     // Zieldauer [Tage] (danach: Halten)
+    constexpr float    RH_START           = 60.0f;  // Zielfeuchte Tag 1 [%]
+    constexpr float    RH_END             = 56.0f;  // Zielfeuchte am Ende der Zieldauer [%]
+    constexpr float    RH_BAND            = 3.0f;   // Toleranz unter dem Ziel [%], darunter "zu trocken"
+    constexpr float    FAN_MAX            = 30.0f;  // max. Abluft (Lead-Lüfter) im Normalbetrieb [%]
+    constexpr float    KP                 = 3.0f;   // Abluft-%-Punkte je %RH über Ziel
+
+    constexpr float    MOLD_RH            = 68.0f;  // Schimmelschutz ab dieser RH [%]
+    constexpr float    MOLD_FAN_MAX       = 60.0f;  // max. Abluft im Schimmelschutz [%]
+    constexpr float    DP_GAP_MIN         = 2.0f;   // Mindestabstand Temp - Taupunkt [°C]
+
+    constexpr uint16_t FRESH_INTERVAL_MIN = 60;     // Frischluft-Puls nach x min Lüfter-Stillstand
+    constexpr uint16_t FRESH_DURATION_MIN = 3;      // Dauer des Frischluft-Pulses [min]
+
+    constexpr bool     CHECK_ENABLED      = true;   // täglicher Feuchte-Check (ERH)
+    constexpr uint8_t  CHECK_HOUR         = 3;      // Startstunde (Lokalzeit)
+    constexpr uint16_t CHECK_DURATION_MIN = 45;     // Dauer (Abluft zu) [min]
+    constexpr uint16_t CHECK_AVG_MIN      = 5;      // Mittelungsfenster am Ende [min]
+    constexpr float    CHECK_ABORT_RH     = 80.0f;  // Abbruch bei dieser RH [%] (ERH >= Wert)
+    constexpr float    READY_ERH          = 62.0f;  // bereit zum Fermentieren ab ERH <= [%]
+    constexpr float    OVERDRY_ERH        = 55.0f;  // übertrocknet unter ERH [%]
+
+    constexpr float    TEMP_WARN_LOW      = 15.0f;  // Warnung unter [°C]
+    constexpr float    TEMP_WARN_HIGH     = 24.0f;  // Warnung über [°C]
+
+    // Umluftlüfter (LED): 0=Aus, 1=Dauer, 2=Intervall, 3=Automatik
+    constexpr uint8_t  CIRC_MODE          = 3;
+    constexpr float    CIRC_PCT           = 20.0f;  // Leistung (nur mit LC-Filter wirksam)
+    constexpr uint16_t CIRC_ON_MIN        = 5;      // Intervall: an [min]
+    constexpr uint16_t CIRC_PERIOD_MIN    = 30;     // Intervall: alle [min]
+    // Ohne LC-Filter läuft der Umluftlüfter nur mit 100 % -> kürzere Intervall-Einschaltdauer
+    constexpr uint16_t CIRC_ON_MIN_NO_LC  = 2;
+
+    inline plant_ctrl::DryingConfig defaultConfig(bool lcFilter)
+    {
+      plant_ctrl::DryingConfig c;
+      c.targetDays       = TARGET_DAYS;
+      c.rhStart          = RH_START;
+      c.rhEnd            = RH_END;
+      c.rhBand           = RH_BAND;
+      c.fanMax           = FAN_MAX;
+      c.freshIntervalMin = FRESH_INTERVAL_MIN;
+      c.freshDurationMin = FRESH_DURATION_MIN;
+      c.checkEnabled     = CHECK_ENABLED;
+      c.checkHour        = CHECK_HOUR;
+      c.checkDurationMin = CHECK_DURATION_MIN;
+      c.circMode         = CIRC_MODE;
+      c.circPct          = CIRC_PCT;
+      c.circOnMin        = lcFilter ? CIRC_ON_MIN : CIRC_ON_MIN_NO_LC;
+      c.circPeriodMin    = CIRC_PERIOD_MIN;
+      return c;
+    }
   }
 
   // --- Cannabis: Höhenbasierte Blüteauslösung & Legal-Mode ---

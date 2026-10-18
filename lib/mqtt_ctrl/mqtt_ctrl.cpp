@@ -17,7 +17,7 @@ void MqttCtrl::begin(const MqttConfig& config, const String& deviceName) {
     deviceName_ = deviceName;
     if (config_.enabled && config_.server.length() > 0) {
         client_.setServer(config_.server.c_str(), config_.port);
-        client_.setBufferSize(4096); // Status JSON is large
+        client_.setBufferSize(6144); // Status JSON is large (inkl. Trocknungsblock)
         client_.setCallback([](char* topic, uint8_t* payload, unsigned int length) {
             if (g_mqttInstance) g_mqttInstance->callback_(topic, payload, length);
         });
@@ -39,7 +39,7 @@ void MqttCtrl::setConfig(const MqttConfig& config) {
     if (!config_.enabled) {
         client_.disconnect();
     } else {
-        client_.setBufferSize(4096);
+        client_.setBufferSize(6144);
         if (serverChanged) {
             client_.disconnect();
             client_.setServer(config_.server.c_str(), config_.port);
@@ -311,6 +311,18 @@ void MqttCtrl::sendDiscovery() {
     publishDiscovery_("sensor", "grow.day", "Tag", "d", nullptr, "total_increasing", "mdi:calendar-today", nullptr, 0);
     publishDiscovery_("sensor", "grow.total_days", "Gesamttage", "d", nullptr, nullptr, "mdi:calendar-range", "diagnostic", 0);
     publishDiscovery_("sensor", "seed", "Sorte", nullptr, nullptr, nullptr, "mdi:seed");
+
+    // Trocknung
+    publishDiscovery_("binary_sensor", "drying.active", "Trocknung aktiv", nullptr, "running", nullptr, "mdi:hanger");
+    publishDiscovery_("binary_sensor", "drying.ready", "Trocknung bereit", nullptr, nullptr, nullptr, "mdi:check-circle");
+    publishDiscovery_("binary_sensor", "drying.holding", "Trocknung Zieldauer erreicht", nullptr, nullptr, nullptr, "mdi:timer-check");
+    publishDiscovery_("sensor", "drying.day", "Trocknungstag", "d", nullptr, nullptr, "mdi:calendar-today", nullptr, 0);
+    publishDiscovery_("sensor", "drying.state_text", "Trocknungszustand", nullptr, nullptr, nullptr, "mdi:hanger");
+    publishDiscovery_("sensor", "drying.stage_text", "Trocknungsstand", nullptr, nullptr, nullptr, "mdi:progress-check");
+    publishDiscovery_("sensor", "drying.rh_target", "Trocknung Ziel-Feuchte", "%", "humidity", "measurement", nullptr, nullptr, 1);
+    publishDiscovery_("sensor", "drying.erh", "Gleichgewichtsfeuchte (ERH)", "%", "humidity", "measurement", nullptr, nullptr, 1);
+    publishDiscovery_("sensor", "drying.lead_fan", "Trocknung aktiver Lüfter", nullptr, nullptr, nullptr, "mdi:fan", "diagnostic", 0);
+    publishDiscovery_("sensor", "drying.fresh_remain_s", "Nächster Frischluft-Puls", "s", "duration", nullptr, nullptr, "diagnostic", 0);
 
     // Update Entity & Manual Button (Button stays prominent)
     publishUpdateDiscovery_("firmware", "Firmware Update");

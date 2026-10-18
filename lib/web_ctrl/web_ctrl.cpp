@@ -34,6 +34,70 @@ static const size_t  GROW_LOG_TRIM_AT = 2000000UL; // ~1,95 MB: ~90 Tage @ 10 mi
 static const int     GROW_LOG_SKIP    = 1000;       // Älteste 1000 Zeilen entfernen (~7 Tage)
 // ────────────────────────────────────────────────────────────────────────────
 
+// ── Trocknung: Zustands-/Reife-Texte ────────────────────────────────────────
+static const char* dryStateKey_(plant_ctrl::DryState s) {
+  using plant_ctrl::DryState;
+  switch (s) {
+    case DryState::TooHumid:   return "too_humid";
+    case DryState::InRange:    return "in_range";
+    case DryState::TooDry:     return "too_dry";
+    case DryState::FreshAir:   return "fresh_air";
+    case DryState::MoldGuard:  return "mold_guard";
+    case DryState::Check:      return "check";
+    case DryState::Door:       return "door";
+    case DryState::SensorFail: return "sensor_fail";
+    default:                   return "off";
+  }
+}
+static const char* dryStateText_(plant_ctrl::DryState s) {
+  using plant_ctrl::DryState;
+  switch (s) {
+    case DryState::TooHumid:   return "Zu feucht – Abluft läuft";
+    case DryState::InRange:    return "Im Zielbereich";
+    case DryState::TooDry:     return "Zu trocken – Abluft aus";
+    case DryState::FreshAir:   return "Frischluft-Puls";
+    case DryState::MoldGuard:  return "Schimmelschutz aktiv";
+    case DryState::Check:      return "Feuchte-Check läuft";
+    case DryState::Door:       return "Tür offen – pausiert";
+    case DryState::SensorFail: return "Sensorfehler – nur Frischluft";
+    default:                   return "Aus";
+  }
+}
+static bool dryErhReady_(float erh, bool aborted) {
+  return !isnan(erh) && !aborted && erh <= lumina::drying::READY_ERH;
+}
+// Trocknungsstand aus der letzten Gleichgewichtsfeuchte (ERH); ohne Messung grob
+// aus dem Trocknungstag geschätzt.
+static const char* dryStageKey_(float erh, bool aborted, uint16_t day, uint16_t targetDays, bool& estimated) {
+  estimated = false;
+  if (!isnan(erh)) {
+    if (aborted || erh >= 75.0f)                 return "fresh";
+    if (erh >= 68.0f)                            return "drying";
+    if (erh > lumina::drying::READY_ERH)         return "main";
+    if (erh >= lumina::drying::OVERDRY_ERH)      return "ready";
+    return "overdry";
+  }
+  if (day == 0) return "unknown";
+  estimated = true;
+  if (day <= 2) return "fresh";
+  return ((float)day / (float)(targetDays ? targetDays : 1) < 0.5f) ? "drying" : "main";
+}
+static const char* dryStageText_(const char* key) {
+  if (!strcmp(key, "fresh"))   return "Frisch";
+  if (!strcmp(key, "drying"))  return "Antrocknen";
+  if (!strcmp(key, "main"))    return "Hauptphase";
+  if (!strcmp(key, "ready"))   return "Bereit zum Fermentieren";
+  if (!strcmp(key, "overdry")) return "Übertrocknet";
+  return "-";
+}
+
+// ── Trocknungsverlauf (NDJSON) ──────────────────────────────────────────────
+static const char*    DRY_LOG_PATH     = "/drying_log.ndjson";
+static const char*    DRY_LOG_TMP      = "/drying_log.tmp";
+static const uint32_t DRY_LOG_EVERY_MS = 15UL * 60UL * 1000UL; // Messpunkt alle 15 min
+static const size_t   DRY_LOG_TRIM_AT  = 200000UL;             // ~30 Tage @ 15 min
+// ────────────────────────────────────────────────────────────────────────────
+
 // NVS Namespaces
 static const char* NVS_APP = "app";
 static const char* NVS_GROW = "grow";
@@ -128,6 +192,12 @@ bool WebCtrl::loadDrying(DryingState& out) {
   if (!prefs.begin(NVS_DRY, true)) return false;
   out.active = prefs.getBool("active", false);
   out.start_epoch = prefs.getUInt("start_epoch", 0);
+  out.last_erh = prefs.getFloat("erh", NAN);
+  out.last_erh_epoch = prefs.getUInt("erh_ep", 0);
+  out.last_erh_aborted = prefs.getBool("erh_ab", false);
+  out.ready_epoch = prefs.getUInt("ready_ep", 0);
+  out.ready_notified = prefs.getBool("ready_nt", false);
+  out.hold_notified = prefs.getBool("hold_nt", false);
   prefs.end();
   drying_ = out; return true;
 }
@@ -136,8 +206,59 @@ bool WebCtrl::saveDrying(const DryingState& d) {
   if (!prefs.begin(NVS_DRY, false)) return false;
   prefs.putBool("active", d.active);
   prefs.putUInt("start_epoch", d.start_epoch);
+  prefs.putFloat("erh", d.last_erh);
+  prefs.putUInt("erh_ep", d.last_erh_epoch);
+  prefs.putBool("erh_ab", d.last_erh_aborted);
+  prefs.putUInt("ready_ep", d.ready_epoch);
+  prefs.putBool("ready_nt", d.ready_notified);
+  prefs.putBool("hold_nt", d.hold_notified);
   prefs.end();
   drying_ = d; return true;
+}
+bool WebCtrl::loadDryingCfg(plant_ctrl::DryingConfig& out) {
+  out = lumina::drying::defaultConfig(app_.lcFilterAddon);
+  Preferences prefs;
+  if (!prefs.begin(NVS_DRY, true)) { drying_cfg_ = out; return false; }
+  out.targetDays       = (uint16_t)prefs.getUShort("c_days",   out.targetDays);
+  out.rhStart          = prefs.getFloat("c_rh_s",              out.rhStart);
+  out.rhEnd            = prefs.getFloat("c_rh_e",              out.rhEnd);
+  out.rhBand           = prefs.getFloat("c_band",              out.rhBand);
+  out.fanMax           = prefs.getFloat("c_fanmax",            out.fanMax);
+  out.freshIntervalMin = prefs.getUShort("c_fr_int",           out.freshIntervalMin);
+  out.freshDurationMin = prefs.getUShort("c_fr_dur",           out.freshDurationMin);
+  out.checkEnabled     = prefs.getBool("c_chk_en",             out.checkEnabled);
+  out.checkHour        = prefs.getUChar("c_chk_h",             out.checkHour);
+  out.checkDurationMin = prefs.getUShort("c_chk_dur",          out.checkDurationMin);
+  out.circMode         = prefs.getUChar("c_circ_m",            out.circMode);
+  out.circPct          = prefs.getFloat("c_circ_p",            out.circPct);
+  out.circOnMin        = prefs.getUShort("c_circ_on",          out.circOnMin);
+  out.circPeriodMin    = prefs.getUShort("c_circ_per",         out.circPeriodMin);
+  prefs.end();
+  drying_cfg_ = out;
+  if (ctrl_) ctrl_->setDryingConfig(out);
+  return true;
+}
+bool WebCtrl::saveDryingCfg(const plant_ctrl::DryingConfig& c) {
+  Preferences prefs;
+  if (!prefs.begin(NVS_DRY, false)) return false;
+  prefs.putUShort("c_days",    c.targetDays);
+  prefs.putFloat("c_rh_s",     c.rhStart);
+  prefs.putFloat("c_rh_e",     c.rhEnd);
+  prefs.putFloat("c_band",     c.rhBand);
+  prefs.putFloat("c_fanmax",   c.fanMax);
+  prefs.putUShort("c_fr_int",  c.freshIntervalMin);
+  prefs.putUShort("c_fr_dur",  c.freshDurationMin);
+  prefs.putBool("c_chk_en",    c.checkEnabled);
+  prefs.putUChar("c_chk_h",    c.checkHour);
+  prefs.putUShort("c_chk_dur", c.checkDurationMin);
+  prefs.putUChar("c_circ_m",   c.circMode);
+  prefs.putFloat("c_circ_p",   c.circPct);
+  prefs.putUShort("c_circ_on", c.circOnMin);
+  prefs.putUShort("c_circ_per",c.circPeriodMin);
+  prefs.end();
+  drying_cfg_ = c;
+  if (ctrl_) ctrl_->setDryingConfig(c);
+  return true;
 }
 bool WebCtrl::loadNotify(NotifyCfg& out) {
   Preferences prefs;
@@ -676,6 +797,7 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
   grow_ = tmpG;
   DryingState tmpD; loadDrying(tmpD);
   drying_ = tmpD;
+  plant_ctrl::DryingConfig tmpDC; loadDryingCfg(tmpDC); // nach AppCfg (LC-Filter-abhängige Defaults)
   NotifyCfg tmpN; loadNotify(tmpN);
   notify_ = tmpN;
   StepperCfg tmpS; loadStepperCfg(tmpS);
@@ -708,6 +830,8 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
 
   if (ctrl_) {
     ctrl_->setGrowActive(grow_.started);
+    ctrl_->setDryingConfig(drying_cfg_);
+    ctrl_->setDryingDay(dryingDay_());
     ctrl_->setDryingMode(drying_.active);
     ctrl_->setProfiMode(grow_.profi_mode);
   }
@@ -863,6 +987,8 @@ void WebCtrl::loop() {
     lastStageSync = now;
     syncControllerStage_();
   }
+
+  if (drying_.active) dryingTick_(now);
 
   // Grow-Daten alle 15 Minuten loggen (nur wenn Grow aktiv und Zeit gesetzt)
   if (grow_.started && now - lastLogMs_ >= 10UL * 60UL * 1000UL) {
@@ -1687,6 +1813,66 @@ void WebCtrl::setupRoutes_() {
              }
            });
 
+  // Trocknungs-Einstellungen (vor "/api/drying" registrieren: der Handler matcht sonst
+  // auch "/api/drying/..." als Präfix). Änderungen wirken sofort, auch bei laufender Trocknung.
+  http_.on("/api/drying/settings", HTTP_GET, [this](AsyncWebServerRequest* req) {
+    const plant_ctrl::DryingConfig& c = drying_cfg_;
+    JsonDocument doc;
+    doc["targetDays"]       = c.targetDays;
+    doc["rhStart"]          = c.rhStart;
+    doc["rhEnd"]            = c.rhEnd;
+    doc["rhBand"]           = c.rhBand;
+    doc["fanMax"]           = c.fanMax;
+    doc["freshIntervalMin"] = c.freshIntervalMin;
+    doc["freshDurationMin"] = c.freshDurationMin;
+    doc["checkEnabled"]     = c.checkEnabled;
+    doc["checkHour"]        = c.checkHour;
+    doc["checkDurationMin"] = c.checkDurationMin;
+    doc["circMode"]         = c.circMode;
+    doc["circPct"]          = c.circPct;
+    doc["circOnMin"]        = c.circOnMin;
+    doc["circPeriodMin"]    = c.circPeriodMin;
+    doc["lcFilter"]         = app_.lcFilterAddon;
+    String out; serializeJson(doc, out);
+    req->send(200, "application/json", out);
+  });
+
+  http_.on("/api/drying/settings", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
+           [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
+             JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
+             plant_ctrl::DryingConfig c = drying_cfg_;
+             if (doc["reset"] | false) {
+               c = lumina::drying::defaultConfig(app_.lcFilterAddon);
+             } else {
+               auto fClamp = [](float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); };
+               auto iClamp = [](long v, long lo, long hi) { return v < lo ? lo : (v > hi ? hi : v); };
+               if (!doc["targetDays"].isNull())       c.targetDays       = (uint16_t)iClamp(doc["targetDays"].as<long>(), 3, 30);
+               if (!doc["rhStart"].isNull())          c.rhStart          = fClamp(doc["rhStart"].as<float>(), 45.0f, 70.0f);
+               if (!doc["rhEnd"].isNull())            c.rhEnd            = fClamp(doc["rhEnd"].as<float>(), 45.0f, 70.0f);
+               if (!doc["rhBand"].isNull())           c.rhBand           = fClamp(doc["rhBand"].as<float>(), 1.0f, 10.0f);
+               if (!doc["fanMax"].isNull())           c.fanMax           = fClamp(doc["fanMax"].as<float>(), lumina::fanmix::MIN_RUN_PCT, 100.0f);
+               if (!doc["freshIntervalMin"].isNull()) c.freshIntervalMin = (uint16_t)iClamp(doc["freshIntervalMin"].as<long>(), 10, 480);
+               if (!doc["freshDurationMin"].isNull()) c.freshDurationMin = (uint16_t)iClamp(doc["freshDurationMin"].as<long>(), 1, 30);
+               if (!doc["checkEnabled"].isNull())     c.checkEnabled     = doc["checkEnabled"].as<bool>();
+               if (!doc["checkHour"].isNull())        c.checkHour        = (uint8_t)iClamp(doc["checkHour"].as<long>(), 0, 23);
+               if (!doc["checkDurationMin"].isNull()) c.checkDurationMin = (uint16_t)iClamp(doc["checkDurationMin"].as<long>(), 15, 120);
+               if (!doc["circMode"].isNull())         c.circMode         = (uint8_t)iClamp(doc["circMode"].as<long>(), 0, 3);
+               if (!doc["circPct"].isNull())          c.circPct          = fClamp(doc["circPct"].as<float>(), 0.0f, 100.0f);
+               if (!doc["circOnMin"].isNull())        c.circOnMin        = (uint16_t)iClamp(doc["circOnMin"].as<long>(), 1, 60);
+               if (!doc["circPeriodMin"].isNull())    c.circPeriodMin    = (uint16_t)iClamp(doc["circPeriodMin"].as<long>(), 5, 240);
+               if (c.circOnMin > c.circPeriodMin) c.circOnMin = c.circPeriodMin;
+             }
+             saveDryingCfg(c);
+             req->send(200, "application/json", "{\"ok\":true}");
+             if (ws_.count() > 0) ws_.textAll(makeStatusJson_());
+           });
+
+  // Trocknungsverlauf (NDJSON, eine Zeile je Messpunkt bzw. Feuchte-Check)
+  http_.on("/api/drying/log", HTTP_GET, [](AsyncWebServerRequest* req) {
+    if (!LittleFS.exists(DRY_LOG_PATH)) { req->send(200, "text/plain", ""); return; }
+    req->send(LittleFS, DRY_LOG_PATH, "text/plain");
+  });
+
   http_.on("/api/drying", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
            [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
              JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
@@ -1698,14 +1884,24 @@ void WebCtrl::setupRoutes_() {
                  req->send(400, "application/json", "{\"error\":\"Grow mode active\"}");
                  return;
                }
+               // Neue Trocknung: Verlauf, Reife- und Hinweis-Status zurücksetzen
+               drying_ = DryingState{};
                drying_.active = true; drying_.start_epoch = (uint32_t)now;
                saveDrying(drying_);
-               // PlantCtrl Ã¼ber Trocknungsmodus informieren
-               if (ctrl_) ctrl_->setDryingMode(true);
+               if (LittleFS.exists(DRY_LOG_PATH)) LittleFS.remove(DRY_LOG_PATH);
+               dryLogPending_ = true;
+               logEvent_("Trocknung_Start");
+               // PlantCtrl über Trocknungsmodus informieren
+               if (ctrl_) {
+                 ctrl_->setDryingDay(dryingDay_());
+                 ctrl_->setDryingMode(true);
+                 lastErhSeq_ = ctrl_->getDryingStatus().erhSeq;
+               }
                req->send(200, "application/json", "{\"ok\":true}");
                if (ws_.count() > 0) ws_.textAll(makeStatusJson_());
              } else if (action == "stop") {
                drying_.active = false; drying_.start_epoch = 0; saveDrying(drying_);
+               logEvent_("Trocknung_Stop");
                // PlantCtrl Trocknungsmodus beenden
                if (ctrl_) ctrl_->setDryingMode(false);
                req->send(200, "application/json", "{\"ok\":true}");
@@ -2231,19 +2427,50 @@ String WebCtrl::makeStatusJson_() {
   doc["legal_mode"] = app_.legalMode;
 
   // Drying block
-  JsonObject dry = doc["drying"].to<JsonObject>();
-  dry["active"] = drying_.active;
-  dry["start_epoch"] = drying_.active ? drying_.start_epoch : 0;
-  uint16_t dryDay = 0;
-  if (drying_.active && drying_.start_epoch) {
-    time_t now = time(nullptr);
-    if (now >= drying_.start_epoch) {
-      uint32_t days = (uint32_t)((now - drying_.start_epoch)/86400UL) + 1;
-      if (days > lumina::drying::DURATION_DAYS) days = lumina::drying::DURATION_DAYS;
-      dryDay = (uint16_t)days;
-    }
+  {
+    JsonObject dry = doc["drying"].to<JsonObject>();
+    const plant_ctrl::DryingConfig& dc = drying_cfg_;
+    const uint16_t dryDay = dryingDay_();
+    dry["active"] = drying_.active;
+    dry["start_epoch"] = drying_.active ? drying_.start_epoch : 0;
+    dry["day"] = dryDay;
+    dry["target_days"] = dc.targetDays;
+    dry["holding"] = drying_.active && dryDay > dc.targetDays;
+    dry["rh_band"] = dc.rhBand;
+    dry["rh_start"] = dc.rhStart;
+    dry["rh_end"] = dc.rhEnd;
+    dry["ready_erh"] = lumina::drying::READY_ERH;
+    dry["overdry_erh"] = lumina::drying::OVERDRY_ERH;
+
+    plant_ctrl::DryingStatus ds;
+    if (ctrl_ && drying_.active) ds = ctrl_->getDryingStatus();
+    dry["state"] = dryStateKey_(ds.state);
+    dry["state_text"] = dryStateText_(ds.state);
+    dry["rh_target"] = isnan(ds.rhTarget) ? NAN : (float)roundf(ds.rhTarget * 10.0f) / 10.0f;
+    dry["lead_fan"] = ds.leadFan;
+    dry["lead_pct"] = (float)roundf(ds.leadPct * 10.0f) / 10.0f;
+    dry["circ_raw"] = (float)roundf(ds.circRaw);
+    dry["fresh_remain_s"] = ds.freshRemainS;
+    dry["check_active"] = ds.checkActive;
+    dry["check_remain_s"] = ds.checkRemainS;
+    dry["check_enabled"] = dc.checkEnabled;
+    dry["check_hour"] = dc.checkHour;
+    dry["warn_outside_humid"] = ds.warnOutsideHumid;
+    dry["warn_temp_low"] = ds.warnTempLow;
+    dry["warn_temp_high"] = ds.warnTempHigh;
+
+    const float erh = drying_.last_erh;
+    dry["erh"] = isnan(erh) ? NAN : (float)roundf(erh * 10.0f) / 10.0f;
+    dry["erh_epoch"] = drying_.last_erh_epoch;
+    dry["erh_aborted"] = drying_.last_erh_aborted;
+    bool estimated = false;
+    const char* stage = dryStageKey_(erh, drying_.last_erh_aborted, dryDay, dc.targetDays, estimated);
+    dry["stage"] = stage;
+    dry["stage_text"] = drying_.active ? dryStageText_(stage) : "-";
+    dry["stage_estimated"] = estimated;
+    dry["ready"] = drying_.active && dryErhReady_(erh, drying_.last_erh_aborted);
+    dry["ready_epoch"] = drying_.ready_epoch;
   }
-  dry["day"] = dryDay;
 
   // Notify (mask apikey)
   JsonObject ntf = doc["notify"].to<JsonObject>();
@@ -3186,4 +3413,107 @@ void WebCtrl::savePlantTrendDay_(uint16_t day, int avgMm) {
   File fw = LittleFS.open("/plant_trend.json", "w");
   if (fw) { serializeJson(doc, fw); fw.close(); }
   Serial.printf("[TREND] Tag %d gespeichert: %d mm\n", day, avgMm);
+}
+
+// ── TROCKNUNG ────────────────────────────────────────────────────────────────
+
+uint16_t WebCtrl::dryingDay_() const {
+  if (!drying_.active || !drying_.start_epoch) return 0;
+  const time_t now = time(nullptr);
+  if (now < (time_t)drying_.start_epoch) return 0; // Zeit noch nicht gesetzt
+  return (uint16_t)((uint32_t)(now - drying_.start_epoch) / 86400UL + 1);
+}
+
+void WebCtrl::notifyUser_(const String& msg) {
+  if (!notify_.enabled || notify_.phone.isEmpty() || notify_.apikey.isEmpty()) return;
+  const bool ok = whatsappSend_(notify_.phone, notify_.apikey, app_.name + ": " + msg);
+  Serial.printf("[WA] Hinweis %s: %s\n", ok ? "gesendet" : "FEHLER", msg.c_str());
+}
+
+void WebCtrl::appendDryingLog_(const String& line) {
+  if (LittleFS.exists(DRY_LOG_PATH)) {
+    File chk = LittleFS.open(DRY_LOG_PATH, "r");
+    const size_t sz = chk ? chk.size() : 0;
+    if (chk && sz >= DRY_LOG_TRIM_AT) {
+      // Älteste Hälfte verwerfen (ab der nächsten vollständigen Zeile weiterkopieren)
+      chk.seek(sz / 2);
+      chk.readStringUntil('\n');
+      File tmp = LittleFS.open(DRY_LOG_TMP, "w");
+      if (tmp) {
+        uint8_t buf[256];
+        while (chk.available()) { size_t n = chk.read(buf, sizeof(buf)); if (!n) break; tmp.write(buf, n); }
+        tmp.close();
+      }
+      chk.close();
+      LittleFS.remove(DRY_LOG_PATH);
+      LittleFS.rename(DRY_LOG_TMP, DRY_LOG_PATH);
+    } else if (chk) {
+      chk.close();
+    }
+  }
+  File f = LittleFS.open(DRY_LOG_PATH, "a");
+  if (!f) { Serial.println(F("[DRY] Log nicht beschreibbar")); return; }
+  f.println(line);
+  f.close();
+}
+
+void WebCtrl::dryingTick_(uint32_t now) {
+  if (!ctrl_) return;
+  const time_t ts = time(nullptr);
+  const bool timeOk = ts >= 1700000000;
+  const uint16_t day = dryingDay_();
+
+  // Trocknungstag einmal pro Minute an die Regelung geben (Zielfeuchte-Rampe, Check ab Tag 2)
+  static uint32_t lastDaySync = 0;
+  if (lastDaySync == 0 || now - lastDaySync >= 60000) { lastDaySync = now; ctrl_->setDryingDay(day); }
+
+  const plant_ctrl::DryingStatus ds = ctrl_->getDryingStatus();
+
+  // Neue Gleichgewichtsfeuchte aus dem Feuchte-Check übernehmen
+  if (ds.erhSeq != lastErhSeq_) {
+    lastErhSeq_ = ds.erhSeq;
+    drying_.last_erh         = ds.lastErh;
+    drying_.last_erh_epoch   = ds.lastErhEpoch;
+    drying_.last_erh_aborted = ds.lastErhAborted;
+    char buf[80];
+    snprintf(buf, sizeof(buf), "{\"t\":%lu,\"erh\":%.1f,\"ab\":%d}",
+             (unsigned long)ds.lastErhEpoch, ds.lastErh, ds.lastErhAborted ? 1 : 0);
+    appendDryingLog_(buf);
+    logEvent_("Trocknung_Feuchte_Check");
+
+    if (dryErhReady_(ds.lastErh, ds.lastErhAborted)) {
+      if (!drying_.ready_epoch) { drying_.ready_epoch = timeOk ? (uint32_t)ts : 1; logEvent_("Trocknung_bereit"); }
+      if (!drying_.ready_notified) {
+        drying_.ready_notified = true;
+        String msg = String("Trocknung Tag ") + day + ": Gleichgewichtsfeuchte " + String(ds.lastErh, 1) + " %. ";
+        if (ds.lastErh < lumina::drying::OVERDRY_ERH) msg += "Achtung: Blüten sind übertrocknet – bitte zeitnah ins Glas.";
+        else msg += "Blüten sind bereit zum Fermentieren (Stängel-Test machen). Die Box hält die Bedingungen weiter.";
+        notifyUser_(msg);
+      }
+    }
+    saveDrying(drying_);
+  }
+
+  // Zieldauer erreicht: weiter halten, einmaliger Hinweis
+  if (day > drying_cfg_.targetDays && !drying_.hold_notified) {
+    drying_.hold_notified = true;
+    saveDrying(drying_);
+    logEvent_("Trocknung_Zieldauer");
+    notifyUser_(String("Trocknung: Zieldauer von ") + drying_cfg_.targetDays +
+                " Tagen erreicht. Die Box hält die Bedingungen weiter – Stängel-Test machen und Trocknung beenden.");
+  }
+
+  // Verlauf für die Trocknungsgrafik
+  if (timeOk && (dryLogPending_ || now - lastDryLogMs_ >= DRY_LOG_EVERY_MS)) {
+    const float rh = (float)ctrl_->currentRh();
+    const float tC = (float)ctrl_->currentTemp();
+    if (!isnan(rh) && !isnan(tC) && !isnan(ds.rhTarget)) {
+      dryLogPending_ = false;
+      lastDryLogMs_ = now;
+      char buf[128];
+      snprintf(buf, sizeof(buf), "{\"t\":%lu,\"rh\":%.1f,\"T\":%.1f,\"tgt\":%.1f,\"fan\":%.1f,\"circ\":%.0f,\"s\":\"%s\"}",
+               (unsigned long)ts, rh, tC, ds.rhTarget, ds.leadPct, ds.circRaw, dryStateKey_(ds.state));
+      appendDryingLog_(buf);
+    }
+  }
 }

@@ -213,6 +213,49 @@
         background: rgba(20, 22, 25, 0.72);
       }
 
+      /* ── TROCKNUNG ───────────────────────────── */
+      .dry-content { padding: 1rem; display: grid; gap: 0.8rem; }
+      .dry-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+      .dry-chip {
+        display: inline-flex; align-items: center; gap: 0.3rem;
+        padding: 0.2rem 0.55rem; font-size: 0.78rem; white-space: nowrap;
+        border-radius: var(--radius-pill); border: 1px solid var(--border);
+        background: var(--muted); color: var(--text);
+      }
+      .dry-chip.ok   { background: rgba(34,197,94,0.12);  border-color: rgba(34,197,94,0.4);  color: var(--ok); }
+      .dry-chip.info { background: rgba(96,165,250,0.12); border-color: rgba(96,165,250,0.4); color: #60a5fa; }
+      .dry-chip.warn { background: rgba(245,158,11,0.10); border-color: rgba(245,158,11,0.4); color: var(--warn); }
+      .dry-chip.err  { background: rgba(239,68,68,0.12);  border-color: rgba(239,68,68,0.45); color: var(--err); }
+      .dry-ripe { display: grid; gap: 0.35rem; }
+      .dry-ripe-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; font-size: 0.8rem; color: var(--text-dim); }
+      .dry-ripe-head strong { color: var(--text); font-size: 0.95rem; }
+      .dry-ripe-bar { position: relative; display: flex; height: 26px; border-radius: var(--radius-sm); overflow: visible; }
+      .dry-ripe-bar .seg {
+        display: grid; place-items: center; font-size: 0.66rem; font-weight: 600;
+        color: rgba(255,255,255,0.92); overflow: hidden; white-space: nowrap; opacity: 0.55;
+      }
+      .dry-ripe-bar .seg.active { opacity: 1; }
+      .dry-ripe-bar .seg:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+      .dry-ripe-bar .seg:last-of-type { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+      .dry-ripe-marker {
+        position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px;
+        background: #f8fafc; border-radius: 2px; box-shadow: 0 0 0 2px rgba(0,0,0,0.55);
+        transition: left 0.4s ease;
+      }
+      .dry-ripe-marker.estimated { background: transparent; border: 2px dashed #f8fafc; width: 6px; margin-left: -3px; box-shadow: none; }
+      .dry-ripe-info { font-size: 0.75rem; color: var(--text-dim); }
+      .dry-ready-box {
+        padding: 0.65rem 0.9rem; border-radius: var(--radius-sm); font-size: 0.88rem; line-height: 1.45;
+        background: rgba(34,197,94,0.10); border: 1px solid rgba(34,197,94,0.45); color: var(--ok);
+      }
+      .dry-ready-box.overdry { background: rgba(239,68,68,0.10); border-color: rgba(239,68,68,0.45); color: var(--err); }
+      #dryChart { display: block; width: 100%; height: 100%; }
+      .dry-settings { margin: 0; }
+      .dry-settings summary { font-size: 0.85rem; color: var(--text-dim); cursor: pointer; }
+      .dry-settings-grid { display: grid; gap: 0.6rem; margin-top: 0.6rem; }
+      .dry-settings-grid select { width: 150px !important; margin: 0 !important; padding: 0.2rem 0.4rem !important; height: auto !important; font-size: 0.85rem !important; }
+      .dry-settings-hint { font-size: 0.75rem; color: var(--text-dim); margin: 0.2rem 0 0; }
+
       /* ── GROW CARDS ──────────────────────────── */
       .grow-title { font-size: clamp(1.2rem, 3vw, 1.8rem); margin: 0; }
       .grow-meta { display: flex; gap: 1rem; flex-wrap: wrap; color: var(--text-dim); }
@@ -370,6 +413,8 @@
         #artGrow { grid-area: grow; }
         #artVpd { grid-area: vpd; }
         #artDry  { grid-area: dry; }
+        /* Trocknung aktiv: Grow/VPD ausgeblendet -> Trocknungskarte über volle Breite */
+        #mainGrid.drying-mode { grid-template-areas: "dry dry" !important; }
         #modesGrid { display: grid !important; grid-template-columns: repeat(2, 1fr) !important; gap: 0.75rem !important; }
         .badge { font-size: 0.72rem !important; padding: 0.18rem 0.45rem !important; }
       }
@@ -467,7 +512,7 @@
         <span id="stUp"></span><span id="stIp"></span><span id="stNet"></span><span id="stRssi"></span>
       </div>
 
-      <div class="grid" style="margin-top: 0">
+      <div class="grid" id="mainGrid" style="margin-top: 0">
         <article id="artGrow">
           <header class="card-header" onclick="toggleCard('artGrow')">
             <h2>Grow</h2>
@@ -790,16 +835,109 @@
             <h2>Trocknung</h2>
             <span class="collapse-icon"><svg style="width:18px;height:18px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
           </header>
-          <div class="card-content" style="padding: 1rem; display: grid; gap: 0.8rem">
+          <div class="card-content dry-content">
             <h3 id="dryTitle" class="grow-title">Nicht aktiv</h3>
             <div class="grow-meta">
-              <span>Dauer: <strong>14 Tage</strong></span>
+              <span>Zieldauer: <strong><span id="dryTargetDays">10</span> Tage</strong></span>
               <span>Start: <strong><span id="dryStart">-</span></strong></span>
             </div>
             <div class="progress"><span id="dryProgress"></span></div>
-            <p style="font-size: 0.9rem; color: var(--text-dim); margin: 0;">
-              <strong>Bedingungen:</strong> 45-55% RH, LED aus, min. 20% Lüfter für Luftaustausch
+
+            <div id="dryLive" class="hidden" style="display: grid; gap: 0.8rem">
+              <div id="dryChips" class="dry-chips"></div>
+
+              <div class="dry-ripe">
+                <div class="dry-ripe-head"><span>Trocknungsstand</span><strong id="dryStageText">-</strong></div>
+                <div class="dry-ripe-bar" id="dryRipeBar">
+                  <div class="seg" data-stage="fresh"   style="flex:5; background:#2f80bd">Frisch</div>
+                  <div class="seg" data-stage="drying"  style="flex:7; background:#3a9a94">Antrocknen</div>
+                  <div class="seg" data-stage="main"    style="flex:6; background:#d9a032">Hauptphase</div>
+                  <div class="seg" data-stage="ready"   style="flex:7; background:#22a352">Bereit</div>
+                  <div class="seg" data-stage="overdry" style="flex:5; background:#d95434">Zu trocken</div>
+                  <i id="dryRipeMarker" class="dry-ripe-marker hidden"></i>
+                </div>
+                <div id="dryErhInfo" class="dry-ripe-info">Noch kein Feuchte-Check</div>
+              </div>
+
+              <div id="dryReadyBox" class="dry-ready-box hidden"></div>
+              <div id="dryWarnBox" class="grow-warn-box hidden" style="margin-top:0"></div>
+
+              <div class="vpd-chart-wrap">
+                <canvas id="dryChart"></canvas>
+                <div id="dryChartEmpty" class="vpd-empty">Der Verlauf wird aufgezeichnet (alle 15 Minuten).</div>
+              </div>
+              <div class="vpd-meta">
+                <span id="dryChartInfo" class="mono">-</span>
+                <div class="vpd-legend">
+                  <span><i class="vpd-swatch" style="background:#60a5fa"></i>RH</span>
+                  <span><i class="vpd-swatch" style="background:rgba(247,182,66,0.55)"></i>Zielband</span>
+                  <span><i class="vpd-swatch" style="background:#22c55e; transform: rotate(45deg) scale(0.8)"></i>Feuchte-Check</span>
+                  <span><i class="vpd-swatch" style="background:#cbd5e1; height:2px"></i>Temp.</span>
+                  <span><i class="vpd-swatch" style="background:rgba(148,163,184,0.6)"></i>Abluft</span>
+                </div>
+              </div>
+            </div>
+
+            <p id="dryIdleHint" style="font-size: 0.88rem; color: var(--text-dim); margin: 0; line-height: 1.5">
+              Blüten aufhängen, Tür schließen und Trocknung starten. Die Box trocknet langsam und im Dunkeln
+              (Zielfeuchte <span id="dryHintRh">60 → 56</span> %). Die Abluft läuft so wenig wie möglich, meist nur ein
+              Lüfter (täglicher Wechsel). Ist es zu trocken, gibt es nur kurze Frischluft-Pulse. Ein täglicher
+              Feuchte-Check misst, wann die Blüten bereit zum Fermentieren sind.
             </p>
+
+            <details id="drySettings" class="dry-settings">
+              <summary>Einstellungen</summary>
+              <div class="dry-settings-grid">
+                <div class="mode-settings-block">
+                  <strong class="mode-label">Klima</strong>
+                  <div class="mode-inputs-list">
+                    <div class="input-row"><label>Zieldauer</label><input type="number" id="dsTargetDays" min="3" max="30"><span class="unit">Tage</span></div>
+                    <div class="input-row"><label>Zielfeuchte Start</label><input type="number" id="dsRhStart" min="45" max="70" step="0.5"><span class="unit">%</span></div>
+                    <div class="input-row"><label>Zielfeuchte Ende</label><input type="number" id="dsRhEnd" min="45" max="70" step="0.5"><span class="unit">%</span></div>
+                    <div class="input-row"><label>Toleranz unter Ziel</label><input type="number" id="dsRhBand" min="1" max="10" step="0.5"><span class="unit">%</span></div>
+                    <div class="input-row"><label>Abluft max. (Normalbetrieb)</label><input type="number" id="dsFanMax" min="5" max="100"><span class="unit">%</span></div>
+                  </div>
+                </div>
+                <div class="mode-settings-block">
+                  <strong class="mode-label">Frischluft bei zu trockener Luft</strong>
+                  <div class="mode-inputs-list">
+                    <div class="input-row"><label>Puls alle</label><input type="number" id="dsFreshInt" min="10" max="480"><span class="unit">min</span></div>
+                    <div class="input-row"><label>Puls-Dauer</label><input type="number" id="dsFreshDur" min="1" max="30"><span class="unit">min</span></div>
+                  </div>
+                </div>
+                <div class="mode-settings-block">
+                  <strong class="mode-label">Täglicher Feuchte-Check</strong>
+                  <div class="mode-inputs-list">
+                    <div class="input-row"><label>Aktiv</label><input type="checkbox" id="dsCheckEn"></div>
+                    <div class="input-row"><label>Startzeit</label><input type="number" id="dsCheckHour" min="0" max="23"><span class="unit">Uhr</span></div>
+                    <div class="input-row"><label>Dauer (Abluft zu)</label><input type="number" id="dsCheckDur" min="15" max="120"><span class="unit">min</span></div>
+                  </div>
+                  <p class="dry-settings-hint">Die Abluft bleibt zu, die Luftfeuchte pendelt sich auf die Feuchte der Blüten ein (wie das Hygrometer im Glas). Bei ≤ 62 % sind die Blüten bereit zum Fermentieren.</p>
+                </div>
+                <div class="mode-settings-block">
+                  <strong class="mode-label">Umluft-Lüfter (LED)</strong>
+                  <div class="mode-inputs-list">
+                    <div class="input-row"><label>Modus</label>
+                      <select id="dsCircMode">
+                        <option value="0">Aus</option>
+                        <option value="1">Dauerbetrieb</option>
+                        <option value="2">Intervall</option>
+                        <option value="3">Automatik</option>
+                      </select>
+                    </div>
+                    <div class="input-row" id="dsCircPctRow"><label>Leistung</label><input type="number" id="dsCircPct" min="0" max="100"><span class="unit">%</span></div>
+                    <div class="input-row" id="dsCircOnRow"><label>An für</label><input type="number" id="dsCircOn" min="1" max="60"><span class="unit">min</span></div>
+                    <div class="input-row" id="dsCircPerRow"><label>Alle</label><input type="number" id="dsCircPer" min="5" max="240"><span class="unit">min</span></div>
+                  </div>
+                  <p class="dry-settings-hint" id="dsCircHint"></p>
+                </div>
+                <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+                  <button id="btnDryReset" type="button" class="outline secondary">Werkseinstellungen</button>
+                  <button id="btnDrySave" type="button" class="primary">Speichern</button>
+                </div>
+              </div>
+            </details>
+
             <div style="display: flex; gap: 0.5rem">
               <button id="toggleDry" type="button">TROCKNUNG STARTEN</button>
             </div>
@@ -897,6 +1035,19 @@
         <footer style="display:flex; justify-content:flex-end; gap:0.5rem; padding: .75rem 1rem;">
           <button class="secondary outline" onclick="$('dlgStopGrow').close()">Abbrechen</button>
           <button id="btnStopGrowConfirm" style="background: var(--err); border-color: var(--err); color:#fff;">Grow beenden</button>
+        </footer>
+      </article>
+    </dialog>
+
+    <dialog id="dlgStopDry">
+      <article style="max-width: 440px;">
+        <header><h3>Trocknung beenden?</h3></header>
+        <div style="padding: 1rem;">
+          Möchtest du die Trocknung wirklich beenden? Lüfter und Regelung werden ausgeschaltet.
+        </div>
+        <footer style="display:flex; justify-content:flex-end; gap:0.5rem; padding: .75rem 1rem;">
+          <button class="secondary outline" onclick="$('dlgStopDry').close()">Abbrechen</button>
+          <button id="btnStopDryConfirm" style="background: var(--err); border-color: var(--err); color:#fff;">Trocknung beenden</button>
         </footer>
       </article>
     </dialog>
@@ -1067,6 +1218,299 @@
         ctx.stroke();
       }
 
+      // ── TROCKNUNG ─────────────────────────────────────────────
+      const dryLog = { pts: [], erh: [], loadedAt: 0, loading: false };
+
+      async function loadDryLog() {
+        if (dryLog.loading) return;
+        dryLog.loading = true;
+        try {
+          const r = await fetch("/api/drying/log");
+          const txt = r.ok ? await r.text() : "";
+          const pts = [], erh = [];
+          txt.split("\n").forEach(line => {
+            line = line.trim(); if (!line) return;
+            try { const o = JSON.parse(line); if (o.erh != null) erh.push(o); else if (o.rh != null) pts.push(o); } catch(_) {}
+          });
+          dryLog.pts = pts; dryLog.erh = erh; dryLog.loadedAt = Date.now();
+        } catch(_) {}
+        dryLog.loading = false;
+        if (live.lastStatus) drawDryChart(live.lastStatus);
+      }
+
+      // Zielfeuchte je Tag: gleiche Rampe wie in der Firmware (Start -> Ende über die Zieldauer)
+      function dryTargetAt(d, day) {
+        const days = Math.max(2, d.target_days || 10);
+        const t = Math.min(1, Math.max(0, (day - 1) / (days - 1)));
+        return d.rh_start + t * (d.rh_end - d.rh_start);
+      }
+
+      function drawDryChart(s) {
+        const canvas = $("dryChart");
+        const card = $("artDry");
+        const d = s && s.drying;
+        if (!canvas || !card || card.classList.contains("hidden") || card.classList.contains("collapsed") || !d || !d.active || !d.start_epoch) return;
+
+        const nowS = Math.floor(Date.now() / 1000);
+        const pts = dryLog.pts.slice();
+        if (s.humi_rh != null && s.temp_c != null) {
+          pts.push({ t: nowS, rh: +s.humi_rh, T: +s.temp_c, tgt: d.rh_target, fan: d.lead_pct, live: true });
+        }
+        const empty = $("dryChartEmpty");
+        if (empty) empty.classList.toggle("hidden", pts.length >= 2);
+
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width < 20 || rect.height < 20) return;
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const w = rect.width, h = rect.height;
+        const padL = 40, padR = 38, padT = 14, padB = 40, fanH = 16;
+        const x0 = padL, y0 = padT, pw = w - padL - padR, ph = h - padT - padB - fanH - 4;
+        const fanY0 = y0 + ph + 4;
+        const minRh = 40, maxRh = 85, minT = 10, maxT = 30;
+        const tStart = d.start_epoch;
+        const tEnd = Math.max(tStart + (d.target_days || 10) * 86400, nowS + 3600);
+        const xOf = t => x0 + ((t - tStart) / (tEnd - tStart)) * pw;
+        const yRh = v => y0 + ((maxRh - Math.min(maxRh, Math.max(minRh, v))) / (maxRh - minRh)) * ph;
+        const yT  = v => y0 + ((maxT - Math.min(maxT, Math.max(minT, v))) / (maxT - minT)) * ph;
+
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = "#303235";
+        ctx.fillRect(0, 0, w, h);
+        ctx.font = "11px sans-serif";
+        ctx.textBaseline = "middle";
+
+        // Gitter + Achsen
+        ctx.strokeStyle = "rgba(255,255,255,0.10)"; ctx.lineWidth = 1;
+        ctx.fillStyle = "rgba(255,255,255,0.75)";
+        [40, 50, 60, 70, 80].forEach(v => {
+          const y = yRh(v);
+          ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + pw, y); ctx.stroke();
+          ctx.textAlign = "right"; ctx.fillText(v + "%", x0 - 6, y);
+          const tv = minT + ((v - minRh) / (maxRh - minRh)) * (maxT - minT);
+          ctx.textAlign = "left"; ctx.fillStyle = "rgba(203,213,225,0.55)";
+          ctx.fillText(tv.toFixed(0) + "°", x0 + pw + 6, y);
+          ctx.fillStyle = "rgba(255,255,255,0.75)";
+        });
+        const totalDays = Math.ceil((tEnd - tStart) / 86400);
+        const dayStep = totalDays > 16 ? 2 : 1;
+        ctx.textAlign = "center";
+        for (let i = 0; i <= totalDays; i += dayStep) {
+          const x = xOf(tStart + i * 86400);
+          if (x > x0 + pw + 1) break;
+          ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y0 + ph); ctx.stroke();
+          if (i < totalDays) ctx.fillText("T" + (i + 1), Math.min(x + (pw / totalDays) / 2, x0 + pw - 8), h - 10);
+        }
+
+        // Zielband je Tag (Ziel - Toleranz .. Ziel)
+        ctx.fillStyle = "rgba(247,182,66,0.22)";
+        ctx.strokeStyle = "rgba(247,182,66,0.85)"; ctx.lineWidth = 1.5;
+        for (let i = 0; i < totalDays; i++) {
+          const xa = xOf(tStart + i * 86400), xb = Math.min(xOf(tStart + (i + 1) * 86400), x0 + pw);
+          if (xa >= x0 + pw) break;
+          const tgt = dryTargetAt(d, i + 1);
+          const yTop = yRh(tgt), yBot = yRh(tgt - (d.rh_band || 3));
+          ctx.fillRect(xa, yTop, xb - xa, yBot - yTop);
+          ctx.beginPath(); ctx.moveTo(xa, yTop); ctx.lineTo(xb, yTop); ctx.stroke();
+        }
+
+        // Referenzlinien: Fermentier-Ziel (ERH) und Schimmelgefahr
+        ctx.setLineDash([5, 4]); ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(34,197,94,0.7)";
+        ctx.beginPath(); ctx.moveTo(x0, yRh(d.ready_erh || 62)); ctx.lineTo(x0 + pw, yRh(d.ready_erh || 62)); ctx.stroke();
+        ctx.strokeStyle = "rgba(217,84,52,0.7)";
+        ctx.beginPath(); ctx.moveTo(x0, yRh(68)); ctx.lineTo(x0 + pw, yRh(68)); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.textAlign = "right"; ctx.font = "10px sans-serif";
+        ctx.fillStyle = "rgba(217,84,52,0.9)"; ctx.fillText("Schimmelgefahr", x0 + pw - 4, yRh(68) - 7);
+        ctx.fillStyle = "rgba(34,197,94,0.9)"; ctx.fillText("Fermentier-Ziel", x0 + pw - 4, yRh(d.ready_erh || 62) + 8);
+
+        // Abluft-Streifen (Lead-Lüfter %, Skala 0..60 %)
+        ctx.fillStyle = "rgba(255,255,255,0.04)";
+        ctx.fillRect(x0, fanY0, pw, fanH);
+        ctx.fillStyle = "rgba(148,163,184,0.6)";
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i]; if (!(p.fan > 0)) continue;
+          const xa = xOf(p.t);
+          const xb = i + 1 < pts.length ? xOf(pts[i + 1].t) : xa + 2;
+          const bh = Math.max(2, Math.min(1, p.fan / 60) * fanH);
+          ctx.fillRect(xa, fanY0 + fanH - bh, Math.max(1, xb - xa), bh);
+        }
+
+        // Temperatur (rechte Achse)
+        if (pts.length >= 2) {
+          ctx.strokeStyle = "rgba(203,213,225,0.55)"; ctx.lineWidth = 1;
+          ctx.beginPath();
+          pts.forEach((p, i) => { const x = xOf(p.t), y = yT(p.T); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+          ctx.stroke();
+          // RH
+          ctx.strokeStyle = "#60a5fa"; ctx.lineWidth = 2;
+          ctx.beginPath();
+          pts.forEach((p, i) => { const x = xOf(p.t), y = yRh(p.rh); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+          ctx.stroke();
+        }
+
+        // Feuchte-Check (ERH) als Rauten
+        dryLog.erh.forEach(e => {
+          const x = xOf(e.t), y = yRh(e.erh), r = 5;
+          ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
+          const ready = !e.ab && e.erh <= (d.ready_erh || 62);
+          if (e.ab) { ctx.strokeStyle = "#f7b642"; ctx.lineWidth = 1.5; ctx.stroke(); }
+          else { ctx.fillStyle = ready ? "#22c55e" : "#f7b642"; ctx.fill(); ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.stroke(); }
+        });
+
+        // Aktueller Punkt
+        const last = pts[pts.length - 1];
+        if (last) {
+          ctx.fillStyle = "#f8fafc";
+          ctx.beginPath(); ctx.arc(xOf(last.t), yRh(last.rh), 4, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "rgba(0,0,0,0.65)"; ctx.lineWidth = 2; ctx.stroke();
+        }
+      }
+
+      function fmtMin(sec) {
+        if (sec == null || sec < 0) return "-";
+        const m = Math.ceil(sec / 60);
+        return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+      }
+
+      function updateDryingUi(s) {
+        const d = s.drying; if (!d) return;
+        const active = !!d.active;
+        const days = d.target_days || 10;
+        $("dryTargetDays").textContent = days;
+        if ($("dryHintRh")) $("dryHintRh").textContent = `${format0(d.rh_start)} → ${format0(d.rh_end)}`;
+        $("dryTitle").textContent = !active ? "Nicht aktiv"
+          : (d.holding ? `Halten – Tag ${d.day || 0} (Ziel ${days})` : `Tag ${d.day || 0} von ${days}`);
+        $("dryStart").textContent = d.start_epoch ? new Date(d.start_epoch * 1000).toLocaleString("de-DE") : "-";
+        $("dryProgress").style.width = Math.min(100, Math.round(((d.day || 0) / days) * 100)) + "%";
+        $("dryLive").classList.toggle("hidden", !active);
+        $("dryIdleHint").classList.toggle("hidden", active);
+        updateDryButton(active);
+        if ($("toggleGrow")) $("toggleGrow").disabled = active;
+        if ($("toggleDry")) $("toggleDry").disabled = !!(s.grow && s.grow.started);
+        if (!active) return;
+
+        // Status-Chips
+        const stateCls = { in_range: "ok", too_humid: "info", fresh_air: "info", check: "info",
+                           too_dry: "warn", door: "warn", mold_guard: "err", sensor_fail: "err" };
+        const chips = [];
+        chips.push(`<span class="dry-chip ${stateCls[d.state] || ""}">${d.state_text || "-"}</span>`);
+        if (d.rh_target != null) chips.push(`<span class="dry-chip">Ziel ${format1(d.rh_target)} % (bis −${format1(d.rh_band)} %)</span>`);
+        chips.push(`<span class="dry-chip">${d.lead_pct > 0.5 ? `Lüfter ${d.lead_fan} · ${format0(d.lead_pct)} %` : `Abluft aus · heute Lüfter ${d.lead_fan}`}</span>`);
+        if (d.check_active) chips.push(`<span class="dry-chip info">Feuchte-Check noch ${fmtMin(d.check_remain_s)}</span>`);
+        else if (d.fresh_remain_s > 0) chips.push(`<span class="dry-chip">Frischluft in ${fmtMin(d.fresh_remain_s)}</span>`);
+        chips.push(`<span class="dry-chip">Umluft ${s.fan3_on ? "an" : "aus"}</span>`);
+        $("dryChips").innerHTML = chips.join("");
+
+        // Reife-Indikator (ERH-Skala 80 % links .. 50 % rechts)
+        $("dryStageText").textContent = d.stage_text + (d.stage_estimated ? " (geschätzt)" : "");
+        document.querySelectorAll("#dryRipeBar .seg").forEach(el => el.classList.toggle("active", el.dataset.stage === d.stage));
+        const marker = $("dryRipeMarker");
+        const stageCenter = { fresh: 77.5, drying: 71.5, main: 65, ready: 58.5, overdry: 52.5 };
+        let erhPos = d.erh != null ? +d.erh : stageCenter[d.stage];
+        if (erhPos != null && !isNaN(erhPos)) {
+          const pct = Math.min(100, Math.max(0, ((80 - erhPos) / 30) * 100));
+          marker.style.left = pct + "%";
+          marker.classList.remove("hidden");
+          marker.classList.toggle("estimated", d.erh == null);
+        } else marker.classList.add("hidden");
+        let info;
+        if (d.erh != null) {
+          const when = d.erh_epoch ? new Date(d.erh_epoch * 1000).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+          info = `Letzter Feuchte-Check: ${d.erh_aborted ? "≥ " : ""}${format1(d.erh)} % (${when})`;
+          if (d.erh_aborted) info += " – abgebrochen, Blüten noch sehr feucht";
+        } else {
+          info = d.check_enabled ? `Noch kein Feuchte-Check – der erste läuft ab Tag 2 um ${String(d.check_hour).padStart(2, "0")}:00 Uhr`
+                                 : "Feuchte-Check deaktiviert – Stand aus dem Trocknungstag geschätzt";
+        }
+        $("dryErhInfo").textContent = info;
+
+        const readyBox = $("dryReadyBox");
+        if (d.stage === "overdry") {
+          readyBox.className = "dry-ready-box overdry";
+          readyBox.textContent = "Achtung: Die Blüten sind übertrocknet. Bitte zeitnah ins Glas (mit Feuchtigkeitspack) und die Trocknung beenden.";
+        } else if (d.ready) {
+          readyBox.className = "dry-ready-box";
+          readyBox.textContent = "✓ Bereit zum Fermentieren – Stängel-Test machen (dünne Stängel knacken statt sich zu biegen), dann ins Glas. Die Box hält die Bedingungen, bis du die Trocknung beendest.";
+        } else readyBox.className = "dry-ready-box hidden";
+
+        const warns = [];
+        if (d.state === "mold_guard") warns.push("Schimmelschutz aktiv: Luftfeuchte zu hoch oder Taupunkt zu nah – die Abluft läuft kräftiger.");
+        if (d.state === "sensor_fail") warns.push("Innensensor liefert keine Werte – nur regelmäßige Frischluft-Pulse.");
+        if (d.warn_outside_humid) warns.push("Außenluft ist feuchter als die Innenluft – Abluft auf Minimum begrenzt.");
+        if (d.warn_temp_high) warns.push("Temperatur über 24 °C – Terpene können verloren gehen. Raum möglichst kühler halten (ideal 15–21 °C).");
+        if (d.warn_temp_low) warns.push("Temperatur unter 15 °C – die Trocknung verlangsamt sich deutlich.");
+        if (d.holding && !d.ready) warns.push(`Zieldauer von ${days} Tagen erreicht – die Box hält die Bedingungen weiter. Stängel-Test machen.`);
+        const wb = $("dryWarnBox");
+        wb.classList.toggle("hidden", !warns.length);
+        if (warns.length) wb.innerHTML = `<span class="warn-icon">&#9888;</span><span>${warns.join("<br>")}</span>`;
+
+        $("dryChartInfo").textContent =
+          `RH ${format1(s.humi_rh)} % · T ${format1(s.temp_c)} °C · Ziel ${format1(d.rh_target)} %` + (d.erh != null ? ` · ERH ${format1(d.erh)} %` : "");
+
+        // Verlauf alle 15 min bzw. nach neuem Feuchte-Check neu laden
+        const lastErhKnown = dryLog.erh.length ? dryLog.erh[dryLog.erh.length - 1].t : 0;
+        if (Date.now() - dryLog.loadedAt > 15 * 60 * 1000 || (d.erh_epoch && d.erh_epoch !== lastErhKnown)) {
+          if (!dryLog.loading && Date.now() - dryLog.loadedAt > 30000) loadDryLog();
+        }
+        drawDryChart(s);
+      }
+
+      // Einstellungen
+      let dryCfgLc = false;
+      function applyDryCircUi() {
+        const mode = +$("dsCircMode").value;
+        $("dsCircPctRow").classList.toggle("hidden", !dryCfgLc || mode === 0);
+        $("dsCircOnRow").classList.toggle("hidden", mode < 2);
+        $("dsCircPerRow").classList.toggle("hidden", mode < 2);
+        const hints = {
+          0: "Der Umluft-Lüfter bleibt während der Trocknung aus.",
+          1: "Läuft dauerhaft und wälzt die Luft um.",
+          2: "Läuft im festen Intervall.",
+          3: "Läuft im Intervall und zusätzlich durchgehend, solange es zu feucht ist oder der Feuchte-Check läuft."
+        };
+        let hint = hints[mode] || "";
+        if (!dryCfgLc && mode !== 0) hint += " Ohne LC-Filter-Addon läuft der Lüfter nur mit 100 % (An/Aus) – kurze Intervalle wählen, damit die Blüten nicht dauerhaft angeblasen werden.";
+        $("dsCircHint").textContent = hint;
+      }
+      async function loadDrySettings() {
+        try {
+          const c = await fetchJSON("/api/drying/settings");
+          dryCfgLc = !!c.lcFilter;
+          $("dsTargetDays").value = c.targetDays; $("dsRhStart").value = c.rhStart; $("dsRhEnd").value = c.rhEnd;
+          $("dsRhBand").value = c.rhBand; $("dsFanMax").value = c.fanMax;
+          $("dsFreshInt").value = c.freshIntervalMin; $("dsFreshDur").value = c.freshDurationMin;
+          $("dsCheckEn").checked = !!c.checkEnabled; $("dsCheckHour").value = c.checkHour; $("dsCheckDur").value = c.checkDurationMin;
+          $("dsCircMode").value = c.circMode; $("dsCircPct").value = c.circPct;
+          $("dsCircOn").value = c.circOnMin; $("dsCircPer").value = c.circPeriodMin;
+          applyDryCircUi();
+        } catch(_) {}
+      }
+      async function saveDrySettings(body, btnId) {
+        let ok = false;
+        try {
+          await fetchJSON("/api/drying/settings", { method: "POST", body: JSON.stringify(body) });
+          await loadDrySettings();
+          ok = true;
+        } catch(_) {}
+        showSaveResult(btnId, ok);
+      }
+      $("dsCircMode").addEventListener("change", applyDryCircUi);
+      $("btnDrySave").addEventListener("click", () => {
+        const num = id => parseFloat(String($(id).value).replace(",", "."));
+        saveDrySettings({
+          targetDays: num("dsTargetDays"), rhStart: num("dsRhStart"), rhEnd: num("dsRhEnd"), rhBand: num("dsRhBand"),
+          fanMax: num("dsFanMax"), freshIntervalMin: num("dsFreshInt"), freshDurationMin: num("dsFreshDur"),
+          checkEnabled: $("dsCheckEn").checked, checkHour: num("dsCheckHour"), checkDurationMin: num("dsCheckDur"),
+          circMode: num("dsCircMode"), circPct: num("dsCircPct"), circOnMin: num("dsCircOn"), circPeriodMin: num("dsCircPer")
+        }, "btnDrySave");
+      });
+      $("btnDryReset").addEventListener("click", () => saveDrySettings({ reset: true }, "btnDryReset"));
+
       let modeViewState = "";
       let phaseData = [];
       let profiUserChange = false; // Flag für manuelle Änderung am Profi-Modus
@@ -1090,6 +1534,8 @@
         if (growCard) growCard.classList.toggle("hidden", nextState === "drying");
         if (dryCard) dryCard.classList.toggle("hidden", nextState === "grow");
         if (vpdCard) vpdCard.classList.toggle("hidden", nextState === "drying");
+        const grid = $("mainGrid"); if (grid) grid.classList.toggle("drying-mode", nextState === "drying");
+        if (nextState === "drying") loadDryLog();
 
         if (nextState === "idle") {
           setCardCollapsed("artGrow", false);
@@ -1511,14 +1957,7 @@
           toggleBtn.classList.remove("warn-button");
           toggleBtn.classList.toggle("primary", !!s.grow.started);
         }
-        if (s.drying) {
-          $("dryTitle").textContent = s.drying.active ? ("Tag " + (s.drying.day || 0) + " von 14") : "Nicht aktiv";
-          $("dryStart").textContent = s.drying.start_epoch ? new Date(s.drying.start_epoch * 1000).toLocaleString() : "-";
-          $("dryProgress").style.width = Math.min(100, Math.round(((s.drying.day || 0) / 14) * 100)) + "%";
-          updateDryButton(!!s.drying.active);
-          if ($("toggleGrow")) $("toggleGrow").disabled = !!s.drying.active;
-          if ($("toggleDry")) $("toggleDry").disabled = !!(s.grow && s.grow.started);
-        }
+        if (s.drying) updateDryingUi(s);
         $("stUp").textContent = formatUptime(s.uptime_s || s.uptime);
         if ($("ntpTop")) $("ntpTop").textContent = s.ntp_time || "--";
         $("stT").textContent = format1(s.temp_c); $("stH").textContent = format1(s.humi_rh); 
@@ -1652,10 +2091,17 @@
       $("btnStopGrowConfirm").addEventListener("click", () => { const d = $("dlgStopGrow"); if (d) d.close(); submitGrowAction(true); });
 
 
-      $("toggleDry").addEventListener("click", async () => {
+      async function submitDryAction(action) {
+        try { await fetch("/api/drying", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }); } catch(_) {}
+        if (action === "start") { dryLog.pts = []; dryLog.erh = []; dryLog.loadedAt = 0; }
+      }
+      $("toggleDry").addEventListener("click", () => {
         const active = !!(live.lastStatus && live.lastStatus.drying && live.lastStatus.drying.active);
-        try { await fetch("/api/drying", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: active ? "stop" : "start" }) }); } catch(_) {}
+        if (active) { const d = $("dlgStopDry"); if (d) d.showModal(); } // Beenden -> Bestätigung
+        else submitDryAction("start");
       });
+      $("btnStopDryConfirm").addEventListener("click", () => { const d = $("dlgStopDry"); if (d) d.close(); submitDryAction("stop"); });
+      loadDrySettings();
 
       // Topf-Konfiguration
       let potsData = [];

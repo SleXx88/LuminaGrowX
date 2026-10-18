@@ -8,6 +8,7 @@
 #include <Update.h>
 #include "../mqtt_ctrl/mqtt_ctrl.h"
 #include "../grow_process/grow_process.h"
+#include "../plant_ctrl/plant_ctrl.h"
 
 class RTC_Ctrl;
 class SHT41Ctrl;
@@ -37,7 +38,15 @@ struct GrowState { bool started=false; uint32_t start_epoch=0; uint16_t total_da
   uint32_t flower_epoch=0; uint8_t flower_trigger=0; // 0=tagebasiert, 1=höhebasiert
   uint32_t flower_pending_epoch=0; // 0=kein ausstehender Wechsel, sonst UTC-Timestamp Mitternacht
 };
-struct DryingState { bool active=false; uint32_t start_epoch=0; };
+struct DryingState {
+  bool active=false; uint32_t start_epoch=0;
+  float    last_erh = NAN;          // letzte Gleichgewichtsfeuchte aus dem Feuchte-Check [%]
+  uint32_t last_erh_epoch = 0;
+  bool     last_erh_aborted = false;
+  uint32_t ready_epoch = 0;         // erstmals "bereit zum Fermentieren" erkannt
+  bool     ready_notified = false;
+  bool     hold_notified = false;   // Hinweis "Zieldauer erreicht" verschickt
+};
 struct NotifyCfg { bool enabled=false; String phone; String apikey; };
 struct StepperCfg { float max_travel_mm = 440.0f; };
 struct ToFCfg { int16_t offset_mm = 0; float scale_factor = 1.0f; };
@@ -84,6 +93,8 @@ public:
   bool saveGrow(const GrowState& g);
   bool loadDrying(DryingState& out);
   bool saveDrying(const DryingState& d);
+  bool loadDryingCfg(plant_ctrl::DryingConfig& out);
+  bool saveDryingCfg(const plant_ctrl::DryingConfig& c);
   bool loadNotify(NotifyCfg& out);
   bool saveNotify(const NotifyCfg& n);
   bool loadStepperCfg(StepperCfg& out);
@@ -170,6 +181,7 @@ private:
   AppCfg app_;
   GrowState grow_;
   DryingState drying_;
+  plant_ctrl::DryingConfig drying_cfg_;
   NotifyCfg notify_;
   StepperCfg stepper_cfg_;
   ToFCfg tof_cfg_;
@@ -204,6 +216,15 @@ private:
   uint16_t plantTrendLastDay_ = 0;
 
   void savePlantTrendDay_(uint16_t day, int avgMm);
+
+  // Trocknung: Tageszähler, Verlauf (NDJSON) und Hinweise
+  uint16_t dryingDay_() const;
+  void     dryingTick_(uint32_t now);
+  void     appendDryingLog_(const String& line);
+  void     notifyUser_(const String& msg);
+  uint32_t lastDryLogMs_  = 0;
+  bool     dryLogPending_ = true;   // erster Messpunkt direkt nach Start/Boot
+  uint32_t lastErhSeq_    = 0;
 
   // CSV Grow-Daten-Log
   uint32_t         lastLogMs_    = 0;

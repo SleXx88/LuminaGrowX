@@ -539,7 +539,9 @@
         setSummary("sumPhase", grow.started ? (grow.phase || "-") : "-", grow.started ? "" : "");
         setSummary("sumGrowProgress", grow.started && growTotal ? `${growDay}/${growTotal} Tage` : "-", "", true);
         setSummary("sumSeed", grow.started && s.seed ? s.seed : "-", "");
-        setSummary("sumDrying", drying.active ? `Tag ${drying.day || 0}/14` : "Nicht aktiv", drying.active ? "warn" : "");
+        setSummary("sumDrying",
+          drying.active ? `Tag ${drying.day || 0}/${drying.target_days || 10} · ${drying.stage_text || "-"}` : "Nicht aktiv",
+          drying.active ? (drying.ready ? "ok" : "warn") : "");
 
         $("valTIn").textContent = (s.temp_c != null ? s.temp_c.toFixed(1) : "-") + " °C";
         $("valHIn").textContent = (s.humi_rh != null ? s.humi_rh.toFixed(1) : "-") + " %";
