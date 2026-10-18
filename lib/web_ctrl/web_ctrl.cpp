@@ -19,19 +19,67 @@
 #include "tof_ctrl.h"
 #include "sht41_ctrl.h"
 #include <LittleFS.h>
+#include <atomic>
+#include <memory>
 
 using namespace web_ctrl;
 using net_ctrl::NetCtrl;
 
 // ── Grow-Daten CSV-Log Konstanten ───────────────────────────────────────────
-static const char*   GROW_LOG_PATH   = "/grow_data.csv";
-static const char*   GROW_LOG_TMP    = "/grow_data.tmp";
+// Das Log besteht aus zwei Segmenten (aktuell + vorheriges). Ist das aktuelle
+// voll, wird es per Rename zum vorherigen – keine Kopie, kein doppelter
+// Speicherbedarf. Der Download liefert beide Segmente als eine CSV aus.
+static const char*   GROW_LOG_PATH     = "/grow_data.csv";      // aktuelles Segment
+static const char*   GROW_LOG_OLD_PATH = "/grow_data_old.csv";  // vorheriges Segment
+static const char*   GROW_LOG_TMP      = "/grow_data.tmp";      // Rest des früheren Kopier-Trims
 static const char*   GROW_LOG_HEADER =
   "Datum;Zeit;Grow_Tag;Phase;Sorte;Temp_In_C;RH_In_Proz;VPD_Leaf_kPa;VPD_Air_kPa;VPD_Leaf_Offset_C;Taupunkt_C;"
   "Temp_Aus_C;RH_Aus_Proz;LED_Proz;Abluft1_Proz;Abluft2_Proz;Umluft_Proz;"
   "Hoehe_mm;Hoehe_roh_mm;Canopy_cm;LED_Abst_mm;Stepper_mm;Topf_mm;Substrat_mm;Tuer_offen;Event";
-static const size_t  GROW_LOG_TRIM_AT = 2000000UL; // ~1,95 MB: ~90 Tage @ 10 min
-static const int     GROW_LOG_SKIP    = 1000;       // Älteste 1000 Zeilen entfernen (~7 Tage)
+static const size_t  GROW_LOG_MIN_FREE = 128UL * 1024UL; // Reserve für Konfig-/Trend-Dateien im LittleFS
+
+// Segmentgröße nach Partitionsgröße: Geräte mit alter 3-MB-Partition (nur per OTA
+// aktualisiert) brauchen Platz für Web-UI + OTA-Paket (~2,2 MB).
+static size_t growLogSegMax_() {
+  static size_t seg = 0;
+  if (seg) return seg;
+  const size_t total = LittleFS.totalBytes();  // 0 = (noch) nicht gemountet → nicht cachen
+  const size_t s = (total >= 8UL * 1024UL * 1024UL)
+                   ? 2UL * 1024UL * 1024UL   // ~100 Tage je Segment, gesamt ≤ 4 MB
+                   : 512UL * 1024UL;         // ~25 Tage je Segment, gesamt ≤ 1 MB
+  if (total) seg = s;
+  return s;
+}
+
+// Laufende CSV-Downloads (async_tcp-Task); solange > 0 wird nicht rotiert/gelöscht
+static std::atomic<int> s_growLogReaders{0};
+
+static size_t growLogFileSize_(const char* path) {
+  if (!LittleFS.exists(path)) return 0;
+  File f = LittleFS.open(path, "r");
+  const size_t sz = f ? f.size() : 0;
+  if (f) f.close();
+  return sz;
+}
+
+static size_t growLogFsFree_() {
+  const size_t total = LittleFS.totalBytes(), used = LittleFS.usedBytes();
+  return (total > used) ? (total - used) : 0;
+}
+
+// Datenzeilen (ohne Kopfzeile) blockweise zählen
+static int growLogCountLines_(const char* path) {
+  if (!LittleFS.exists(path)) return 0;
+  File f = LittleFS.open(path, "r");
+  if (!f) return 0;
+  uint8_t buf[512];
+  int lines = 0;
+  size_t n;
+  while ((n = f.read(buf, sizeof(buf))) > 0)
+    for (size_t i = 0; i < n; i++) if (buf[i] == '\n') lines++;
+  f.close();
+  return (lines > 1) ? (lines - 1) : 0;
+}
 // ────────────────────────────────────────────────────────────────────────────
 
 // ── Trocknung: Zustands-/Reife-Texte ────────────────────────────────────────
@@ -1939,13 +1987,46 @@ void WebCtrl::setupRoutes_() {
 
   // GET /api/logs/grow_data – CSV-Datei herunterladen
   http_.on("/api/logs/grow_data", HTTP_GET, [this](AsyncWebServerRequest* req) {
-    if (!LittleFS.exists(GROW_LOG_PATH)) {
+    if (!LittleFS.exists(GROW_LOG_PATH) && !LittleFS.exists(GROW_LOG_OLD_PATH)) {
       // Leere CSV mit Header zurückgeben
       String empty = String("\xEF\xBB\xBF") + GROW_LOG_HEADER + "\n";
       req->send(200, "text/csv; charset=utf-8", empty);
       return;
     }
-    AsyncWebServerResponse* resp = req->beginResponse(LittleFS, GROW_LOG_PATH, "text/csv; charset=utf-8");
+    // Altes Segment komplett, danach aktuelles Segment ohne BOM/Kopfzeile.
+    // Längen werden jetzt fixiert, parallel angehängte Zeilen bleiben außen vor.
+    struct GrowLogStream {
+      File   seg[2];
+      size_t left[2] = {0, 0};
+      GrowLogStream()  { s_growLogReaders++; }
+      ~GrowLogStream() { for (auto& f : seg) if (f) f.close(); s_growLogReaders--; }
+    };
+    auto st = std::make_shared<GrowLogStream>();
+    if (LittleFS.exists(GROW_LOG_OLD_PATH)) {
+      st->seg[0] = LittleFS.open(GROW_LOG_OLD_PATH, "r");
+      if (st->seg[0]) st->left[0] = st->seg[0].size();
+    }
+    if (LittleFS.exists(GROW_LOG_PATH)) st->seg[1] = LittleFS.open(GROW_LOG_PATH, "r");
+    if (st->seg[1]) {
+      st->left[1] = st->seg[1].size();
+      if (st->left[0] > 0) {
+        st->seg[1].readStringUntil('\n');
+        const size_t skip = st->seg[1].position();
+        st->left[1] = (st->left[1] > skip) ? (st->left[1] - skip) : 0;
+      }
+    }
+    const size_t total = st->left[0] + st->left[1];
+    AsyncWebServerResponse* resp = req->beginResponse("text/csv; charset=utf-8", total,
+      [st](uint8_t* buf, size_t maxLen, size_t) -> size_t {
+        for (int i = 0; i < 2; i++) {
+          if (!st->left[i]) continue;
+          const size_t n = st->seg[i].read(buf, std::min(maxLen, st->left[i]));
+          if (!n) { st->left[i] = 0; continue; }
+          st->left[i] -= n;
+          return n;
+        }
+        return 0;
+      });
     resp->addHeader("Content-Disposition", "attachment; filename=\"grow_data.csv\"");
     req->send(resp);
   });
@@ -1953,23 +2034,24 @@ void WebCtrl::setupRoutes_() {
   // GET /api/logs/grow_data_info – Metadaten (Anzahl + Größe)
   http_.on("/api/logs/grow_data_info", HTTP_GET, [this](AsyncWebServerRequest* req) {
     LittleFS.begin(false, "/littlefs", 10, "littlefs");
-    size_t sz = 0;
-    File f = LittleFS.open(GROW_LOG_PATH, "r");
-    if (f) { sz = f.size(); f.close(); }
+    const size_t sz = growLogFileSize_(GROW_LOG_OLD_PATH) + growLogFileSize_(GROW_LOG_PATH);
     int entries = (int)logLineCount_;
     int sizeKb  = (int)((sz + 512) / 1024);
     String out = "{\"entries\":";
     out += entries;
     out += ",\"size_kb\":";
     out += sizeKb;
-    out += ",\"size_max_kb\":1953}";
+    out += ",\"size_max_kb\":";
+    out += (int)(2 * growLogSegMax_() / 1024);
+    out += "}";
     Serial.printf("[LOG] /info: entries=%d sz=%u kb=%d resp=%s\n", entries, (unsigned)sz, sizeKb, out.c_str());
     req->send(200, "application/json", out);
   });
 
   // DELETE /api/logs/grow_data – Datei löschen und Zähler zurücksetzen
   http_.on("/api/logs/grow_data", HTTP_DELETE, [this](AsyncWebServerRequest* req) {
-    if (LittleFS.exists(GROW_LOG_PATH)) LittleFS.remove(GROW_LOG_PATH);
+    if (LittleFS.exists(GROW_LOG_OLD_PATH)) LittleFS.remove(GROW_LOG_OLD_PATH);
+    if (LittleFS.exists(GROW_LOG_PATH))     LittleFS.remove(GROW_LOG_PATH);
     logLineCount_ = 0;
     Serial.println(F("[LOG] Grow-Log gelöscht"));
     req->send(200, "application/json", "{\"ok\":true}");
@@ -3225,44 +3307,36 @@ void WebCtrl::checkStepperCalibration_() {
 // ── GROW-DATEN CSV-LOG ───────────────────────────────────────────────────────
 
 void WebCtrl::initGrowLog_() {
-  if (!LittleFS.exists(GROW_LOG_PATH)) { logLineCount_ = 0; return; }
-  File f = LittleFS.open(GROW_LOG_PATH, "r");
-  if (!f) { logLineCount_ = 0; return; }
-  int lines = 0;
-  while (f.available()) { f.readStringUntil('\n'); lines++; }
-  f.close();
-  logLineCount_ = (lines > 1) ? (lines - 1) : 0; // ohne Header
-  Serial.printf("[LOG] Grow-Log: %d Eintraege vorhanden\n", logLineCount_);
+  // Halbfertige Kopie eines abgebrochenen Trims (ältere Firmware) belegt sonst dauerhaft Platz
+  if (LittleFS.exists(GROW_LOG_TMP)) {
+    LittleFS.remove(GROW_LOG_TMP);
+    Serial.println(F("[LOG] Verwaiste grow_data.tmp entfernt"));
+  }
+  // Übergroßes Log aus älterer Firmware wird zum vorherigen Segment
+  if (growLogFileSize_(GROW_LOG_PATH) >= growLogSegMax_()) rotateGrowLog_();
+  ensureGrowLogSpace_();
+  logLineCount_ = growLogCountLines_(GROW_LOG_OLD_PATH) + growLogCountLines_(GROW_LOG_PATH);
+  Serial.printf("[LOG] Grow-Log: %d Eintraege vorhanden, FS frei=%u\n",
+                logLineCount_, (unsigned)growLogFsFree_());
 }
 
-void WebCtrl::trimCsvLog_(int skipLines) {
-  Serial.printf("[LOG] Trim: ueberspringe %d alte Zeilen\n", skipLines);
-  File src = LittleFS.open(GROW_LOG_PATH, "r");
-  if (!src) return;
-  File dst = LittleFS.open(GROW_LOG_TMP, "w");
-  if (!dst) { src.close(); return; }
+void WebCtrl::rotateGrowLog_() {
+  if (LittleFS.exists(GROW_LOG_OLD_PATH)) LittleFS.remove(GROW_LOG_OLD_PATH);
+  if (!LittleFS.rename(GROW_LOG_PATH, GROW_LOG_OLD_PATH)) LittleFS.remove(GROW_LOG_PATH);
+  logLineCount_ = growLogCountLines_(GROW_LOG_OLD_PATH);
+  Serial.printf("[LOG] Segment rotiert, %d Eintraege im alten Segment\n", logLineCount_);
+}
 
-  // UTF-8 BOM + Header neu schreiben
-  dst.print("\xEF\xBB\xBF");
-  dst.println(GROW_LOG_HEADER);
-  // Originalen Header überspringen
-  src.readStringUntil('\n');
-
-  // Erste skipLines Datenzeilen überspringen
-  for (int i = 0; i < skipLines && src.available(); i++) src.readStringUntil('\n');
-
-  // Rest kopieren
-  int kept = 0;
-  while (src.available()) {
-    String line = src.readStringUntil('\n');
-    line.trim();
-    if (line.length() > 0) { dst.println(line); kept++; }
+// Hält GROW_LOG_MIN_FREE im LittleFS frei; opfert dafür notfalls das alte Segment.
+// false = zu wenig Platz, Zeile nicht schreiben.
+bool WebCtrl::ensureGrowLogSpace_() {
+  if (growLogFsFree_() >= GROW_LOG_MIN_FREE) return true;
+  if (s_growLogReaders == 0 && LittleFS.exists(GROW_LOG_OLD_PATH)) {
+    LittleFS.remove(GROW_LOG_OLD_PATH);
+    logLineCount_ = growLogCountLines_(GROW_LOG_PATH);
+    Serial.println(F("[LOG] Speicher knapp – altes Segment geloescht"));
   }
-  src.close(); dst.close();
-  LittleFS.remove(GROW_LOG_PATH);
-  LittleFS.rename(GROW_LOG_TMP, GROW_LOG_PATH);
-  logLineCount_ = kept;
-  Serial.printf("[LOG] Trim fertig: %d Zeilen behalten\n", kept);
+  return growLogFsFree_() >= GROW_LOG_MIN_FREE;
 }
 
 void WebCtrl::logGrowData_()  { writeLogLine_(""); }
@@ -3369,24 +3443,23 @@ void WebCtrl::writeLogLine_(const char* event) {
     String(app_.potHeight_mm) + ";" + String(app_.substrateOffset_mm) + ";" +
     String(doorOpen ? 1 : 0) + ";" + String(event);
 
-  // Dateigröße prüfen → ggf. trimmen
-  bool fileExists = LittleFS.exists(GROW_LOG_PATH);
-  if (fileExists) {
-    File chk = LittleFS.open(GROW_LOG_PATH, "r");
-    size_t sz = chk ? chk.size() : 0;
-    if (chk) chk.close();
-    if (sz >= GROW_LOG_TRIM_AT) trimCsvLog_(GROW_LOG_SKIP);
+  // Segment voll → rotieren (nicht während ein Download die Dateien offen hat)
+  if (s_growLogReaders == 0 && growLogFileSize_(GROW_LOG_PATH) >= growLogSegMax_()) rotateGrowLog_();
+  if (!ensureGrowLogSpace_()) {
+    Serial.printf("[LOG] Zu wenig Speicher (frei=%u) – Zeile verworfen\n", (unsigned)growLogFsFree_());
+    return;
   }
 
+  bool fileExists = LittleFS.exists(GROW_LOG_PATH);
   File f = LittleFS.open(GROW_LOG_PATH, fileExists ? "a" : "w");
   if (!f) { Serial.println(F("[LOG] Fehler: Datei nicht beschreibbar")); return; }
   if (!fileExists) {
     f.print("\xEF\xBB\xBF");          // UTF-8 BOM für Excel
     f.println(GROW_LOG_HEADER);
-    logLineCount_ = 0;
   }
-  f.println(line);
+  const size_t written = f.println(line);
   f.close();
+  if (written < line.length()) { Serial.println(F("[LOG] Fehler: Zeile unvollstaendig geschrieben")); return; }
   logLineCount_++;
   Serial.printf("[LOG] Grow-Log Zeile %d geschrieben (%s %s)\n", logLineCount_, dateBuf, timeBuf);
 }

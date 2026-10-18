@@ -233,7 +233,8 @@ private:
   void     logGrowData_();
   void     logEvent_(const char* event);
   void     writeLogLine_(const char* event);
-  void     trimCsvLog_(int skipLines);
+  void     rotateGrowLog_();
+  bool     ensureGrowLogSpace_();
 
   // Temporary file for package upload/download
   String pkgTempPath_ = "/.update_pkg.tar";
