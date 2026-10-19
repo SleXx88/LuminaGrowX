@@ -1,5 +1,15 @@
 #include "fan_ctrl.h"
 #include "../../include/debug_config.h"
+#include <diag_log.h>
+
+// Ein/Aus-Flanke (Duty 0 <-> >0) protokollieren; duty ist der nicht invertierte Wert
+void FanCtrl::diagEdge_(uint32_t duty) {
+  const bool on = duty > 0;
+  if (on == diagOn_) return;
+  diagOn_ = on;
+  if (cfg_.name) diag::event("FAN", "%s %s (%.0f %%)", cfg_.name, on ? "EIN" : "AUS",
+                             100.0f * (float)duty / (float)maxDuty());
+}
 
 void IRAM_ATTR FanCtrl::isr(void* arg) {
   FanCtrl* instance = static_cast<FanCtrl*>(arg);
@@ -78,6 +88,7 @@ void FanCtrl::setPercent(float percent) {
   }
 
   uint32_t duty = (uint32_t)lroundf((effectivePercent / 100.0f) * (float)maxDuty());
+  diagEdge_(duty);
   if (cfg_.invert) {
     duty = maxDuty() - duty;
   }
@@ -123,6 +134,7 @@ void FanCtrl::setRaw(uint32_t duty) {
   if (!started_) return;
   uint32_t md = maxDuty();
   if (duty > md) duty = md;
+  diagEdge_(duty);
   if (cfg_.invert) {
     duty = md - duty;
   }

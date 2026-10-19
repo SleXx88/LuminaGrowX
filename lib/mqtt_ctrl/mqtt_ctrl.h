@@ -33,6 +33,9 @@ public:
     void publishState(const JsonObject& state);
     void publishState(const String& payload);
 
+    // Diagnose-Ereignis als eigener Topic (jedes Ereignis = eigener HA-Zustand)
+    bool publishDiag(const char* text);
+
     // Send HA Auto Discovery Config
     void sendDiscovery();
 
@@ -56,6 +59,7 @@ private:
     void publishUpdateDiscovery_(const char* objectId, const char* name);
     void publishButtonDiscovery_(const char* objectId, const char* name, const char* icon = nullptr, const char* entCat = nullptr, const char* payload = "press", const char* avtyTpl = nullptr);
     void publishSwitchDiscovery_(const char* objectId, const char* name, const char* icon);
+    void publishDiagDiscovery_();
     
     void callback_(char* topic, uint8_t* payload, unsigned int length);
 };

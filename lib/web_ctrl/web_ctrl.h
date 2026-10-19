@@ -4,6 +4,7 @@
 #include <LittleFS.h>
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
+#include <vector>
 #include <HTTPClient.h>
 #include <Update.h>
 #include "../mqtt_ctrl/mqtt_ctrl.h"
@@ -235,6 +236,11 @@ private:
   void     writeLogLine_(const char* event);
   void     rotateGrowLog_();
   bool     ensureGrowLogSpace_();
+
+  // Diagnose-Log (/diag_log.csv + MQTT)
+  void     flushDiagLog_();
+  std::vector<String> diagMqttQueue_;
+  uint32_t diagLogDropped_ = 0;
 
   // Temporary file for package upload/download
   String pkgTempPath_ = "/.update_pkg.tar";

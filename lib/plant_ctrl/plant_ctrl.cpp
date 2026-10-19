@@ -6,6 +6,7 @@
 #include "../../include/lumina_config.h" // zentrale Defaults/Parameter
 #include "../../include/health.h"
 #include "../../include/setup_flag.h"
+#include <diag_log.h>
 #include <math.h>
 #include <time.h>
 #include <Preferences.h>
@@ -341,6 +342,7 @@ void PlantCtrl::setDryingMode(bool active) {
     applyCircFan_(0.0f, now);
   }
   Serial.printf("[DRY] Trocknungsmodus %s\n", active ? "AN" : "AUS");
+  diag::event("DRY", "Trocknungsmodus %s", active ? "AN" : "AUS");
 }
 
 bool PlantCtrl::localTime_(struct tm& out) const {
@@ -540,6 +542,23 @@ void PlantCtrl::updateDrying_(uint32_t now, float dt_s, bool sensorOk) {
   const float circ = dryingCircDemand_(s, now);
   applyCircFan_(circ, now);
 
+  // Diagnose: Zustandswechsel erst melden, wenn der neue Zustand 10 s stabil ist
+  // (RH-Rauschen um den Zielwert würde sonst im 100-ms-Takt pendeln)
+  {
+    static DryState logged = DryState::Off, pending = DryState::Off;
+    static uint32_t pendingSinceMs = 0, flips = 0;
+    if (s != pending) { pending = s; pendingSinceMs = now; flips++; }
+    if (pending != logged && now - pendingSinceMs >= 10000) {
+      static const char* const kDryNames[] = { "aus", "zu feucht", "im Ziel", "zu trocken", "Frischluft",
+                                               "Schimmelschutz", "Feuchte-Check", "Tuer", "Sensorfehler" };
+      const unsigned a = (unsigned)logged, b = (unsigned)pending;
+      diag::event("DRY", "Zustand %s -> %s (RH %.1f%%, Ziel %.1f%%, Abluft %.0f%%, Umluft %.0f%%, %lu Wechsel)",
+                  a < 9 ? kDryNames[a] : "?", b < 9 ? kDryNames[b] : "?", rh, st.rhTarget, lead, circ,
+                  (unsigned long)flips);
+      logged = pending;
+      flips = 0;
+    }
+  }
   st.state   = s;
   st.leadPct = lead;
   st.circRaw = circ;
@@ -592,6 +611,7 @@ void PlantCtrl::setGrowActive(bool active) {
     growMsg_ = "";
     if (step_ && lastDoorClosed_) {
       Serial.println(F("[CTRL] Grow beendet -> Fahre LED in Referenzposition (oben)"));
+      diag::event("GROW", "Grow beendet -> LED nach oben");
       step_->goTop(lumina::plant::SPEED_LEVEL);
     }
     lastTofMm_ = -1; // Messwert ungültig: nach erneutem Start muss frisch gemessen werden
@@ -1092,6 +1112,7 @@ void PlantCtrl::updateDoorState_(uint32_t now) {
   if (closed != lastDoorClosed_) {
     if (now - doorLastChangeMs_ > 200) {
       lastDoorClosed_ = closed; doorLastChangeMs_ = now;
+      diag::event("TUER", "Tuer %s", closed ? "geschlossen" : "geoeffnet");
       if (closed) {
         if (step_) step_->stop();
         if (doorActions_.approachOnClose) {
@@ -1198,6 +1219,7 @@ void PlantCtrl::distanceTick_(uint32_t now) {
       // Hintergrund-Timer zurücksetzen, damit nach adjustActive wieder normal gemessen wird
       bgState = 0; lastBackgroundTofMs_ = now;
       Serial.printf("[DIST] Annäherung gestartet: Ziel=%.0fmm, growActive=%d\n", targetDistanceMm_(), growActive_);
+      diag::event("DIST", "Hoehenanpassung gestartet (Ziel %.0fmm)", targetDistanceMm_());
     } else {
       Serial.println(F("[DIST] Annäherung getriggert, aber growActive=false -> ignoriert"));
     }
@@ -1229,8 +1251,8 @@ void PlantCtrl::distanceTick_(uint32_t now) {
     }
 
     // Safety-Checks: Timeout oder kein gültiger Sensorwert (erst nach Motorstillstand aktiv)
-    if (now - lastValidTofMs_ > 2000) { step_->stop(); adjustActive_ = false; adjustFirstMeasure_ = true; adjustWaitForStop_ = false; tof_->disable(); return; }
-    if (now > adjustUntilMs_)         { step_->stop(); adjustActive_ = false; adjustFirstMeasure_ = true; adjustWaitForStop_ = false; tof_->disable(); return; }
+    if (now - lastValidTofMs_ > 2000) { step_->stop(); adjustActive_ = false; adjustFirstMeasure_ = true; adjustWaitForStop_ = false; tof_->disable(); diag::event("DIST", "Hoehenanpassung abgebrochen (kein ToF-Wert)"); return; }
+    if (now > adjustUntilMs_)         { step_->stop(); adjustActive_ = false; adjustFirstMeasure_ = true; adjustWaitForStop_ = false; tof_->disable(); diag::event("DIST", "Hoehenanpassung abgebrochen (Zeitlimit)"); return; }
 
     // Sensor pollen
     if (now - lastTofReadMs_ >= lumina::plant::TOF_READ_INTERVAL_MS) {
@@ -1260,6 +1282,7 @@ void PlantCtrl::distanceTick_(uint32_t now) {
       adjustFirstMeasure_ = true; // Reset für nächstes Mal
       tof_->disable();
       Serial.printf("[DIST] Ziel erreicht (err=%.1fmm <= %.1fmm Hyst)\n", adjustSmoothedErr_, lumina::plant::ADJUST_HYST_MM);
+      diag::event("DIST", "Hoehenanpassung fertig (Abweichung %.1fmm)", adjustSmoothedErr_);
       return;
     }
 

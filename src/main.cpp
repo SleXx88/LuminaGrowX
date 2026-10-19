@@ -31,6 +31,7 @@
 #include "../include/version.h"
 #include "../include/setup_flag.h"
 #include "led_ctrl.h"
+#include <diag_log.h>
 
 using namespace vpd_calc;
 using namespace plant_ctrl;
@@ -177,6 +178,7 @@ void setup()
   delay(2000);
   Serial.printf("[FW] Version %s (%s %s)\n", FW_VERSION, __DATE__, __TIME__);
   Serial.println(F("[INIT] Setup startet..."));
+  diag::event("BOOT", "Neustart: %s (FW %s)", diag::resetReasonText(), FW_VERSION);
 
   // Optional: Boot-Zurücksetzen in AP-Mode über GPIO6 (aktiv LOW für 5s, Pullup)
   // AP-Mode-Reset-Pin aus lumina_config.h
@@ -202,6 +204,7 @@ void setup()
   cfg.invert = false;
   cfg.minPercent = 1.0f; // 1:1-Abbildung Befehl% = PWM%; physischen Boden setzt der Regler (fanmix::MIN_RUN_PCT)
   cfg.tachoPin = lumina::pins::FAN_TACHO;
+  cfg.name = "Abluft 1";
   fan.begin(cfg);
   fan.setPercent(0);
 
@@ -214,6 +217,7 @@ void setup()
   cfg2.invert = false;
   cfg2.minPercent = 1.0f; // 1:1-Abbildung Befehl% = PWM%; physischen Boden setzt der Regler (fanmix::MIN_RUN_PCT)
   cfg2.tachoPin = lumina::pins::FAN2_TACHO;
+  cfg2.name = "Abluft 2";
   fan2.begin(cfg2);
   fan2.setPercent(0);
 
@@ -225,6 +229,7 @@ void setup()
   cfg3.resolutionBits = 8;
   cfg3.invert = false;
   cfg3.tachoPin = -1; // Kein Tacho
+  cfg3.name = "Umluft (LED)";
   fan3.begin(cfg3);
   fan3.setPercent(0);
 
@@ -424,6 +429,7 @@ void setup()
   }
 
   Serial.println(F("[INIT] Setup beendet!"));
+  diag::event("BOOT", "Setup beendet");
 }
 
 void loop()

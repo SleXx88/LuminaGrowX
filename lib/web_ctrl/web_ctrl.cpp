@@ -21,6 +21,7 @@
 #include <LittleFS.h>
 #include <atomic>
 #include <memory>
+#include <diag_log.h>
 
 using namespace web_ctrl;
 using net_ctrl::NetCtrl;
@@ -80,6 +81,19 @@ static int growLogCountLines_(const char* path) {
   f.close();
   return (lines > 1) ? (lines - 1) : 0;
 }
+// ────────────────────────────────────────────────────────────────────────────
+
+// ── Diagnose-Log (Motor/Lüfter/LED/Tür/Neustart) ────────────────────────────
+// Zwei Segmente wie beim Grow-Log (Rotation per Rename). Dateien ohne Kopfzeile;
+// BOM + Kopfzeile setzt erst der Download davor.
+static const char*  DIAG_LOG_PATH     = "/diag_log.csv";
+static const char*  DIAG_LOG_OLD_PATH = "/diag_log_old.csv";
+static const char*  DIAG_LOG_HEADER   = "Datum;Zeit;Uptime_s;Task;Kategorie;Ereignis";
+static const size_t DIAG_LOG_MIN_FREE = 96UL * 1024UL;
+static size_t diagLogSegMax_() {
+  return (LittleFS.totalBytes() >= 8UL * 1024UL * 1024UL) ? 128UL * 1024UL : 48UL * 1024UL;
+}
+static std::atomic<int> s_diagLogReaders{0};
 // ────────────────────────────────────────────────────────────────────────────
 
 // ── Trocknung: Zustands-/Reife-Texte ────────────────────────────────────────
@@ -971,6 +985,8 @@ void WebCtrl::loop() {
   if (mqtt_) {
       mqtt_->loop();
   }
+
+  flushDiagLog_();
 
   {
     static uint32_t lastHeapLog = 0;
@@ -2059,6 +2075,111 @@ void WebCtrl::setupRoutes_() {
 
   // OPTIONS
   http_.on("/api/logs/grow_data", HTTP_OPTIONS, [](AsyncWebServerRequest* req) { req->send(200); });
+
+  // GET /api/logs/diag – Diagnose-Log (beide Segmente, max. ~256 KB) als CSV
+  http_.on("/api/logs/diag", HTTP_GET, [this](AsyncWebServerRequest* req) {
+    s_diagLogReaders++;
+    String out;
+    out.reserve(growLogFileSize_(DIAG_LOG_OLD_PATH) + growLogFileSize_(DIAG_LOG_PATH) + 96);
+    out += "\xEF\xBB\xBF";
+    out += DIAG_LOG_HEADER;
+    out += "\r\n";
+    for (const char* path : { DIAG_LOG_OLD_PATH, DIAG_LOG_PATH }) {
+      if (!LittleFS.exists(path)) continue;
+      File f = LittleFS.open(path, "r");
+      if (!f) continue;
+      char buf[512];
+      size_t n;
+      while ((n = f.read((uint8_t*)buf, sizeof(buf))) > 0) out.concat(buf, n);
+      f.close();
+    }
+    s_diagLogReaders--;
+    AsyncWebServerResponse* r = req->beginResponse(200, "text/csv; charset=utf-8", out);
+    r->addHeader("Content-Disposition", "attachment; filename=\"diag_log.csv\"");
+    req->send(r);
+  });
+
+  // GET /api/logs/diag_info – Einträge, Größe, Neustart-Grund
+  http_.on("/api/logs/diag_info", HTTP_GET, [this](AsyncWebServerRequest* req) {
+    JsonDocument doc;
+    const size_t sz = growLogFileSize_(DIAG_LOG_OLD_PATH) + growLogFileSize_(DIAG_LOG_PATH);
+    // Dateien haben keine Kopfzeile -> growLogCountLines_ zieht je Datei eine Zeile ab
+    int lines = 0;
+    for (const char* path : { DIAG_LOG_OLD_PATH, DIAG_LOG_PATH })
+      if (LittleFS.exists(path)) lines += growLogCountLines_(path) + 1;
+    doc["entries"]      = lines;
+    doc["size_kb"]      = (uint32_t)((sz + 1023) / 1024);
+    doc["size_max_kb"]  = (uint32_t)(2 * diagLogSegMax_() / 1024);
+    doc["reset_reason"] = diag::resetReasonText();
+    doc["boot_events"]  = diag::eventCount();
+    doc["motor_on"]     = step_ ? step_->driverEnableCount() : 0;
+    String out; serializeJson(doc, out);
+    req->send(200, "application/json", out);
+  });
+
+  // DELETE /api/logs/diag
+  http_.on("/api/logs/diag", HTTP_DELETE, [](AsyncWebServerRequest* req) {
+    if (LittleFS.exists(DIAG_LOG_OLD_PATH)) LittleFS.remove(DIAG_LOG_OLD_PATH);
+    if (LittleFS.exists(DIAG_LOG_PATH))     LittleFS.remove(DIAG_LOG_PATH);
+    diag::event("LOG", "Diagnose-Log geloescht");
+    req->send(200, "application/json", "{\"ok\":true}");
+  });
+  http_.on("/api/logs/diag", HTTP_OPTIONS, [](AsyncWebServerRequest* req) { req->send(200); });
+}
+
+// Diagnose-Ereignisse aus dem RAM-Puffer holen: in /diag_log.csv schreiben und
+// per MQTT melden. Läuft im Loop-Task (dort lebt auch der MQTT-Client).
+void WebCtrl::flushDiagLog_() {
+  diag::Entry e;
+  File f;
+  bool fsOk = true;
+  for (int n = 0; n < 16 && diag::pop(e); n++) {
+    // Ereignisse vor dem Stellen der Uhr (Boot) nachträglich datieren
+    uint32_t ep = e.epoch;
+    const time_t tnow = time(nullptr);
+    if (!ep && tnow >= 1700000000) ep = (uint32_t)tnow - (millis() - e.ms) / 1000UL;
+    char dt[24] = "--.--.----;--:--:--";
+    char hms[12] = "--:--:--";
+    if (ep) {
+      const time_t t = (time_t)ep;
+      struct tm tmL; localtime_r(&t, &tmL);
+      snprintf(dt, sizeof(dt), "%02d.%02d.%04d;%02d:%02d:%02d", tmL.tm_mday, tmL.tm_mon + 1,
+               tmL.tm_year + 1900, tmL.tm_hour, tmL.tm_min, tmL.tm_sec);
+      snprintf(hms, sizeof(hms), "%02d:%02d:%02d", tmL.tm_hour, tmL.tm_min, tmL.tm_sec);
+    }
+
+    // Home Assistant: jedes Ereignis einzeln (vor dem MQTT-Connect gepuffert)
+    char ha[200];
+    snprintf(ha, sizeof(ha), "%s %s: %s", hms, e.cat, e.msg);
+    if (diagMqttQueue_.size() >= 24) diagMqttQueue_.erase(diagMqttQueue_.begin());
+    diagMqttQueue_.push_back(String(ha));
+
+    if (!fsOk) { diagLogDropped_++; continue; }
+    if (!f) {
+      if (s_diagLogReaders == 0 && growLogFileSize_(DIAG_LOG_PATH) >= diagLogSegMax_()) {
+        if (LittleFS.exists(DIAG_LOG_OLD_PATH)) LittleFS.remove(DIAG_LOG_OLD_PATH);
+        if (!LittleFS.rename(DIAG_LOG_PATH, DIAG_LOG_OLD_PATH)) LittleFS.remove(DIAG_LOG_PATH);
+      }
+      if (growLogFsFree_() < DIAG_LOG_MIN_FREE) {
+        fsOk = false;
+        if (diagLogDropped_++ == 0) Serial.println(F("[DIAG] LittleFS fast voll - Diagnose-Log pausiert"));
+        continue;
+      }
+      f = LittleFS.open(DIAG_LOG_PATH, LittleFS.exists(DIAG_LOG_PATH) ? "a" : "w");
+      if (!f) { fsOk = false; diagLogDropped_++; continue; }
+    }
+    char line[220];
+    snprintf(line, sizeof(line), "%s;%lu;%s;%s;%s", dt, (unsigned long)(e.ms / 1000UL), e.task, e.cat, e.msg);
+    f.println(line);
+  }
+  if (f) f.close();
+
+  if (mqtt_ && mqtt_->isConnected()) {
+    while (!diagMqttQueue_.empty()) {
+      if (!mqtt_->publishDiag(diagMqttQueue_.front().c_str())) break;
+      diagMqttQueue_.erase(diagMqttQueue_.begin());
+    }
+  }
 }
 
 void WebCtrl::sendFile_(AsyncWebServerRequest* req, const char* path, const char* mime) {
@@ -2140,6 +2261,7 @@ void WebCtrl::addStepperStatusToJson_(JsonVariant doc) {
     s["homing"] = st.isHoming;
     s["lastDone"] = st.lastOpDone;
     s["uart_ok"] = st.uart_ok;
+    s["enabled"] = step_->isDriverEnabled();
     s["max_travel_mm"] = stepper_cfg_.max_travel_mm;
   }
 }
@@ -2228,6 +2350,12 @@ String WebCtrl::makeStatusJson_() {
   doc["internet_ok"] = net_ ? net_->internetOK() : false;
   doc["rssi"] = net_ ? net_->rssi() : -127;
   doc["uptime_s"] = (uint64_t)uptime_s();
+  {
+    JsonObject d = doc["diag"].to<JsonObject>();
+    d["reset_reason"] = diag::resetReasonText();
+    d["motor_on"]     = step_ ? step_->driverEnableCount() : 0;
+    d["events"]       = diag::eventCount();
+  }
   // Lokale Zeit bevorzugt aus System (TZ via NetCtrl::tzInit). Fallback: RTC.
   {
     String tstr;

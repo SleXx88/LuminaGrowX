@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include "../../include/health.h"
+#include <diag_log.h>
 
 /**
  * Minimaler Treiber für den GP8211S (DFR1071).
@@ -106,6 +107,11 @@ public:
        return false;
     }
     _error = false;
+    const bool on = code15 > 0;  // LED-Treiber Ein/Aus-Flanke fürs Diagnose-Log
+    if (on != diagOn_) {
+      diagOn_ = on;
+      diag::event("LED", "LED-Treiber %s (%.2f V)", on ? "EIN" : "AUS", 10.0f * (float)code15 / 32767.0f);
+    }
     return true;
   }
 
@@ -129,6 +135,7 @@ private:
   TwoWire* _wire;
   float    minVoltAt1Pct_ = 1.0f; // Default: 1.0V bei 1%
   float    lastPercent_ = 0.0f;
+  bool     diagOn_ = false;
   
   bool     _error = false;
   uint32_t _lastErrorMs = 0;

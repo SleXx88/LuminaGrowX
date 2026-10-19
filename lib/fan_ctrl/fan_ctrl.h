@@ -20,6 +20,7 @@ public:
     bool invert = false;          // active-low (meist TRUE)
     float minPercent = 5.0f;     // Minimum effective percent from datasheet (0..100). Set Value 17.05.2026
     int8_t tachoPin = -1;         // Tacho-Pin (optional), < 0 deaktiviert
+    const char* name = nullptr;   // gesetzt -> Ein/Aus-Flanken ins Diagnose-Log
   };
 
   FanCtrl() = default;
@@ -44,7 +45,9 @@ private:
   Config cfg_;
   bool started_ = false;
   float currentPercent_ = 0.0f;
-  
+  bool  diagOn_ = false;
+  void  diagEdge_(uint32_t duty);
+
   // RPM-Messung
   volatile uint32_t pulseCount_ = 0;
   uint32_t lastPulseCount_ = 0;

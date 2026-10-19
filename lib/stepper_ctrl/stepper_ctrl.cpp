@@ -1,7 +1,27 @@
 #include "stepper_ctrl.h"
+#include <diag_log.h>
 
 volatile bool StepperCtrl::diagTriggered_ = false;
 void IRAM_ATTR StepperCtrl::onDiagRiseISR_() { StepperCtrl::diagTriggered_ = true; }
+
+// Internal, called with lock (oder vor dem Start der Tasks)
+void StepperCtrl::setDriver_(bool on, const char* why)
+{
+  stepper_.enable(on);
+  if (on == drvEnabled_) return;
+  drvEnabled_ = on;
+  const long pos = stepper_.getCurrentPosition();
+  if (on) {
+    drvOnMs_ = millis();
+    drvOnPos_ = pos;
+    drvEnableCount_++;
+    diag::event("MOTOR", "Treiber EIN (%s) pos=%.1fmm", why, stepsToMm(pos));
+  } else {
+    const long moved = pos - drvOnPos_;
+    diag::event("MOTOR", "Treiber AUS (%s) nach %lu ms, gefahren %.2fmm (%ld Schritte), pos=%.1fmm",
+                why, (unsigned long)(millis() - drvOnMs_), stepsToMm(moved), moved, stepsToMm(pos));
+  }
+}
 
 StepperCtrl::StepperCtrl(const StepperPins &pins,
                          const StepperKinematics &kin,
@@ -60,7 +80,7 @@ void StepperCtrl::begin()
 void StepperCtrl::setupDriver_()
 {
   // Start disabled
-  stepper_.enable(false);
+  setDriver_(false, "init");
   delay(100); // Wait for Driver Power-Up / UART Stability
   
   // 1. Address Scan (Auto-detect TMC2209 Address 0-3)
@@ -85,6 +105,8 @@ void StepperCtrl::setupDriver_()
   }
 
   hardware_ok_ = found;
+  if (found) diag::event("MOTOR", "TMC2209 gefunden (Adresse %u)", foundAddr);
+  else       diag::event("MOTOR", "TMC2209 nicht per UART erreichbar");
 
   if (!found) {
       Serial.println("[INIT] ERROR: TMC2209 not found on addr 0-3 (UART Read Failed). Assuming Addr 0 and attempting BLIND WRITE.");
@@ -158,7 +180,21 @@ void StepperCtrl::tick()
   } else {
       // Disable after 500ms idle
       if (millis() - lastMotorActivityMs_ > 500) {
-          stepper_.enable(false);
+          setDriver_(false, "Stillstand");
+      }
+  }
+
+  // DIAG-Pin (StallGuard/Treiberfehler) außerhalb der Referenzfahrt: Schrittverlust
+  // oder Treiberproblem -> protokollieren (max. alle 5 s, Zähler läuft weiter)
+  if (mode_ != Mode::HOMING && diagTriggered_) {
+      diagTriggered_ = false;
+      diagPinCount_++;
+      const uint32_t nowMs = millis();
+      if (nowMs - diagPinLogMs_ >= 5000 || diagPinCount_ == 1) {
+          diagPinLogMs_ = nowMs;
+          diag::event("MOTOR", "DIAG-Pin ausgeloest (Stall/Treiberfehler), Treiber %s, %s, %lux seit Boot",
+                      drvEnabled_ ? "EIN" : "AUS", stepper_.isRunning() ? "faehrt" : "steht",
+                      (unsigned long)diagPinCount_);
       }
   }
 
@@ -240,6 +276,7 @@ bool StepperCtrl::startHoming(bool fullCalibration)
   mode_ = Mode::HOMING;
   lastOpDone_ = false;
   homeMoveRelativeMM_(-homingDirLogical_ * h_.backoff_mm, h_.speed_slow_hz);
+  diag::event("MOTOR", "Befehl Referenzfahrt (%s)", fullCalibration ? "mit Kalibrierung" : "nur oben");
   if (debug_) Serial.println("[HOME] Pre-backoff start");
 
   if (mutex_) xSemaphoreGive(mutex_);
@@ -293,6 +330,7 @@ std::pair<float, bool> StepperCtrl::goToEnd(int logicalDir, uint8_t speedLevel)
   const long target = (logicalDir >= 0) ? softMaxSteps_ : softMinSteps_; 
   const uint8_t lvl = (speedLevel > 5) ? 5 : speedLevel;
   moveToAbsMM_(stepsToMm(target), s_.hz[lvl]);
+  diag::event("MOTOR", "Befehl goToEnd(%s) lvl=%u", (logicalDir >= 0) ? "unten" : "oben", lvl);
   if (debug_) Serial.printf("[CMD] goToEnd(%s) lvl=%u\n", (logicalDir >= 0) ? "BOTTOM" : "TOP", lvl);
   
   std::pair<float, bool> ret = {getPositionMm(), (mode_ == Mode::IDLE)};
@@ -310,6 +348,7 @@ std::pair<float, bool> StepperCtrl::moveBy(int logicalDir, float mm, uint8_t spe
   const float mmLogical = (logicalDir >= 0) ? +fabsf(mm) : -fabsf(mm);
   
   moveRelativeLogicalMM_(mmLogical, s_.hz[lvl]);
+  diag::event("MOTOR", "Befehl moveBy(%.1fmm %s) lvl=%u", fabsf(mm), (logicalDir >= 0) ? "runter" : "hoch", lvl);
   if (debug_) Serial.printf("[CMD] moveBy(mm=%.2f, %s) lvl=%u\n", fabsf(mm), (logicalDir >= 0) ? "DOWN" : "UP", lvl);
   
   std::pair<float, bool> ret = {getPositionMm(), (mode_ == Mode::IDLE)};
@@ -324,6 +363,7 @@ std::pair<float, bool> StepperCtrl::moveTo(float pos_mm, uint8_t speedLevel)
 
   const uint8_t lvl = (speedLevel > 5) ? 5 : speedLevel;
   moveToAbsMM_(pos_mm, s_.hz[lvl]);
+  diag::event("MOTOR", "Befehl moveTo(%.1fmm) lvl=%u", pos_mm, lvl);
   if (debug_) Serial.printf("[CMD] moveTo(%.2fmm) lvl=%u\n", pos_mm, lvl);
   
   std::pair<float, bool> ret = {getPositionMm(), (mode_ == Mode::IDLE)};
@@ -339,6 +379,7 @@ void StepperCtrl::jogUp(uint8_t speedLevel)
   const uint8_t lvl = (speedLevel > 5) ? 5 : speedLevel;
   // Up is logical -1
   startContinuousLogical_(s_.hz[lvl], -1);
+  diag::event("MOTOR", "Befehl jogUp lvl=%u", lvl);
   if (debug_) Serial.printf("[CMD] jogUp lvl=%u\n", lvl);
 
   if (mutex_) xSemaphoreGive(mutex_);
@@ -350,6 +391,7 @@ void StepperCtrl::jogDown(uint8_t speedLevel)
   const uint8_t lvl = (speedLevel > 5) ? 5 : speedLevel;
   // Down is logical +1
   startContinuousLogical_(s_.hz[lvl], +1);
+  diag::event("MOTOR", "Befehl jogDown lvl=%u", lvl);
   if (debug_) Serial.printf("[CMD] jogDown lvl=%u\n", lvl);
 
   if (mutex_) xSemaphoreGive(mutex_);
@@ -364,6 +406,7 @@ void StepperCtrl::stop()
 {
   if (mutex_) xSemaphoreTake(mutex_, portMAX_DELAY);
 
+  if (stepper_.isRunning()) diag::event("MOTOR", "Befehl stop bei pos=%.1fmm", getPositionMm());
   stepper_.stop();
   mode_ = Mode::IDLE;
   lastOpDone_ = true;
@@ -503,7 +546,7 @@ inline float StepperCtrl::ema_update(float prev, float sample, float alpha)
 void StepperCtrl::beginHomePhase_(HomeState next, float speedHz, int logicalDir)
 {
   // Internal helper, called with lock held
-  stepper_.enable(true);
+  setDriver_(true, "Referenzfahrt");
   lastMotorActivityMs_ = millis();
 
   hState_ = next;
@@ -640,12 +683,13 @@ void StepperCtrl::updateHoming_()
     long steps = mmToSteps(backoff_mm);
     // If backoffDir is +1 (Down), and Down is +Steps (since 0 is Top).
     // Yes.
-    stepper_.enable(true);
+    setDriver_(true, "Referenz-Rueckzug");
     stepper_.move(steps); // +steps = Down
 
     hState_ = HomeState::BACKOFF_TOP;
     homingBackoffActive_ = true;
     Serial.printf("[HOMING] Top found. Backing off %.2f mm\n", backoff_mm);
+    diag::event("MOTOR", "Referenzfahrt: oberer Anschlag erkannt");
     return;
   }
 
@@ -664,6 +708,7 @@ void StepperCtrl::updateHoming_()
           homingFinished_ = true;
           homingBackoffActive_ = false;
           Serial.println("[HOMING] Simple Homing Complete (Top Zero).");
+          diag::event("MOTOR", "Referenzfahrt fertig (Nullpunkt oben)");
           return;
       }
 
@@ -697,11 +742,12 @@ void StepperCtrl::updateHoming_()
     stepper_.setMaxSpeed(v);
     stepper_.setAcceleration(v * 2.0f);
     
-    stepper_.enable(true);
+    setDriver_(true, "Referenz-Rueckzug");
     stepper_.move(steps); 
 
     hState_ = HomeState::BACKOFF_BOTTOM;
     Serial.printf("[HOMING] Bottom found. Backing off %.2f mm\n", backoff_mm);
+    diag::event("MOTOR", "Referenzfahrt: unterer Anschlag bei %.1fmm", getPositionMm());
     return;
   }
 
@@ -749,6 +795,7 @@ void StepperCtrl::updateHoming_()
           homingFinished_ = true;
           homingBackoffActive_ = false;
           Serial.println("[HOMING] Sequence Complete. At Top Zero.");
+          diag::event("MOTOR", "Referenzfahrt fertig (Weg %.1fmm)", l_.max_travel_mm);
       }
   }
 }
@@ -759,6 +806,7 @@ void StepperCtrl::enforceSoftLimits_()
   if (pos < softMinSteps_)
   {
     stepper_.forceStopAndNewPosition(softMinSteps_);
+    diag::event("MOTOR", "Softlimit oben erzwungen (pos=%.1fmm)", stepsToMm(pos));
     if (mode_ == Mode::CONTINUOUS || mode_ == Mode::GOTO) {
       mode_ = Mode::IDLE;
       lastOpDone_ = true;
@@ -767,6 +815,7 @@ void StepperCtrl::enforceSoftLimits_()
   else if (pos > softMaxSteps_)
   {
     stepper_.forceStopAndNewPosition(softMaxSteps_);
+    diag::event("MOTOR", "Softlimit unten erzwungen (pos=%.1fmm)", stepsToMm(pos));
     if (mode_ == Mode::CONTINUOUS || mode_ == Mode::GOTO) {
       mode_ = Mode::IDLE;
       lastOpDone_ = true;
@@ -785,7 +834,7 @@ void StepperCtrl::startContinuousLogical_(float speedHz, int logicalDir, bool ke
   // Internal, called with lock
   if (!keepMode) mode_ = Mode::CONTINUOUS;
   
-  stepper_.enable(true);
+  setDriver_(true, "Dauerfahrt");
   lastMotorActivityMs_ = millis();
 
   const int motorSign = logicalToMotorDir(logicalDir);
@@ -808,7 +857,7 @@ void StepperCtrl::moveRelativeLogicalMM_(float mmLogical, float maxHz)
 {
   if (!hardware_ok_) return;
   // Internal, called with lock
-  stepper_.enable(true);
+  setDriver_(true, "Relativfahrt");
   lastMotorActivityMs_ = millis();
 
   const int axisSign = (AXIS_UP_DIR_ >= 0) ? +1 : -1;
@@ -829,7 +878,7 @@ void StepperCtrl::moveRelativeLogicalMM_(float mmLogical, float maxHz)
 void StepperCtrl::moveRelativeMM_motor_(float mm, float maxHz)
 {
   // Internal, called with lock
-  stepper_.enable(true);
+  setDriver_(true, "Relativfahrt");
   lastMotorActivityMs_ = millis();
 
   mode_ = Mode::GOTO;
@@ -842,7 +891,7 @@ void StepperCtrl::moveRelativeMM_motor_(float mm, float maxHz)
 void StepperCtrl::homeMoveRelativeMM_(float mmLogical, float maxHz)
 {
   // Internal, called with lock
-  stepper_.enable(true);
+  setDriver_(true, "Referenzfahrt");
   lastMotorActivityMs_ = millis();
 
   stepper_.setMaxSpeed(fabsf(maxHz));
@@ -864,7 +913,7 @@ void StepperCtrl::moveToAbsMM_(float mm, float maxHz)
   if (mm < 0) mm = 0;
   if (mm > l_.max_travel_mm) mm = l_.max_travel_mm;
 
-  stepper_.enable(true);
+  setDriver_(true, "Zielfahrt");
   lastMotorActivityMs_ = millis();
 
   const int axisSign = (AXIS_UP_DIR_ >= 0) ? +1 : -1;

@@ -130,6 +130,33 @@ void MqttCtrl::publishState(const String& payload) {
     }
 }
 
+bool MqttCtrl::publishDiag(const char* text) {
+    if (!client_.connected()) return false;
+    return client_.publish((getBaseTopic_() + "/diag").c_str(), text);
+}
+
+void MqttCtrl::publishDiagDiscovery_() {
+    String topic = "homeassistant/sensor/lumina_" + deviceId_ + "/diag_event/config";
+    JsonDocument doc;
+    doc["name"] = "Diagnose-Ereignis";
+    doc["has_entity_name"] = true;
+    doc["uniq_id"] = "lumina_" + deviceId_ + "_diag_event";
+    doc["stat_t"] = getBaseTopic_() + "/diag";
+    doc["avty_t"] = getBaseTopic_() + "/status";
+    doc["val_tpl"] = "{{ value | truncate(250) }}";
+    doc["icon"] = "mdi:clipboard-text-clock";
+    doc["ent_cat"] = "diagnostic";
+    JsonObject dev = doc["dev"].to<JsonObject>();
+    dev["ids"] = "lumina_" + deviceId_;
+    dev["name"] = deviceName_;
+    dev["mdl"] = "LuminaGrowX";
+    dev["sw"] = FW_VERSION;
+    dev["mf"] = "SleXx88";
+    String payload;
+    serializeJson(doc, payload);
+    client_.publish(topic.c_str(), payload.c_str(), true);
+}
+
 void MqttCtrl::publishDiscovery_(const char* component, const char* objectId, const char* name, const char* unit, const char* devClass, const char* stateClass, const char* icon, const char* entCat, int precision) {
     // Topic: homeassistant/<component>/<node_id>/<object_id>/config
     // Replace dots in objectId for the topic path but keep them for val_tpl
@@ -305,6 +332,13 @@ void MqttCtrl::sendDiscovery() {
     publishDiscovery_("binary_sensor", "stepper.moving", "Motor fährt", nullptr, "moving", nullptr);
     publishDiscovery_("binary_sensor", "stepper.homing", "Referenzfahrt", nullptr, nullptr, nullptr, "mdi:home-search");
     publishDiscovery_("binary_sensor", "stepper.uart_ok", "Motor UART OK", nullptr, "connectivity", nullptr, nullptr, "diagnostic");
+    publishDiscovery_("binary_sensor", "stepper.enabled", "Motor bestromt", nullptr, "power", nullptr, "mdi:engine", "diagnostic");
+
+    // Diagnose-Log
+    publishDiagDiscovery_();
+    publishDiscovery_("sensor", "diag.reset_reason", "Neustart-Grund", nullptr, nullptr, nullptr, "mdi:restart-alert", "diagnostic");
+    publishDiscovery_("sensor", "diag.motor_on", "Motor-Einschaltungen", nullptr, nullptr, "total_increasing", "mdi:counter", "diagnostic", 0);
+    publishDiscovery_("sensor", "diag.events", "Diagnose-Ereignisse", nullptr, nullptr, "total_increasing", "mdi:counter", "diagnostic", 0);
 
     // Grow & Info
     publishDiscovery_("sensor", "grow.phase", "Phase", nullptr, nullptr, nullptr, "mdi:sprout");

@@ -155,7 +155,20 @@ public:
   }
   float getMaxTravelMm() const { return l_.max_travel_mm; }
 
+  // Diagnose: Treiber bestromt (EN aktiv) und Anzahl Einschaltungen seit Boot
+  bool     isDriverEnabled() const { return drvEnabled_; }
+  uint32_t driverEnableCount() const { return drvEnableCount_; }
+
 private:
+  void setDriver_(bool on, const char* why);  // EN-Pin setzen + Flanke protokollieren
+
+  bool      drvEnabled_     = false;
+  uint32_t  drvOnMs_        = 0;
+  long      drvOnPos_       = 0;
+  uint32_t  drvEnableCount_ = 0;
+  uint32_t  diagPinCount_   = 0;
+  uint32_t  diagPinLogMs_   = 0;
+
   StepperPins       p_;
   StepperKinematics k_;
   StepperLimits     l_;

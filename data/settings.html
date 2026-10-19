@@ -416,6 +416,38 @@
               </div>
             </div>
 
+            <!-- Log-Karte: Diagnose -->
+            <div class="log-card">
+              <div class="log-card-header">
+                <div>
+                  <strong>Diagnose-Log</strong>
+                  <span class="log-card-meta" id="logDiagMeta">Lade…</span>
+                </div>
+                <div style="display:flex; gap:0.5rem;">
+                  <button type="button" class="outline" id="btnLogDiagDownload" title="Als CSV herunterladen">
+                    <svg style="width:14px;height:14px;vertical-align:middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    Download (.csv)
+                  </button>
+                  <button type="button" class="outline secondary" id="btnLogDiagDelete" title="Log löschen">
+                    <svg style="width:14px;height:14px;vertical-align:middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+                    Löschen
+                  </button>
+                </div>
+              </div>
+              <div style="padding:0.75rem 1rem; font-size:0.82rem; color:var(--text-dim); border-bottom:1px solid var(--border);">
+                Protokolliert jedes Ein-/Ausschalten des Motortreibers (mit Grund, Dauer und gefahrener Strecke), alle Fahrbefehle, Referenzfahrten, DIAG-Pin-Alarme, Lüfter- und LED-Schaltvorgänge, Tür, Trocknungszustände und jeden Neustart mit Grund.<br>
+                Jedes Ereignis erscheint auch in Home Assistant als <strong>„Diagnose-Ereignis“</strong> (Verlauf/Logbuch).<br>
+                <strong>Spalten:</strong> Datum, Zeit, Uptime (s), Task, Kategorie, Ereignis
+              </div>
+              <div style="padding:0.6rem 1rem; display:flex; gap:1.5rem; flex-wrap:wrap; font-size:0.8rem;">
+                <span>Einträge: <strong id="logDiagEntries">–</strong></span>
+                <span>Dateigröße: <strong id="logDiagSize">–</strong></span>
+                <span>Max: <strong id="logDiagMax">–</strong></span>
+                <span>Letzter Neustart: <strong id="logDiagReset">–</strong></span>
+                <span>Motor-Einschaltungen seit Boot: <strong id="logDiagMotorOn">–</strong></span>
+              </div>
+            </div>
+
             <!-- Weitere Log-Karten können hier ergänzt werden -->
 
           </div>
@@ -1022,7 +1054,40 @@
       }
     }
 
-    function loadAllLogs() { loadGrowLogInfo(); /* Weitere Logs hier ergänzen */ }
+    async function loadDiagLogInfo() {
+      const meta = $('logDiagMeta');
+      try {
+        const d = await fetchJSON('/api/logs/diag_info');
+        $('logDiagEntries').textContent = d.entries ?? '0';
+        $('logDiagSize').textContent    = (d.size_kb ?? 0) + ' KB';
+        $('logDiagMax').textContent     = (d.size_max_kb ?? 0) + ' KB';
+        $('logDiagReset').textContent   = d.reset_reason ?? '–';
+        $('logDiagMotorOn').textContent = d.motor_on ?? '0';
+        if (meta) meta.textContent = (d.entries > 0)
+          ? d.entries + ' Einträge · ' + d.size_kb + ' KB'
+          : 'Noch keine Daten';
+      } catch (e) {
+        if (meta) meta.textContent = 'Fehler beim Laden';
+      }
+    }
+
+    function loadAllLogs() { loadGrowLogInfo(); loadDiagLogInfo(); }
+
+    $('btnLogDiagDownload').addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = '/api/logs/diag';
+      a.download = 'diag_log.csv';
+      a.click();
+    });
+
+    $('btnLogDiagDelete').addEventListener('click', async () => {
+      if (!confirm('Diagnose-Log wirklich löschen?')) return;
+      try {
+        const r = await fetch('/api/logs/diag', { method: 'DELETE' });
+        if (r.ok) { showToast('Diagnose-Log gelöscht.'); setTimeout(loadDiagLogInfo, 500); }
+        else showToast('Fehler beim Löschen: ' + r.statusText);
+      } catch (e) { showToast('Fehler: ' + e.message); }
+    });
 
     $('btnLogGrowDownload').addEventListener('click', () => {
       const a = document.createElement('a');
