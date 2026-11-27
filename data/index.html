@@ -1113,6 +1113,15 @@
       }
 
       function currentVpdTarget(status) {
+        // Bevorzugt das tatsächlich aktive Band des Reglers (JSON-Ablauf bzw. Profi-Modus,
+        // inkl. Nacht-Absenkung). Die Profi-Phaseneinstellungen gelten nur im Profi-Modus
+        // und dienen nur noch als Fallback (z. B. ältere Firmware ohne vpd_target_*).
+        if (status.vpd_target_min != null && status.vpd_target_max != null) {
+          const min = +status.vpd_target_min, max = +status.vpd_target_max;
+          if (Number.isFinite(min) && Number.isFinite(max) && max > min) {
+            return { min, max, night: !!status.vpd_target_night };
+          }
+        }
         const idx = activePhaseIndex(status);
         const fromSettings = phaseData.find(p => p.id === idx);
         const settings = fromSettings && fromSettings.settings ? fromSettings.settings : null;
@@ -1161,7 +1170,7 @@
         const visualMax = target.max;
         const warnBand = Math.max(0.22, (target.max - target.min) * 1.8);
         if (info) info.textContent =
-          `Leaf VPD ${vpd.toFixed(2)} kPa · Ziel ${target.min.toFixed(2)}-${target.max.toFixed(2)} kPa · Mitte ${targetMid.toFixed(2)} kPa`;
+          `Leaf VPD ${vpd.toFixed(2)} kPa · Ziel ${target.min.toFixed(2)}-${target.max.toFixed(2)} kPa${target.night ? " (Nacht)" : ""} · Mitte ${targetMid.toFixed(2)} kPa`;
 
         ctx.clearRect(0, 0, w, h);
         ctx.fillStyle = "#303235";

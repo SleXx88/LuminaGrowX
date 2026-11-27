@@ -793,6 +793,9 @@ bool PlantCtrl::update() {
     } else { tOut_ = NAN; rhOut_ = NAN; }
   }
 
+  // Ohne laufenden Grow (oder während der Trocknung) gibt es kein VPD-Ziel -> Anzeige leeren
+  if (!growActive_ || dryingMode_) { vpdTargetMin_ = NAN; vpdTargetMax_ = NAN; vpdTargetNight_ = false; }
+
   // Trocknung ohne Innensensor: kein 100 %-Fallback (würde die Blüten übertrocknen),
   // sondern nur regelmäßige Frischluft-Pulse auf Mindestdrehzahl.
   if (dryingMode_ && !growActive_ && !okIn) {
@@ -919,6 +922,10 @@ bool PlantCtrl::update() {
   }
 
   const float vpdTarget = midpoint(curVpdMin, curVpdMax);
+  // Für Status/UI merken: genau das Band, nach dem jetzt geregelt wird
+  vpdTargetMin_   = curVpdMin;
+  vpdTargetMax_   = curVpdMax;
+  vpdTargetNight_ = (mode_ != DayMode::Day) && (nightVpdDelta_[idxStage(stage_)] > 0.0f);
   float baseFan = curFanExhMin; float fanMaxEff = curFanExhMax;
 
   if (tIn_ > maxTemp_) ledTarget = clamp01(ledTarget - ledReducePct_);
@@ -1134,7 +1141,19 @@ bool PlantCtrl::allowDownAdjustNow_(uint32_t now) {
     uint16_t y; uint8_t mo, d, hh, mi, ss;
     if (rtc_->readComponents(y, mo, d, hh, mi, ss)) {
       const LightSchedule* sch = &schedules_[idxStage(stage_)];
-      if (sch && hh == sch->on.hour && mi == sch->on.minute) { Serial.println(F("[CTRL] Trigger: Sunrise")); return true; }
+      if (sch && hh == sch->on.hour && mi == sch->on.minute) {
+        // Nur einmal pro Sonnenaufgang auslösen: Ohne Sperre war die Bedingung die ganze
+        // Minute lang wahr und hat die Annäherung bei jedem distanceTick_ neu gestartet
+        // (~120x pro Morgen, jeweils inkl. step_->stop() und DIST-Logeintrag).
+        const unsigned long long token = (unsigned long long)y * 100000000ULL + (unsigned long long)mo * 1000000ULL +
+                                         (unsigned long long)d * 10000ULL + (unsigned long long)hh * 100ULL + mi;
+        if (token != lastSunriseToken_) {
+          lastSunriseToken_ = token;
+          lastApproachHour_ = hh; // fällt Sunrise auf eine Zeitplan-Stunde: nicht direkt doppelt starten
+          Serial.println(F("[CTRL] Trigger: Sunrise"));
+          return true;
+        }
+      }
       for (int i = 0; i < lumina::plant::APPROACH_HOURS_COUNT; i++) {
         if (hh == lumina::plant::APPROACH_HOURS[i] && hh != lastApproachHour_) {
           lastApproachHour_ = hh;

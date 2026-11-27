@@ -2403,6 +2403,10 @@ String WebCtrl::makeStatusJson_() {
   doc["vpd_kpa"] = round2((float)vpd);
   doc["vpd_air_kpa"] = round2(ctrl_ ? (float)ctrl_->currentVpdAir() : NAN);
   doc["vpd_leaf_offset_c"] = round2(ctrl_ ? ctrl_->currentLeafTempOffset() : NAN);
+  // Aktives VPD-Zielband des Reglers (JSON-Ablauf bzw. Profi-Modus, inkl. Nacht-Absenkung)
+  doc["vpd_target_min"]   = round2(ctrl_ ? ctrl_->currentVpdTargetMin() : NAN);
+  doc["vpd_target_max"]   = round2(ctrl_ ? ctrl_->currentVpdTargetMax() : NAN);
+  doc["vpd_target_night"] = ctrl_ ? ctrl_->vpdTargetNightShifted() : false;
   {
     float leafOffset = ctrl_ ? ctrl_->currentLeafTempOffset() : NAN;
     doc["leaf_temp_c"] = (!isnan(tIn) && !isnan(leafOffset)) ? round1(tIn + leafOffset) : NAN;

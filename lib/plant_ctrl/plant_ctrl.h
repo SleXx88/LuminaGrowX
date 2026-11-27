@@ -281,6 +281,11 @@ public:
   double currentTemp() const { return tIn_; }
   double currentRh()   const { return rhIn_; }
   double currentVpdFiltered() const { return vpdFilt_; }
+  // Aktives VPD-Zielband der Regelung (JSON-Ablauf bzw. Profi-Modus, inkl. Nacht-Absenkung).
+  // NAN, solange nicht nach VPD geregelt wird (kein Grow / Trocknung).
+  float  currentVpdTargetMin()   const { return vpdTargetMin_; }
+  float  currentVpdTargetMax()   const { return vpdTargetMax_; }
+  bool   vpdTargetNightShifted() const { return vpdTargetNight_; }
 
   float  currentLedPercent() const { return ledOut_; }
   // Effektive Anzeige (auf Basis des zuletzt angewendeten LED-Werts)
@@ -425,6 +430,12 @@ private:
   uint16_t cabinetHeight_ = 80;   // Korpus-Höhe in cm (80 oder 100), via setCabinetHeight()
   float    tLeafOffset_   = 0.0f; // Letzter berechneter Blatttemperatur-Offset in °C (für Debug)
   float    hCanopyCm_     = -1.0f; // Geschätzte Canopy-Höhe vom Boden in cm (-1 = unbekannt)
+
+  // Zuletzt in update() verwendetes VPD-Zielband (für Status/UI, damit die Anzeige exakt
+  // dem Regler folgt statt den Profi-Phaseneinstellungen)
+  float    vpdTargetMin_   = NAN;
+  float    vpdTargetMax_   = NAN;
+  bool     vpdTargetNight_ = false; // true = Band nachts um nightVpdDelta_ abgesenkt
 
   float  ledOut_ = 0.0f, fanOut_ = 0.0f, lastFanOut_ = 0.0f;
   float  ledApplied_ = NAN; // zuletzt an den DAC geschrieben
