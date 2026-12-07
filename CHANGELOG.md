@@ -2,12 +2,15 @@
 
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
-## [Unreleased]
+## [V1.3.5] - 2026-12-07
 ### Neue Funktionen
 *   **VPD-Rampe innerhalb einer Phase:** Das VPD-Ziel kann jetzt – wie LED und Abstand – ab Phasenbeginn über eine einstellbare Anzahl Tage vom Start-Band auf das Ziel-Band angehoben werden, statt beim Phasenwechsel hart zu springen. Normalmodus: optionale Felder `vpdMinStart`, `vpdMaxStart`, `vpdRampDays` in `grow_ablauf.json` (Blüte: 0,9–1,2 → 1,0–1,35 kPa über 14 Tage). Profi-Modus: neue Felder „VPD Rampe“, „VPD Min Start“, „VPD Max Start“ im Phasen-Dialog (0 Tage = keine Rampe). Gespeicherte Profi-Einstellungen älterer Firmware werden beim Update übernommen.
 
+*   **Weitere Änderungen seit V1.3.4:** Trocknungsmodus, Grow-Log mit Rotation und Speicherverwaltung, Diagnose-Log, Nacht-Absenkung des VPD-Ziels je Phase, Vernebler-Steuerung, ToF-Kalibrierung LED–Pflanze sowie mehrere Anpassungen der VPD-/Abluft-Regelung.
+
 ### Fehlerbehebungen
 *   **Leaf-VPD nachts zu niedrig:** Der Höhen-Gradient im Blatt-Offset (`ΔH × 0.03`) wird jetzt mit der LED-Leistung skaliert (`ΔH × 0.03 × P_led`). Die Schichtung in der Box entsteht durch die LED-Abwärme; bei LED aus ist die Luft homogen. Bisher wurde der Leaf-VPD nachts um ca. 0,1 kPa zu niedrig ausgewiesen, wodurch die Abluft unnötig hochregelte.
+*   **Build:** PlatformIO-Plattform fest auf `espressif32 @ 6.13.0` (Arduino-Core 2.0.17) gesetzt. Neuere Plattformen bringen Arduino-Core 3.x mit, mit dem die Firmware nicht kompiliert.
 
 ## [V1.3.4] - 2026-05-20
 ### Neue Funktionen
