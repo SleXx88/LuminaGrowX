@@ -30,9 +30,14 @@ struct GrowStep {
     uint16_t sunriseMin;
     uint16_t sunsetMin;
     
-    // VPD
+    // VPD (Zielband; mit Rampe: Band nach Ablauf von vpdRampDays)
     float vpdMin;
     float vpdMax;
+    // Optionale VPD-Rampe ab Phasenbeginn: Start-Band -> vpdMin/vpdMax über vpdRampDays Tage.
+    // Fehlen die Felder in der JSON, gilt vpdMin/vpdMax ab dem ersten Tag (wie bisher).
+    float vpdMinStart = NAN;
+    float vpdMaxStart = NAN;
+    uint16_t vpdRampDays = 0;
     
     // Lüfter Limits
     float fanExhaustMin;
@@ -56,6 +61,9 @@ public:
     float getFanExhaustMin(int day) const;
     float getFanExhaustMax(int day) const;
     float getFanCirc(int day) const;
+    // VPD-Zielband für den Tag (inkl. optionaler Rampe ab Phasenbeginn)
+    float getVpdMin(int day) const;
+    float getVpdMax(int day) const;
     
     // Phasen-Meldung basierend auf dem Tag
     String getMessage(int day) const;

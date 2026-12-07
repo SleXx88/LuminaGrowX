@@ -113,7 +113,7 @@ namespace vpd_calc
 
     float computeLeafTempOffset(float pLed01, float deltaH_cm, float f3Pct, float relHumidity)
     {
-        // T_leaf = T_air + (P_led × 1.8) - transpCooling + (ΔH × 0.03)
+        // T_leaf = T_air + (P_led × 1.8) - transpCooling + (ΔH × 0.03 × P_led)
         //
         // 1.8  : Strahlungswärme + LED-Downwash (50W, LED-eigener Lüfter immer aktiv)
         //        → unabhängig vom Umluft-Lüfter (fan3)
@@ -128,7 +128,13 @@ namespace vpd_calc
         //     Hohe Luftfeuchtigkeit unterdrückt Transpiration unabhängig vom Lüfter.
         //
         // 0.03 : thermischer Gradient pro cm Höhendiff. (gering wegen aktiver Durchmischung durch Downwash)
+        //        Skaliert mit P_led: Die vertikale Schichtung in der Box entsteht durch die
+        //        Abwärme der LED oben. Bei LED aus (Nacht) ist die Luft praktisch homogen und
+        //        das Blatt nahezu lufttemperiert - ein fester Höhen-Offset würde den Leaf-VPD
+        //        nachts strukturell um ~0,1 kPa zu niedrig ausweisen (Dez 2026, Blüte-Log).
 
+        if (pLed01 < 0.0f)       pLed01 = 0.0f;
+        if (pLed01 > 1.0f)       pLed01 = 1.0f;
         if (f3Pct < 0.0f)        f3Pct = 0.0f;
         if (f3Pct > 100.0f)      f3Pct = 100.0f;
         if (relHumidity < 0.0f)  relHumidity = 0.0f;
@@ -140,7 +146,7 @@ namespace vpd_calc
             : (1.0f - 0.9f * ((relHumidity - 60.0f) / 40.0f));
         const float transpCooling = (0.5f + (f3Pct / 100.0f) * 2.0f) * stomataFactor * rhFactor;
 
-        float offset = (pLed01 * 1.8f) - transpCooling + (deltaH_cm * 0.03f);
+        float offset = (pLed01 * 1.8f) - transpCooling + (deltaH_cm * 0.03f * pLed01);
 
         // Plausibilitätsbegrenzung zum Schutz vor ToF-Fehlmessungen
         constexpr float MIN_OFFSET = -3.0f;
@@ -161,5 +167,25 @@ namespace vpd_calc
         double avp = svpAir * (relHumidity / 100.0);
         double vpd = svpLeaf - avp;
         return (vpd > 0.0) ? vpd : 0.0;
+    }
+
+    // --- VPD-Rampe ---
+
+    VpdBand rampVpdBand(float startMin, float startMax, float endMin, float endMax,
+                        int daysIntoPhase, int rampDays)
+    {
+        VpdBand band{endMin, endMax};
+        const bool startValid = !std::isnan(startMin) && !std::isnan(startMax) &&
+                                startMin > 0.0f && startMax > startMin;
+        if (rampDays <= 0 || !startValid) return band;
+
+        float t = (float)daysIntoPhase / (float)rampDays;
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+        band.min = startMin + t * (endMin - startMin);
+        band.max = startMax + t * (endMax - startMax);
+        // Band nie kollabieren lassen (Regler braucht min < max)
+        if (band.max < band.min + 0.05f) band.max = band.min + 0.05f;
+        return band;
     }
 } // namespace vpd_calc
