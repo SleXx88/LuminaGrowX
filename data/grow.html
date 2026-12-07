@@ -87,6 +87,15 @@
             <div class="field"><label for="ph_vpdMin">VPD Min</label><div class="ig num"><input type="number" id="ph_vpdMin" data-k="vpdMin" min="0.1" max="2.9" step="0.01" data-step="0.05" required data-unit="kPa"></div></div>
             <div class="field"><label for="ph_vpdMax">VPD Max</label><div class="ig num"><input type="number" id="ph_vpdMax" data-k="vpdMax" min="0.2" max="3" step="0.01" data-step="0.05" required data-unit="kPa"></div></div>
           </div>
+          <div class="range-h" style="gap:12px;align-items:center"><label class="sw" style="flex:1"><input type="checkbox" id="phRamp"><span class="tr"></span><span class="tx"><b>VPD sanft anpassen</b><span>Ab Phasenbeginn schrittweise zum Zielband statt sofortigem Sprung.</span></span></label><button type="button" class="qh" data-help="ramp" aria-label="Hilfe zur VPD-Rampe">?</button></div>
+          <div id="phRampF" class="hide">
+            <div class="row mt">
+              <div class="field"><label for="ph_vpdMinStart">Start VPD Min</label><div class="ig num"><input type="number" id="ph_vpdMinStart" data-k="vpdMinStart" min="0.1" max="2.9" step="0.01" data-step="0.05" required data-unit="kPa"></div></div>
+              <div class="field"><label for="ph_vpdMaxStart">Start VPD Max</label><div class="ig num"><input type="number" id="ph_vpdMaxStart" data-k="vpdMaxStart" min="0.2" max="3" step="0.01" data-step="0.05" required data-unit="kPa"></div></div>
+              <div class="field"><label for="ph_vpdRampDays">Dauer</label><div class="ig num"><input type="number" id="ph_vpdRampDays" data-k="vpdRampDays" min="1" max="199" step="1" required data-unit="Tage"></div></div>
+            </div>
+            <div class="hint mb" id="phRampH"></div>
+          </div>
           <div class="row">
             <div class="field"><label for="ph_fanExhaustMin">Abluft Min</label><div class="ig num"><input type="number" id="ph_fanExhaustMin" data-k="fanExhaustMin" min="0" max="100" step="1" required data-unit="%"></div></div>
             <div class="field"><label for="ph_fanExhaustMax">Abluft Max</label><div class="ig num"><input type="number" id="ph_fanExhaustMax" data-k="fanExhaustMax" min="0" max="100" step="1" required data-unit="%"></div></div>
@@ -192,9 +201,10 @@
   'use strict';
   const HELP = {
     type: ['Indica oder Sativa?', '<p>Der Typ bestimmt, bei welcher Pflanzenhöhe die Box automatisch in die Blüte wechselt: <b>Indica ca. 13 cm</b>, <b>Sativa ca. 10 cm</b> (Sativas strecken sich in der Blüte stärker).</p><p>Hybride: nach der dominanten Seite wählen. Im Profi-Modus wird die Blüte stattdessen über deine Phasentage gesteuert.</p>'],
-    ablauf: ['Standard-Ablauf', '<p>Ohne Profi-Modus folgt die Box diesem erprobten Ablauf: LED-Leistung, Abstand und VPD-Ziel werden <b>Tag für Tag</b> zwischen Start- und Endwert übergeblendet.</p><p>Du legst nur fest, <b>wann das Licht angeht</b> – die Lichtdauer kommt aus dem Ablauf. Für eigene Werte den Profi-Modus aktivieren (nur ohne laufenden Grow).</p>'],
+    ablauf: ['Standard-Ablauf', '<p>Ohne Profi-Modus folgt die Box diesem erprobten Ablauf: LED-Leistung und Abstand werden <b>Tag für Tag</b> zwischen Start- und Endwert übergeblendet. Wo eine VPD-Rampe angegeben ist, wird auch das VPD-Ziel ab Phasenbeginn schrittweise angepasst.</p><p>Du legst nur fest, <b>wann das Licht angeht</b> – die Lichtdauer kommt aus dem Ablauf. Für eigene Werte den Profi-Modus aktivieren (nur ohne laufenden Grow).</p>'],
+    ramp: ['VPD sanft anpassen', '<p>Ohne Rampe springt das VPD-Ziel beim Phasenwechsel von einem Tag auf den anderen. Mit Rampe beginnt die Phase im <b>Start-Band</b> und erreicht nach der eingestellten Dauer das Zielband <b>VPD Min/Max</b>.</p><p>Als Start eignet sich das Band der vorherigen Phase – es wird beim ersten Einschalten vorgeschlagen. Im Standard-Ablauf nutzt die Blüte 14 Tage.</p>'],
   };
-  const KEYS = ['dayStart', 'dayEnd', 'lightHours', 'sunriseMin', 'sunsetMin', 'ledStart', 'ledEnd', 'distStart', 'distEnd', 'vpdMin', 'vpdMax', 'fanExhaustMin', 'fanExhaustMax'];
+  const KEYS = ['dayStart', 'dayEnd', 'lightHours', 'sunriseMin', 'sunsetMin', 'ledStart', 'ledEnd', 'distStart', 'distEnd', 'vpdMin', 'vpdMax', 'vpdMinStart', 'vpdMaxStart', 'vpdRampDays','fanExhaustMin', 'fanExhaustMax'];
   const PHN = ['Keimling', 'Wachstum', 'Blüte'];
 
   window.pageInit = function () {
@@ -271,14 +281,23 @@
       const p = PH[sel], st = p.settings;
       $('phOn').value = p.schedule.on || '06:00';
       $('phPump').checked = !!p.schedule.pump;
-      KEYS.forEach((k) => { const el = $('ph_' + k); if (document.activeElement !== el || !el.value) el.value = L.has(st[k]) ? (k.startsWith('vpd') ? (+st[k]).toFixed(2) : +st[k]) : ''; });
+      KEYS.forEach((k) => { const el = $('ph_' + k); if (document.activeElement !== el || !el.value) el.value = L.has(st[k]) ? (/^vpdM/.test(k) ? (+st[k]).toFixed(2) : +st[k]) : ''; });
       $('ph_dayStart').readOnly = sel === 0;
+      rampUi();
       $$('#phTabs .chip').forEach((c) => { const on = +c.dataset.ph === sel; c.classList.toggle('on', on); c.setAttribute('aria-selected', on); });
       $('phProfi').checked = profi;
       L.show('profiBlock', profi); L.show('stdBlock', !profi);
       const s = S || {};
       L.set('phSub', profi ? 'Gesamtdauer laut Profi-Phasen: ' + totalDays() + ' Tage' : 'Gesamtdauer laut Standard-Ablauf: ' + ((s.grow && s.grow.total_days) || '–') + ' Tage');
       offTime(); validatePhases(false);
+    }
+    /* VPD-Rampe: 0 Tage = aus. Muss innerhalb der Phase enden, sonst wird das Zielband nie erreicht. */
+    const rampMax = (st) => Math.max(1, st.dayEnd - st.dayStart);
+    function rampUi() {
+      const st = PH[sel].settings, on = st.vpdRampDays > 0;
+      $('phRamp').checked = on; L.show('phRampF', on);
+      $('ph_vpdRampDays').max = rampMax(st);
+      L.set('phRampH', on ? 'Tag ' + st.dayStart + ': ' + n(st.vpdMinStart, 2) + '–' + n(st.vpdMaxStart, 2) + ' kPa → ab Tag ' + (st.dayStart + st.vpdRampDays) + ': ' + n(st.vpdMin, 2) + '–' + n(st.vpdMax, 2) + ' kPa' : '');
     }
     function offTime() {
       if (!PH) return;
@@ -295,13 +314,14 @@
       const nm = (x) => PHN[stageOf(x)] || esc(x);
       const rng = (a, b, d, u) => (a === b ? n(a, d) : n(a, d) + '→' + n(b, d)) + (u ? ' ' + u : '');
       L.html('ablTbl', '<thead><tr><th>Phase</th><th>Tage</th><th>Licht</th><th>LED</th><th>Abstand</th><th>VPD</th></tr></thead><tbody>' +
-        abl.map((x) => '<tr' + (day >= x.dayStart && day <= x.dayEnd ? ' style="background:var(--acc-soft)"' : '') + '><td><b>' + nm(x.phase) + '</b></td><td class="tnum">' + x.dayStart + '–' + x.dayEnd + '</td><td class="tnum">' + x.lightHours + ' h</td><td class="tnum nowrap">' + rng(x.ledStart, x.ledEnd, 0, '%') + '</td><td class="tnum nowrap">' + rng(x.distStart, x.distEnd, 0, 'mm') + '</td><td class="tnum nowrap">' + n(x.vpdMin, 2) + '–' + n(x.vpdMax, 2) + '</td></tr>').join('') + '</tbody>');
+        abl.map((x) => '<tr' + (day >= x.dayStart && day <= x.dayEnd ? ' style="background:var(--acc-soft)"' : '') + '><td><b>' + nm(x.phase) + '</b></td><td class="tnum">' + x.dayStart + '–' + x.dayEnd + '</td><td class="tnum">' + x.lightHours + ' h</td><td class="tnum nowrap">' + rng(x.ledStart, x.ledEnd, 0, '%') + '</td><td class="tnum nowrap">' + rng(x.distStart, x.distEnd, 0, 'mm') + '</td><td class="tnum nowrap">' + n(x.vpdMin, 2) + '–' + n(x.vpdMax, 2) + (x.vpdRampDays > 0 && x.vpdMinStart > 0 && x.vpdMaxStart > x.vpdMinStart ? '<br><small class="muted">Start ' + n(x.vpdMinStart, 2) + '–' + n(x.vpdMaxStart, 2) + ', Rampe ' + x.vpdRampDays + ' Tage</small>' : '') + '</td></tr>').join('') + '</tbody>');
     }
     function cascade(i, k) {
       const st = (x) => PH[x].settings;
       if (k === 'dayEnd') for (let x = i + 1; x < 3; x++) { st(x).dayStart = st(x - 1).dayEnd + 1; if (st(x).dayEnd <= st(x).dayStart) st(x).dayEnd = st(x).dayStart + 1; }
       if (k === 'dayStart') for (let x = i - 1; x >= 0; x--) { st(x).dayEnd = st(x + 1).dayStart - 1; if (st(x).dayStart >= st(x).dayEnd) st(x).dayStart = Math.max(1, st(x).dayEnd - 1); }
       st(0).dayStart = 1;
+      PH.forEach((p, x) => { const s = p.settings, m = rampMax(s); if (s.vpdRampDays > m) { s.vpdRampDays = m; L.toast(PHN[x] + ': VPD-Rampe auf ' + m + (m === 1 ? ' Tag' : ' Tage') + ' gekürzt (Phasenlänge).', 'info'); } });
     }
     /** Prüft alle drei Phasen (nicht nur die sichtbare) */
     function validatePhases(show) {
@@ -313,7 +333,11 @@
         if (s.dayEnd > 200) e.push(nm + ': höchstens bis Tag 200.');
         if (i > 0 && s.dayStart !== PH[i - 1].settings.dayEnd + 1) e.push(nm + ': muss direkt an ' + PHN[i - 1] + ' anschließen (Tag ' + (PH[i - 1].settings.dayEnd + 1) + ').');
         if ((s.sunriseMin || 0) + (s.sunsetMin || 0) > (s.lightHours || 0) * 60) e.push(nm + ': Sonnenauf- und -untergang sind zusammen länger als die Lichtdauer.');
-        if (s.vpdMax < s.vpdMin + 0.1) e.push(nm + ': VPD Max muss mindestens 0,1 kPa über VPD Min liegen.');
+        if (s.vpdMax < s.vpdMin + 0.0999) e.push(nm + ': VPD Max muss mindestens 0,1 kPa über VPD Min liegen.');
+        if (s.vpdRampDays > 0) {
+          if (!(s.vpdMinStart >= 0.0999 && s.vpdMaxStart <= 3 && s.vpdMaxStart >= s.vpdMinStart + 0.0999)) e.push(nm + ': Start VPD Max muss mindestens 0,1 kPa über Start VPD Min liegen.');
+          if (s.vpdRampDays > rampMax(s)) e.push(nm + ': Die VPD-Rampe darf höchstens ' + rampMax(s) + ' Tage dauern (Phasenlänge).');
+        }
         if (s.fanExhaustMin > s.fanExhaustMax) e.push(nm + ': Abluft Min darf nicht größer als Max sein.');
       });
       L.html('phErr', e.length ? L.icon('alert') + '<div>' + e.map(esc).join('<br>') + '</div>' : '');
@@ -330,6 +354,21 @@
       if (s.grow && s.grow.started) { $('phProfi').checked = profi; L.toast('Der Profi-Modus kann nur ohne laufenden Grow gewechselt werden.', 'warn'); return; }
       profi = $('phProfi').checked; renderPhase(); phUpd();
     });
+    $('phRamp').addEventListener('change', () => {
+      if (!PH) return;
+      const st = PH[sel].settings;
+      if ($('phRamp').checked) {
+        if (!(st.vpdMinStart > 0 && st.vpdMaxStart > st.vpdMinStart)) {
+          const pv = sel > 0 ? PH[sel - 1].settings : { vpdMin: st.vpdMin - 0.1, vpdMax: st.vpdMax - 0.1 };
+          st.vpdMinStart = r2(Math.max(0.1, pv.vpdMin)); st.vpdMaxStart = r2(Math.max(st.vpdMinStart + 0.1, pv.vpdMax));
+        }
+        st.vpdRampDays = Math.min(14, rampMax(st));
+      } else {
+        const o = JSON.parse(snapPh)[0][sel].settings;
+        st.vpdRampDays = 0; st.vpdMinStart = o.vpdMinStart; st.vpdMaxStart = o.vpdMaxStart;
+      }
+      renderPhase(); phUpd();
+    });
     $$('#profiBlock input[data-k]').forEach((el) => {
       el.addEventListener('input', () => { const v = parseFloat(el.value); if (PH && !isNaN(v)) { PH[sel].settings[el.dataset.k] = v; phUpd(); } });
       el.addEventListener('change', () => {
@@ -338,9 +377,12 @@
         if (isNaN(v)) { renderPhase(); return; }
         st[k] = v;
         if (k === 'dayStart' || k === 'dayEnd') cascade(sel, k);
-        if ((k === 'vpdMin' || k === 'vpdMax') && st.vpdMax < st.vpdMin + 0.1) {
-          if (k === 'vpdMax') { st.vpdMin = r2(Math.max(0.1, st.vpdMax - 0.1)); st.vpdMax = r2(Math.max(st.vpdMax, st.vpdMin + 0.1)); L.toast('VPD Min auf ' + n(st.vpdMin, 2) + ' kPa angepasst (mind. 0,1 kPa Abstand).', 'info'); }
-          else { st.vpdMax = r2(Math.min(3, st.vpdMin + 0.1)); L.toast('VPD Max auf ' + n(st.vpdMax, 2) + ' kPa angepasst (mind. 0,1 kPa Abstand).', 'info'); }
+        if (/^vpdM/.test(k)) {
+          const x = k.endsWith('Start') ? 'Start' : '', lo = 'vpdMin' + x, hi = 'vpdMax' + x, t = (x ? 'Start ' : '') + 'VPD ';
+          if (st[hi] < st[lo] + 0.0999) {
+            if (k === hi) { st[lo] = r2(Math.max(0.1, st[hi] - 0.1)); st[hi] = r2(Math.max(st[hi], st[lo] + 0.1)); L.toast(t + 'Min auf ' + n(st[lo], 2) + ' kPa angepasst (mind. 0,1 kPa Abstand).', 'info'); }
+            else { st[hi] = r2(Math.min(3, st[lo] + 0.1)); L.toast(t + 'Max auf ' + n(st[hi], 2) + ' kPa angepasst (mind. 0,1 kPa Abstand).', 'info'); }
+          }
         }
         if ((k === 'fanExhaustMin' || k === 'fanExhaustMax') && st.fanExhaustMin > st.fanExhaustMax) {
           if (k === 'fanExhaustMax') st.fanExhaustMin = st.fanExhaustMax; else st.fanExhaustMax = st.fanExhaustMin;

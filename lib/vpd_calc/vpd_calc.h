@@ -94,7 +94,8 @@ namespace vpd_calc
      * und den thermischen Gradienten zwischen Sensor und Pflanzenspitze.
      *
      * @param pLed01       LED-Dimmfaktor (0.0 = aus, 1.0 = Vollleistung)
-     * @param deltaH_cm    Höhendifferenz Canopy minus Sensor in cm (positiv = Canopy höher als Sensor)
+     * @param deltaH_cm    Höhendifferenz Canopy minus Sensor in cm (positiv = Canopy höher als Sensor).
+     *                     Der Höhen-Gradient wird mit pLed01 skaliert (LED aus -> kein Gradient).
      * @param f3Pct        Umluft-Lüfter-Leistung in % (0–100). Bestimmt die Transpirationskühlung:
      *                     0% → minimale Kühlung, 100% → maximale Kühlung.
      * @param relHumidity  Relative Luftfeuchtigkeit in % (0–100). Reduziert die Transpirationskühlung
@@ -114,5 +115,30 @@ namespace vpd_calc
      * @return             Leaf-VPD in kPa (>= 0)
      */
     double computeLeafVpd(double tAir, double relHumidity, float tLeafOffset);
+
+    // --- VPD-Rampe innerhalb einer Phase ---
+
+    /** VPD-Zielband (kPa). */
+    struct VpdBand
+    {
+        float min;
+        float max;
+    };
+
+    /**
+     * Liefert das VPD-Zielband für einen Tag innerhalb einer Phase, wenn das Ziel
+     * vom Phasenbeginn an über rampDays Tage vom Start- zum Zielband angehoben wird
+     * (analog zur LED-Rampe). Danach gilt das Zielband bis zum Phasenende.
+     *
+     * Ohne gültige Rampe (rampDays <= 0, Startwerte <= 0 oder NaN) wird unverändert
+     * das Zielband zurückgegeben -> abwärtskompatibel zu Phasen ohne Rampe.
+     *
+     * @param startMin/startMax  Band am ersten Tag der Phase
+     * @param endMin/endMax      Band nach Ablauf der Rampe (bisheriges vpdMin/vpdMax)
+     * @param daysIntoPhase      Tage seit Phasenbeginn (0 = erster Tag)
+     * @param rampDays           Dauer der Rampe in Tagen (0 = keine Rampe)
+     */
+    VpdBand rampVpdBand(float startMin, float startMax, float endMin, float endMax,
+                        int daysIntoPhase, int rampDays);
 } // namespace vpd_calc
 

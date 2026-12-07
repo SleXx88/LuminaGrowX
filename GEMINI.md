@@ -8,8 +8,9 @@
 
 ## 2. Grow Process & Profi-Modus
 Das System unterstützt zwei Arten der Prozesssteuerung:
-- **JSON-Ablauf:** Automatisierung via `/littlefs/grow_ablauf.json`. Werte für LED, VPD und Abstand werden linear zwischen Phasen-Tagen interpoliert.
-- **Profi-Modus (NEU):** Vollständige manuelle Übersteuerung der JSON-Logik. Erlaubt die Konfiguration von 13 Rampen-Parametern (z.B. `ledStart/End`, `distStart/End`, `dayStart/End`) pro Phase direkt im UI.
+- **JSON-Ablauf:** Automatisierung via `/littlefs/grow_ablauf.json`. Werte für LED und Abstand werden linear zwischen Phasen-Tagen interpoliert.
+- **Profi-Modus (NEU):** Vollständige manuelle Übersteuerung der JSON-Logik. Erlaubt die Konfiguration von 16 Parametern (z.B. `ledStart/End`, `distStart/End`, `dayStart/End`) pro Phase direkt im UI.
+- **VPD-Rampe (optional, beide Modi):** `vpdMinStart/vpdMaxStart` → `vpdMin/vpdMax` über `vpdRampDays` ab Phasenbeginn (`vpd_calc::rampVpdBand`), 0 Tage = aus. Im Profi-Modus endet sie spätestens mit der Phase (UI und API begrenzen). `PhaseModeSettings` nur am Ende erweitern, da der NVS-Blob über das Präfix migriert wird.
 - **Kaskadierung:** Das UI verknüpft Phasen-Tage lückenlos. Änderungen an `dayEnd` verschieben nachfolgende Phasen; `dayStart` korrigiert vorherige Phasen.
 - **Auto-Annäherung:** Jede Änderung (Grow-Start, Alterskorrektur, Profi-Modus Toggle, Tür zu) triggert eine sofortige LED-Abstandsregelung.
 
