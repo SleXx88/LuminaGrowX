@@ -4,6 +4,7 @@ Ab Version V0.5 unterstützt die Web-UI Updates über ein TAR-Paket:
 
 - Firmware-Update (optional): Datei `firmware.bin` im Paket wird als Sketch geflasht.
 - Web-Assets-Update: Alle Dateien unter `www/` im Paket werden selektiv nach LittleFS kopiert (z. B. `www/index.html` -> `/index.html`).
+  `tools/make_tar.ps1` legt HTML/CSS/JS/MD gzip-komprimiert ab (`www/index.html.gz`); beim Entpacken wird die jeweils andere Variante (`/index.html` bzw. `/index.html.gz`) entfernt, damit nie eine veraltete Datei ausgeliefert wird.
 - Konfiguration unter `/cfg` bleibt unberührt.
 
 TAR-Paket erstellen (Beispiel):

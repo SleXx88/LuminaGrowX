@@ -30,11 +30,17 @@ Das System unterstützt zwei Arten der Prozesssteuerung:
 - **Tür-Maßnahmen:** Konfigurierbare Aktionen (Pause, Arbeitslicht, Pumpe AUS, Panel Lift).
 
 ## 5. Interaction & UI Guidelines
-- **Sprache:** Code-Kommentare immer auf Deutsch.
-- **UI-Stabilität:** `profiUserChange` und `growDayUserChange` Flags verhindern das Überschreiten lokaler Eingaben durch Hintergrund-Updates.
-- **Licht-Zeitplan:** Nur Startzeit (`Licht AN`) wird gewählt; Endzeit wird basierend auf `lightHours` automatisch berechnet und dezent angezeigt.
-- **Icons:** Blaues Glühbirnen-Symbol (`msg`) für informative Grow-Nachrichten statt rotem Warn-Icon.
-- **CSS:** `.warn-button` Klasse für orangefarbene Status-Buttons (Regelung pausiert).
+- **Sprache:** Code-Kommentare und UI-Texte immer auf Deutsch.
+- **Seiten:** `/` Übersicht (Live + Start/Stopp Grow/Trocknung), `/grow` (Pflanze & Topf, Licht & Phasen/Profi, Tür-Aktionen, Silent, Trocknungs-Parameter), `/settings` (WLAN, MQTT, Benachrichtigung, Uhrzeit, Hardware inkl. LC-Filter/Gehäuse/ToF/Vernebler, Logs, Wartung), `/info` (System/Diagnose), `/update`, `/setup` (Assistent).
+- **Gemeinsame Basis:** `data/app.css` (Design-System, Dark/Light) und `data/app.js` (`window.LGX`: Kopf/Navigation, Live-Status per WebSocket mit Polling-Rückfall, `api/post/run`, `toast`, `modal/confirm`, `validate`, `track`, `chart`). Jede Seite definiert nur `window.pageInit`. Keine externen Abhängigkeiten (muss im AP-Modus offline laufen).
+- **Eingaben:** Grenzen stehen als `min/max/step` im HTML (±-Tasten über `data-step`), Querprüfungen über `el._check`. `LGX.track(card, saveBtn)` aktiviert Speichern nur bei Änderungen, warnt beim Verlassen und verhindert, dass Live-Updates Eingaben überschreiben (ersetzt die früheren `*UserChange`-Flags). Destruktive Aktionen immer über `LGX.confirm`.
+- **Licht-Zeitplan:** Nur Startzeit (`Licht AN`) wird gewählt; Endzeit = Start + `lightHours` (Profi) bzw. Lichtdauer aus `/grow_ablauf.json` (Standard-Ablauf).
+- **Icons:** Glühbirnen-Symbol (`msg`) in Info-Farbe für Grow-Nachrichten statt Warn-Icon.
+
+### Auslieferung (ESP32-ressourcenschonend)
+- Web-Assets werden beim Bauen gzip-komprimiert: `tools/pio_web_gzip.py` (buildfs/uploadfs) und `tools/make_tar.ps1` (OTA-Paket). Quellen bleiben unkomprimiert in `data/`.
+- Der Server liefert `<datei>.gz` mit ETag aus (304 bei unverändertem Inhalt). Liegen `x` und `x.gz` nebeneinander, entfernt die Firmware beim Start bzw. beim OTA-Entpacken die veraltete Variante.
+- Neue Seiten/Assets brauchen eine explizite Route in `WebCtrl::setupRoutes_()` (kein `serveStatic`, damit Logs/Konfig nicht öffentlich sind).
 
 ## 6. Update & Connectivity
 - **Internet-Probe:** Die Internetverbindung wird via Google-204 geprüft. Ein Statuswechsel zu "Offline" erfolgt erst nach 3 aufeinanderfolgenden Fehlversuchen (Timeout 3s), um WLAN-Jitter zu filtern.

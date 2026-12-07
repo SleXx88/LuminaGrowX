@@ -1,1126 +1,488 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="de">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Lisa Pro – Einstellungen</title>
-  <link rel="stylesheet" href="/pico.min.css" />
-  <link rel="stylesheet" href="/custom.css" />
-  <style>
-    main.container { flex: 1; }
-    .content { padding: 1rem; }
-
-    /* TOP BAR */
-    header.hero.top-bar { display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 1rem; gap: 0.75rem; border-radius: 0 0 var(--radius) var(--radius); position: sticky; top: 0; z-index: 100; outline: none !important; box-shadow: none !important; border: none !important; -webkit-tap-highlight-color: transparent; }
-    .top-bar-brand { display: inline-flex; align-items: baseline; gap: 0.15rem; font-size: 1.15rem; font-weight: 800; letter-spacing: 0.04em; white-space: nowrap; flex-shrink: 0; }
-    .top-bar-title { font-size: 0.85rem; color: var(--text-dim); flex: 1; text-align: center; }
-    .top-bar-nav { display: none; gap: 0.5rem; align-items: center; flex-shrink: 0; }
-    .top-bar-nav a { font-size: 0.78rem; color: var(--text-dim); text-decoration: none; padding: 0.2rem 0.5rem; border-radius: var(--radius-pill); transition: color 0.15s, background 0.15s; }
-    .top-bar-nav a:hover { color: var(--text); background: var(--muted); }
-    .top-bar-nav a.active { color: var(--accent); }
-
-    /* BOTTOM NAV */
-    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 200; display: flex; justify-content: space-around; align-items: stretch; background: var(--glass-strong); border-top: 1px solid var(--border); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); padding-bottom: env(safe-area-inset-bottom); }
-    .bottom-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; padding: 0.55rem 0.25rem; font-size: 0.62rem; color: var(--text-dim); text-decoration: none; }
-    .bottom-nav-item.active { color: var(--accent); }
-    .bottom-nav-item svg { width: 18px; height: 18px; }
-
-    @media (max-width: 1023px) {
-      body { padding-bottom: 96px; padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
-      header.hero.top-bar { border-radius: 0; margin: -1rem -1rem 0; width: calc(100% + 2rem); }
-    }
-
-    /* SETTINGS SECTION TITLES */
-    .settings-section-title { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); margin: 1.25rem 0 0.6rem; padding-bottom: 0.35rem; border-bottom: 1px solid var(--border); }
-    .settings-section-title:first-child { margin-top: 0; }
-
-    /* ENTITY LIST */
-    .entity-list { font-size: 0.8rem; list-style: none; padding: 0; margin: 0; }
-    .entity-item { display: flex; flex-wrap: wrap; align-items: baseline; padding: 0.3rem 0.5rem; border-bottom: 1px solid rgba(255,255,255,0.05); gap: 0.25rem 0.5rem; }
-    .entity-item:last-child { border-bottom: none; }
-    .entity-comp { color: var(--accent); font-weight: bold; width: 90px; flex-shrink: 0; }
-    .entity-name { flex: 1; min-width: 120px; }
-    .entity-id { color: var(--text-dim); font-family: monospace; font-size: 0.7rem; }
-    .entity-full-id { display: block; width: 100%; font-family: monospace; font-size: 0.7rem; color: rgba(255,255,255,0.45); cursor: pointer; user-select: all; padding: 0.1rem 0.25rem; background: rgba(255,255,255,0.04); border-radius: 4px; margin-top: 0.15rem; }
-    .entity-full-id:hover { color: var(--accent); background: rgba(255,255,255,0.08); }
-
-    /* GRID */
-    .form-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; margin-bottom: 1rem; }
-    @media (min-width: 600px) { .form-grid { grid-template-columns: 1fr 1fr; } }
-
-    /* LOG CARDS */
-    .log-card { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 1rem; overflow: hidden; }
-    .log-card-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); }
-    .log-card-header strong { font-size: 0.9rem; }
-    .log-card-header button { font-size: 0.75rem !important; padding: 0.3rem 0.65rem !important; margin: 0 !important; }
-    .log-card-meta { font-size: 0.72rem; color: var(--text-dim); margin-left: 0.5rem; }
-    .log-table-wrap { overflow-x: auto; }
-    .log-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-    .log-table th { text-align: left; padding: 0.4rem 1rem; font-size: 0.72rem; font-weight: 600; color: var(--text-dim); border-bottom: 1px solid var(--border); background: rgba(255,255,255,0.02); }
-    .log-table td { padding: 0.35rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.04); }
-    .log-table tr:last-child td { border-bottom: none; }
-    .log-empty { padding: 1rem; color: var(--text-dim); font-size: 0.85rem; }
-
-    /* TAB SYSTEM */
-    .settings-layout { display: flex; flex-direction: column; gap: 1rem; }
-    .settings-tab-bar { display: flex; gap: 0; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
-    .settings-tab-bar::-webkit-scrollbar { display: none; }
-    .stab-btn { background: transparent !important; border: none !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important; padding: 0.5rem 1rem !important; font-size: 0.8rem !important; color: var(--text-dim) !important; font-weight: 600 !important; white-space: nowrap; margin-bottom: -1px; cursor: pointer; display: flex; align-items: center; gap: 0.4rem; outline: none !important; box-shadow: none !important; }
-    .stab-btn.active { color: var(--accent) !important; border-bottom-color: var(--accent) !important; }
-    .settings-panel { display: none; }
-    .settings-panel.active { display: block; }
-
-    @media (min-width: 1024px) {
-      main.container { max-width: 98% !important; width: 98% !important; margin: 1rem auto !important; }
-      header.hero.top-bar { position: relative; border-radius: var(--radius); }
-      .top-bar-nav { display: flex; }
-      .bottom-nav { display: none; }
-      .settings-layout { flex-direction: row; align-items: flex-start; gap: 1.5rem; }
-      .settings-tab-bar { flex-direction: column; border-bottom: none; border-right: 1px solid var(--border); min-width: 160px; padding: 0.25rem 0; overflow-x: visible; position: sticky; top: 72px; }
-      .stab-btn { border-bottom: none !important; border-left: 2px solid transparent !important; border-right: none !important; padding: 0.55rem 1rem !important; justify-content: flex-start; margin-bottom: 0; margin-right: -1px; width: 100%; }
-      .stab-btn.active { border-left-color: var(--accent) !important; background: var(--muted) !important; border-bottom: none !important; }
-      .settings-content { flex: 1; min-width: 0; }
-      .settings-panel.active { display: block; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1210">
+<title>Einstellungen · LisaPro</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233fbf68'/%3E%3Cpath d='M16 26v-9m0 0c0-5 3-8 8-8 0 5-3 8-8 8zm0-1c0-4-2.5-6.5-7-6.5 0 4 2.5 6.5 7 6.5z' fill='none' stroke='%2305200e' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>try{document.documentElement.dataset.theme=localStorage.lgxTheme||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
 </head>
-<body>
-  <main class="container" style="margin-top: 1rem; flex: 1; display: flex; flex-direction: column; gap: 1rem;">
-    <header class="hero top-bar">
-      <div class="top-bar-brand"><span class="brand-word">LISA</span><span class="brand-pro">PRO</span></div>
-      <span class="top-bar-title">Einstellungen</span>
-      <nav class="top-bar-nav">
-        <a href="/">Dashboard</a><a href="/info">Info</a>
-        <a href="/settings" class="active">Einstellungen</a>
-        <a href="/update">Update</a>
-      </nav>
-    </header>
-
-    <article>
-      <div class="settings-layout">
-        <!-- Tab Bar (mobile: horizontal top; desktop: vertical sidebar) -->
-        <nav class="settings-tab-bar">
-          <button class="stab-btn active" data-tab="netz">
-            <svg style="width:15px;height:15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
-            Netzwerk
-          </button>
-          <button class="stab-btn" data-tab="notify">
-            <svg style="width:15px;height:15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-            Benachrichtigungen
-          </button>
-          <button class="stab-btn" data-tab="mqtt">
-            <svg style="width:15px;height:15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.18 2 2 0 0 1 3.6 1h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.6a16 16 0 0 0 6 6l.91-.91a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 21.5 16h.42"/></svg>
-            MQTT
-          </button>
-          <button class="stab-btn" data-tab="system">
-            <svg style="width:15px;height:15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-            System
-          </button>
-          <button class="stab-btn" data-tab="hardware">
-            <svg style="width:15px;height:15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3"/><path d="M15 1v3"/><path d="M9 20v3"/><path d="M15 20v3"/><path d="M20 9h3"/><path d="M20 14h3"/><path d="M1 9h3"/><path d="M1 14h3"/></svg>
-            Hardware
-          </button>
-          <button class="stab-btn" data-tab="logs">
-            <svg style="width:15px;height:15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-            Logs
-          </button>
-        </nav>
-
-        <!-- Tab Content -->
-        <div class="settings-content">
-
-          <!-- TAB 1: Netzwerk -->
-          <div class="settings-panel active" id="spanel-netz">
-            <h3 class="settings-section-title">Gerätename</h3>
-            <div class="instruction" style="margin-bottom: 0.75rem;">
-              Wird im Dashboard, in Benachrichtigungen und als Name in deinem Router (mDNS, z.B. <code>http://LisaPro.local</code>, je nach Router auch <code>.fritz.box</code> oder <code>.speedport.ip</code>) verwendet.<br>
-              <strong>Reboot</strong> erforderlich. Keine Leerzeichen, max. 15 Zeichen.
-            </div>
-            <div style="display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap;">
-              <div style="flex: 1; min-width: 180px;">
-                <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">Anzeigename / Hostname</label>
-                <input id="deviceName" name="name" maxlength="15" placeholder="z.B. Box1" style="margin:0; width:100%;" />
-              </div>
-              <button type="button" id="btnNameSave" class="primary" style="margin:0;">Speichern & Neustarten</button>
-            </div>
-
-            <h3 class="settings-section-title">
-              WLAN
-              <span id="wifiStatusBadge" class="mono" style="font-size: 0.65rem; padding: 0.1rem 0.4rem; border-radius: 8px; margin-left: 0.5rem; vertical-align: middle; background: rgba(255,255,255,0.1); color: var(--text-dim);">Unbekannt</span>
-              <span id="wifiIpBadge" class="mono" style="font-size: 0.65rem; padding: 0.1rem 0.4rem; border-radius: 8px; margin-left: 0.25rem; vertical-align: middle; background: rgba(255,255,255,0.1); color: var(--text-dim);">0.0.0.0</span>
-            </h3>
-            <div style="display: flex; gap: 0.5rem; align-items: flex-end; margin-bottom: 1rem; flex-wrap: wrap;">
-              <div style="flex: 1; min-width: 180px;">
-                <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">Netzwerk (SSID)</label>
-                <div style="display:flex; gap:0.5rem;">
-                  <select id="wifiSSID" name="ssid" style="flex:1; margin:0; min-width:0;">
-                    <option value="" disabled selected>Suche Netzwerke...</option>
-                  </select>
-                  <input id="ssidManual" placeholder="Manuelle SSID" class="hidden" style="flex:1; margin:0; min-width:0;" />
-                </div>
-              </div>
-              <button type="button" id="btnScan" style="margin:0;">WLAN Scan</button>
-            </div>
-            <div class="form-grid">
-              <div>
-                <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">Passwort</label>
-                <input id="pass" name="pass" type="password" placeholder="********" style="margin:0;" />
-              </div>
-              <div style="display: flex; align-items: center; padding-top: 1.25rem;">
-                <label style="margin:0;"><input type="checkbox" id="showPass" /> Passwort anzeigen</label>
-              </div>
-            </div>
-            <div style="margin: 1rem 0;">
-              <label><input type="checkbox" id="useStatic" name="useStatic" role="switch" /> Statische IP-Adresse verwenden</label>
-            </div>
-            <div id="staticBlock" class="config-block hidden" style="border-left: 3px solid var(--accent);">
-              <div class="form-grid">
-                <div>
-                  <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">IP-Adresse</label>
-                  <input id="ip" name="ip" placeholder="192.168.1.50" style="margin:0;" />
-                </div>
-                <div>
-                  <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">Subnetzmaske</label>
-                  <input id="mask" name="mask" placeholder="255.255.255.0" style="margin:0;" />
-                </div>
-                <div>
-                  <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">Gateway</label>
-                  <input id="gw" name="gw" placeholder="192.168.1.1" style="margin:0;" />
-                </div>
-                <div>
-                  <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">DNS (optional)</label>
-                  <input id="dns" name="dns" placeholder="1.1.1.1" style="margin:0;" />
-                </div>
-              </div>
-            </div>
-            <div style="display:flex; justify-content:flex-end; margin-top: 1rem;">
-              <button type="button" id="btnNetSave" class="primary">Speichern & Neustarten</button>
-            </div>
-          </div>
-
-          <!-- TAB 2: Benachrichtigungen -->
-          <div class="settings-panel" id="spanel-notify">
-            <h3 class="settings-section-title">WhatsApp / CallMeBot</h3>
-            <div style="margin-bottom: 1rem;">
-              <label style="opacity: 0.6; cursor: not-allowed;">
-                <input type="checkbox" id="notifyEnabled" role="switch" disabled />
-                WhatsApp Benachrichtigungen (CallMeBot) <small><i>– Demnächst verfügbar</i></small>
-              </label>
-            </div>
-            <div id="notifyBlock" class="config-block hidden" style="border-left: 3px solid var(--ok);">
-              <div class="form-grid">
-                <div>
-                  <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">Telefonnummer (+49...)</label>
-                  <input id="notifyPhone" placeholder="+49XXXXXXXXXX" style="margin:0;" />
-                </div>
-                <div>
-                  <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">API-Key</label>
-                  <input id="notifyKey" placeholder="1234567" style="margin:0;" />
-                </div>
-              </div>
-              <div style="display:flex; gap:0.5rem; justify-content: flex-end; margin-top: 0.75rem;">
-                <button id="btnNotifyTest" type="button" class="outline">Test-Nachricht</button>
-                <button id="btnNotifySave" type="button" class="primary">Speichern</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- TAB 3: MQTT -->
-          <div class="settings-panel" id="spanel-mqtt">
-            <h3 class="settings-section-title">
-              MQTT &amp; Home Assistant
-              <span id="mqttStatusBadge" class="mono" style="font-size: 0.65rem; padding: 0.1rem 0.4rem; border-radius: 8px; margin-left: 0.5rem; vertical-align: middle; background: rgba(255,255,255,0.1); color: var(--text-dim);">Unbekannt</span>
-            </h3>
-            <div style="margin-bottom: 1rem;">
-              <label><input type="checkbox" id="mqttEnabled" role="switch" /> MQTT aktivieren</label>
-            </div>
-            <div id="mqttBlock" class="config-block hidden" style="border-left: 3px solid #3b82f6;">
-              <div class="form-grid">
-                <div>
-                  <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">Broker (IP/Host)</label>
-                  <input id="mqttServer" placeholder="192.168.1.10" style="margin:0;" />
-                </div>
-                <div>
-                  <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">Port</label>
-                  <input id="mqttPort" type="number" placeholder="1883" value="1883" style="margin:0;" />
-                </div>
-                <div>
-                  <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">Benutzer</label>
-                  <input id="mqttUser" placeholder="optional" style="margin:0;" />
-                </div>
-                <div>
-                  <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">Passwort</label>
-                  <input id="mqttPass" type="password" placeholder="optional" style="margin:0;" />
-                </div>
-              </div>
-              <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.75rem;">
-                <button type="button" class="outline" onclick="$('dlgMqttEntities').showModal()">Entitäten Übersicht</button>
-                <button id="btnMqttSave" type="button" class="primary">Speichern</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- TAB 4: System -->
-          <div class="settings-panel" id="spanel-system">
-
-            <h3 class="settings-section-title">Datum und Uhrzeit</h3>
-            <div class="config-block" style="border-left: 3px solid var(--accent);">
-              <div style="margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                <span style="font-size: 0.8rem; color: var(--text-dim);">Aktuelle RTC-Zeit:</span>
-                <span id="rtcCurrentTime" style="font-family: monospace; font-size: 0.9rem; background: rgba(255,255,255,0.06); padding: 0.2rem 0.6rem; border-radius: var(--radius);">Lade…</span>
-                <button type="button" id="btnRtcRefresh" class="outline" style="font-size: 0.72rem !important; padding: 0.2rem 0.55rem !important; margin: 0 !important;">↻</button>
-              </div>
-
-              <!-- Automatisch per NTP -->
-              <p style="font-size: 0.82rem; margin-bottom: 0.4rem; font-weight: 600;">Automatisch über Zeitserver (NTP)</p>
-              <p style="font-size: 0.8rem; color: var(--text-dim); margin-bottom: 0.65rem;">Synchronisiert die RTC-Uhr mit der lokalen Zeit über das Internet. Erfordert aktive WLAN-Verbindung.</p>
-              <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem;">
-                <button type="button" id="btnRtcNtp" class="primary" style="margin: 0;">Zeit per NTP setzen</button>
-                <span id="rtcNtpStatus" style="font-size: 0.78rem; color: var(--text-dim);"></span>
-              </div>
-
-              <!-- Manuell -->
-              <p style="font-size: 0.82rem; margin-bottom: 0.4rem; font-weight: 600;">Manuell einstellen</p>
-              <p style="font-size: 0.8rem; color: var(--text-dim); margin-bottom: 0.65rem;">Datum und Uhrzeit direkt eingeben (lokale Zeit, z.B. MEZ / MESZ).</p>
-              <div style="display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap;">
-                <div style="flex: 1; min-width: 180px;">
-                  <label style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.2rem; display:block;">Datum &amp; Uhrzeit</label>
-                  <input type="datetime-local" id="rtcManualInput" style="margin: 0; width: 100%;" />
-                </div>
-                <button type="button" id="btnRtcManual" class="outline" style="margin: 0;">Manuell setzen</button>
-                <span id="rtcManualStatus" style="font-size: 0.78rem; color: var(--text-dim); align-self: center;"></span>
-              </div>
-            </div>
-
-            <h3 class="settings-section-title">Einrichtung</h3>
-            <div class="config-block" style="border-left: 3px solid var(--accent);">
-              <p style="margin-bottom: 0.75rem;">Starte den <strong>Inbetriebnahme Assistenten</strong> neu, um die Growbox in einem neuen WLAN anzumelden oder Hardware-Komponenten (ToF-Abstand, RTC-Uhrzeit) erneut zu kalibrieren.</p>
-              <p style="font-size: 0.85rem; color: var(--text-dim); margin-bottom: 1rem;">Das Gerät startet neu und öffnet ein eigenes WLAN-Netzwerk. Deine Grow-Daten bleiben erhalten.</p>
-              <div style="display: flex; justify-content: center;">
-                <button id="btnSetup" type="button" class="outline secondary">Inbetriebnahme Assistent starten</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- TAB 5: Hardware -->
-          <div class="settings-panel" id="spanel-hardware">
-
-            <h3 class="settings-section-title">Abstandskorrektur (ToF)</h3>
-            <div class="config-block">
-              <p style="font-size:0.82rem; color:var(--text-dim); margin:0 0 0.5rem 0;">
-                <strong>Optional.</strong> Der ~25°-Öffnungswinkel des ToF-Sensors kann bei größeren Abständen zu
-                Überschätzungen führen, weil Blätter auf verschiedenen Tiefen reflektieren.
-                Mit einem Skalierungsfaktor K&nbsp;=&nbsp;tatsächlich&nbsp;/&nbsp;gemessen lässt sich das grob kompensieren.
-              </p>
-              <div style="background:rgba(255,200,0,0.08); border-left:3px solid #ca8a04; border-radius:6px; padding:0.5rem 0.75rem; font-size:0.78rem; color:var(--text-dim); margin-bottom:0.75rem;">
-                <strong style="color:#ca8a04;">Hinweis:</strong> Dies ist eine <em>Näherungskorrektur</em>. Je nach Wachstumsphase
-                und Blattwerk-Dichte kann der tatsächliche Fehler variieren – die Kalibrierung in der Blüte gilt nicht
-                zwingend für den Keimling.<br>
-                <strong>Wichtig:</strong> Kalibriere nur bei <strong>pausiertem Grow</strong>, wenn die LED auf der <strong>Sollposition</strong> steht
-                (ToF&nbsp;≈&nbsp;260&thinsp;mm zur Pflanze = LED 270&thinsp;mm). Eine Kalibrierung in einer anderen Höhe gilt nicht für den Betriebsabstand
-                und führt zu falschen Ergebnissen.<br>
-                Aktueller Faktor: <strong id="tofScaleVal">–</strong>
-                <span id="tofScaleGrowWarn" style="display:none; margin-left:0.5rem; color:#ef4444;">&mdash; Grow aktiv, Änderung nicht empfohlen</span>
-              </div>
-              <div id="tofPanelLiftWarn" style="display:none; background:rgba(239,68,68,0.08); border-left:3px solid #ef4444; border-radius:6px; padding:0.5rem 0.75rem; font-size:0.78rem; color:var(--text-dim); margin-bottom:0.5rem;">
-                <strong style="color:#ef4444;">Panel angehoben!</strong>
-                Der Sensor befindet sich aktuell 10&thinsp;cm h&ouml;her als die Betriebsposition &ndash; eine Kalibrierung in dieser Lage w&auml;re ungenau.
-                Vorgehen: <strong>1.</strong> T&uuml;r schlie&szlig;en (LED f&auml;hrt automatisch zur&uuml;ck auf Sollposition).
-                <strong>2.</strong> Tür-Aktion &bdquo;Panel anheben&ldquo; unter <em>Einstellungen &rarr; T&uuml;r-Aktionen</em> deaktivieren.
-                <strong>3.</strong> T&uuml;r erneut &ouml;ffnen (LED bleibt jetzt auf Sollposition).
-                <strong>4.</strong> Abstand messen und hier kalibrieren.
-              </div>
-              <div style="display:grid; gap:0.5rem;">
-                <div class="input-row">
-                  <label>Angezeigter ToF-Abstand (mm)</label>
-                  <input type="number" id="tofScaleMeasured" min="50" max="1000" placeholder="z.B. 260" style="width:9rem; min-width:9rem; box-sizing:border-box;">
-                  <span class="unit">mm</span>
-                </div>
-                <div class="input-row">
-                  <label>Tatsächlicher Abstand (mm)</label>
-                  <input type="number" id="tofScaleActual" min="50" max="1000" placeholder="z.B. 210" style="width:9rem; min-width:9rem; box-sizing:border-box;">
-                  <span class="unit">mm</span>
-                </div>
-                <div style="display:flex; gap:0.5rem; align-items:center; justify-content:flex-end; flex-wrap:wrap;">
-                  <span id="tofScaleMsg" style="font-size:0.8rem; color:var(--text-dim);"></span>
-                  <button id="btnTofScale" type="button" class="primary">Berechnen &amp; Speichern</button>
-                </div>
-              </div>
-            </div>
-
-            <h3 class="settings-section-title">Vernebler (Luftbefeuchter)</h3>
-            <div class="config-block" style="border-left: 3px solid #a78bfa;">
-              <div style="margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.75rem;">
-                <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
-                  <input type="checkbox" id="nebEnabled" role="switch" style="margin:0;" />
-                  <span style="font-size: 0.9rem;">Vernebler aktivieren</span>
-                </label>
-              </div>
-              <div id="nebBlock" style="display:none; border-top: 1px solid var(--border); padding-top: 0.75rem; margin-top: 0.25rem; margin-bottom: 0.75rem;">
-                <div style="display: grid; gap: 0.75rem;">
-                  <div class="input-row">
-                    <label>Wartezeit (Minuten)</label>
-                    <input type="number" id="nebDelayMin" min="1" max="60" value="5" style="width:5rem;" />
-                    <span class="unit">min</span>
-                  </div>
-                  <div style="font-size:0.78rem; color:var(--text-dim); margin-top:-0.5rem;">Wie lange VPD den Sollbereich überschritten haben muss, bevor der Vernebler aktiviert wird.</div>
-                  <div class="input-row">
-                    <label>Mindest-Einschaltdauer</label>
-                    <input type="number" id="nebMinOnS" min="5" max="300" value="30" style="width:5rem;" />
-                    <span class="unit">s</span>
-                  </div>
-                  <div class="input-row">
-                    <label>Abkühlzeit nach Abschalten</label>
-                    <input type="number" id="nebCooldownS" min="10" max="600" value="120" style="width:5rem;" />
-                    <span class="unit">s</span>
-                  </div>
-                </div>
-              </div>
-              <div style="display:flex; justify-content:flex-end;">
-                <button id="btnNebSave" type="button" class="primary">Speichern</button>
-              </div>
-            </div>
-
-          </div>
-
-          <!-- TAB 6: Logs -->
-          <div class="settings-panel" id="spanel-logs">
-
-            <!-- Log-Karte: Grow-Daten -->
-            <div class="log-card">
-              <div class="log-card-header">
-                <div>
-                  <strong>Grow-Daten Log</strong>
-                  <span class="log-card-meta" id="logGrowMeta">Lade…</span>
-                </div>
-                <div style="display:flex; gap:0.5rem;">
-                  <button type="button" class="outline" id="btnLogGrowDownload" title="Als CSV herunterladen">
-                    <svg style="width:14px;height:14px;vertical-align:middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    Download (.csv)
-                  </button>
-                  <button type="button" class="outline secondary" id="btnLogGrowDelete" title="Log löschen">
-                    <svg style="width:14px;height:14px;vertical-align:middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
-                    Löschen
-                  </button>
-                </div>
-              </div>
-              <div style="padding:0.75rem 1rem; font-size:0.82rem; color:var(--text-dim); border-bottom:1px solid var(--border);">
-                Alle 10 Minuten sowie bei Ereignissen (Grow-Start/-Stop, Tür, Beschnitt) werden Klima-, Aktuator- und Pflanzendaten als CSV gespeichert.<br>
-                Die Datei kann direkt mit <strong>Excel</strong> geöffnet werden (Trennzeichen: Semikolon).<br>
-                <strong>Spalten:</strong> Datum, Zeit, Grow-Tag, Phase, Sorte, Temp, RH, Leaf-VPD, Air-VPD, Blatt-Offset, Taupunkt, Temp außen, RH außen, LED, Abluft 1, Abluft 2, Umluft, Pflanzenhöhe, Höhe roh, Canopy-Höhe, LED-Abstand, Stepper, Topf, Substrat, Tür, Ereignis
-              </div>
-              <div id="logGrowInfo" style="padding:0.6rem 1rem; display:flex; gap:1.5rem; flex-wrap:wrap; font-size:0.8rem;">
-                <span>Einträge: <strong id="logGrowEntries">–</strong></span>
-                <span>Dateigröße: <strong id="logGrowSize">–</strong></span>
-                <span>Max: <strong id="logGrowMax">–</strong></span>
-              </div>
-            </div>
-
-            <!-- Log-Karte: Diagnose -->
-            <div class="log-card">
-              <div class="log-card-header">
-                <div>
-                  <strong>Diagnose-Log</strong>
-                  <span class="log-card-meta" id="logDiagMeta">Lade…</span>
-                </div>
-                <div style="display:flex; gap:0.5rem;">
-                  <button type="button" class="outline" id="btnLogDiagDownload" title="Als CSV herunterladen">
-                    <svg style="width:14px;height:14px;vertical-align:middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    Download (.csv)
-                  </button>
-                  <button type="button" class="outline secondary" id="btnLogDiagDelete" title="Log löschen">
-                    <svg style="width:14px;height:14px;vertical-align:middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
-                    Löschen
-                  </button>
-                </div>
-              </div>
-              <div style="padding:0.75rem 1rem; font-size:0.82rem; color:var(--text-dim); border-bottom:1px solid var(--border);">
-                Protokolliert jedes Ein-/Ausschalten des Motortreibers (mit Grund, Dauer und gefahrener Strecke), alle Fahrbefehle, Referenzfahrten, DIAG-Pin-Alarme, Lüfter- und LED-Schaltvorgänge, Tür, Trocknungszustände und jeden Neustart mit Grund.<br>
-                Jedes Ereignis erscheint auch in Home Assistant als <strong>„Diagnose-Ereignis“</strong> (Verlauf/Logbuch).<br>
-                <strong>Spalten:</strong> Datum, Zeit, Uptime (s), Task, Kategorie, Ereignis
-              </div>
-              <div style="padding:0.6rem 1rem; display:flex; gap:1.5rem; flex-wrap:wrap; font-size:0.8rem;">
-                <span>Einträge: <strong id="logDiagEntries">–</strong></span>
-                <span>Dateigröße: <strong id="logDiagSize">–</strong></span>
-                <span>Max: <strong id="logDiagMax">–</strong></span>
-                <span>Letzter Neustart: <strong id="logDiagReset">–</strong></span>
-                <span>Motor-Einschaltungen seit Boot: <strong id="logDiagMotorOn">–</strong></span>
-              </div>
-            </div>
-
-            <!-- Weitere Log-Karten können hier ergänzt werden -->
-
-          </div>
-
-        </div><!-- /.settings-content -->
-      </div><!-- /.settings-layout -->
-    </article>
-
-    <footer class="site" style="margin-bottom: 1.5rem;">
-      <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
-        <div>
-          <small style="display:block">&copy; 2026 Martin Teske – Alle Rechte vorbehalten.</small>
-          <small style="display:block"><strong>LuminaGrowX</strong> ist eine kostenlose Software von <a href="https://martinteske-blog.de" target="_blank">MartinTeske-Blog.de</a>, entwickelt für die <strong>LisaPro Growbox</strong>.</small>
-        </div>
-        <div style="text-align: right;">
-          <small style="display:block"><a href="#" onclick="event.preventDefault(); $('dlgLegal').showModal();">Lizenzen &amp; Rechtliches</a></small>
-          <small style="display:block"><span id="apInfo" class="mono"></span></small>
-        </div>
-      </div>
-    </footer>
-  </main>
-
-  <!-- Modal: Lizenzen & Rechtliches -->
-  <dialog id="dlgLegal">
-    <article style="max-width: 600px;">
-      <header><h3>Lizenzen &amp; Rechtliches</h3></header>
-      <div style="max-height: 60vh; overflow-y: auto; padding: 1rem; font-size: 0.85rem;">
-        <section style="margin-bottom: 1.5rem;">
-          <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">1. Software-Lizenz (LuminaGrowX)</h4>
-          <p>Diese Software ist geistiges Eigentum von <strong>Martin Teske</strong>. Dem Nutzer wird ein nicht-exklusives Recht eingeräumt, die Software ausschließlich für den Betrieb der <strong>LisaPro Growbox</strong> im privaten Rahmen zu nutzen.</p>
-          <p><strong>Wichtiger Hinweis:</strong> Die Software ist proprietär (Closed Source). Eine Offenlegung, Herausgabe oder Einsichtnahme in den Quellcode ist ausgeschlossen und erfolgt ausdrücklich auch nicht auf Anfrage. Jegliche Dekompilierung, Modifikation oder gewerbliche Weiterverbreitung ist untersagt.</p>
-        </section>
-        <section style="margin-bottom: 1.5rem;">
-          <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">2. Hinweis zum Produkt</h4>
-          <p>Bei der Growbox "LisaPro" handelt es sich um einen technischen Bausatz. Die LisaPro Growbox ist ein Produkt von <strong>MutualGarden.de</strong>. Da der Zusammenbau, die Verkabelung und die Inbetriebnahme durch den Kunden (Endnutzer) erfolgt, liegt die Verantwortung für die elektrische Sicherheit und die bauliche Integrität vollständig beim ausführenden Nutzer.</p>
-        </section>
-        <section style="margin-bottom: 1.5rem;">
-          <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">3. Haftungsausschluss</h4>
-          <div style="background: rgba(0,0,0,0.2); padding: 0.75rem; border-radius: 12px; border-left: 3px solid var(--accent);">
-            <strong>WICHTIG:</strong> Die Nutzung dieser Software erfolgt auf eigene Gefahr ("as is"). Der Software-Entwickler (Martin Teske) sowie der Kooperationspartner (MutualGarden) übernehmen keinerlei Haftung für:
-            <ul style="margin-top: 0.5rem; margin-bottom: 0;">
-              <li>Schäden durch unsachgemäßen Zusammenbau des Bausatzes.</li>
-              <li>Sach- oder Folgeschäden (z. B. Brände, Wasserschäden, elektrische Defekte), die durch Fehlfunktionen der Hardware resultieren könnten.</li>
-              <li>Ernteausfälle oder das Absterben von Pflanzen.</li>
-            </ul>
-          </div>
-        </section>
-        <section style="margin-bottom: 1.5rem;">
-          <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">4. Urheberrecht &amp; Marken</h4>
-          <p>Das Urheberrecht an der Steuerungs-Software liegt bei Martin Teske. Sämtliche Rechte am Gehäuse-Design sowie der Marke "LisaPro" liegen exklusiv bei <a href="https://mutualgarden.de" target="_blank">MutualGarden.de</a>.</p>
-        </section>
-        <section>
-          <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">Kontakt</h4>
-          <p>Bei Fragen zur Software nutzen Sie bitte das Kontaktformular unter:<br><a href="https://martinteske-blog.de/kontakt/" target="_blank">martinteske-blog.de/kontakt/</a></p>
-        </section>
-      </div>
-      <footer style="display:flex; justify-content:flex-end; padding: .75rem 1rem;">
-        <button onclick="$('dlgLegal').close()">Schließen</button>
-      </footer>
-    </article>
-  </dialog>
-
-  <!-- Modal: MQTT Entitäten -->
-  <dialog id="dlgMqttEntities">
-    <article style="max-width: 700px;">
-      <header><h3>Home Assistant Entitäten</h3></header>
-      <div class="content" style="max-height: 60vh; overflow-y: auto; padding: 1rem;">
-        <div class="instruction" style="border-left-color: #3b82f6; background: rgba(59,130,246,0.05); margin-bottom: 1rem;">
-          LuminaGrowX nutzt die <strong>Home Assistant MQTT Auto Discovery</strong> Funktion.
-          Sobald MQTT aktiviert und mit deinem Broker verbunden ist, erscheinen alle unten gelisteten Entitäten automatisch in Home Assistant unter dem Gerät "<strong id="haDeviceName">LisaPro</strong>".
-        </div>
-        <div class="form-grid">
-          <div class="config-block">
-            <h6 style="margin-bottom: 0.5rem; color: var(--accent);">Umgebungssensoren</h6>
-            <ul class="entity-list" id="listEnv"></ul>
-          </div>
-          <div class="config-block">
-            <h6 style="margin-bottom: 0.5rem; color: var(--accent);">Aktoren &amp; Status</h6>
-            <ul class="entity-list" id="listAct"></ul>
-          </div>
-        </div>
-        <div class="config-block" style="margin-top: 1rem;">
-          <h6 style="margin-bottom: 0.5rem; color: var(--accent);">System &amp; Diagnose</h6>
-          <ul class="entity-list" id="listSys"></ul>
-        </div>
-      </div>
-      <footer style="display:flex; justify-content:flex-end; padding:.75rem 1rem;">
-        <button onclick="$('dlgMqttEntities').close()">Schließen</button>
-      </footer>
-    </article>
-  </dialog>
-
-  <!-- Dialog: Setup Bestätigung -->
-  <dialog id="dlgSetupConfirm" class="modal">
-    <article style="max-width: 600px;">
-      <header><h3>Inbetriebnahme Assistent</h3></header>
-      <div class="content" style="padding: 1rem;">
-        <p>Du bist dabei, den Einrichtungsassistenten neu zu starten. Dies ist nützlich, um:</p>
-        <ul>
-          <li>Die Growbox in einem <strong>neuen WLAN</strong> anzumelden.</li>
-          <li>Hardware-Komponenten (ToF-Abstand, RTC-Uhrzeit) erneut zu <strong>kalibrieren</strong>.</li>
-        </ul>
-        <div style="background: rgba(0,0,0,0.2); padding: 0.75rem; border-radius: 12px; font-size: 0.85rem; border-left: 3px solid var(--accent);">
-          <strong>Ablauf:</strong> Das Gerät startet neu und eröffnet ein eigenes WLAN-Netzwerk für die Einrichtung. Deine Grow-Daten (Tag, Sorte) bleiben erhalten.
-        </div>
-        <p style="margin-top: 1rem;">Möchtest du den Neustart jetzt ausführen?</p>
-      </div>
-      <footer style="display:flex; gap: 0.5rem; justify-content:flex-end; padding:.75rem 1rem;">
-        <button class="outline secondary" onclick="$('dlgSetupConfirm').close()">Abbrechen</button>
-        <button class="primary" id="btnConfirmSetupRun">Neustarten &amp; Setup starten</button>
-      </footer>
-    </article>
-  </dialog>
-
-  <!-- Toast -->
-  <dialog id="toast" class="modal">
-    <article>
-      <header><strong>Status</strong></header>
-      <div class="content" style="padding: 1rem;">
-        <p id="toastMsg">-</p>
-      </div>
-      <footer style="display:flex; justify-content:flex-end; padding:.75rem 1rem;">
-        <button onclick="document.getElementById('toast').close()">OK</button>
-      </footer>
-    </article>
-  </dialog>
-
-  <!-- Bottom Navigation -->
-  <nav class="bottom-nav">
-    <a href="/" class="bottom-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span>Dashboard</span></a>
-    <a href="/info" class="bottom-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><span>Info</span></a>
-    <a href="/settings" class="bottom-nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span>Einstellungen</span></a>
-    <a href="/update" class="bottom-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Update</span></a>
+<body data-page="settings">
+<main class="wrap narrow">
+  <div class="page-h"><div><h1>Einstellungen</h1><p>Netzwerk, Integrationen, Uhrzeit, Hardware und Wartung</p></div></div>
+  <nav class="chips sticky-chips" role="tablist" aria-label="Bereiche" id="tabs">
+    <a class="chip" href="#net" data-t="net">Gerät &amp; WLAN</a><a class="chip" href="#mqtt" data-t="mqtt">Home Assistant</a><a class="chip" href="#notify" data-t="notify">Benachrichtigung</a>
+    <a class="chip" href="#time" data-t="time">Uhrzeit</a><a class="chip" href="#hw" data-t="hw">Hardware</a><a class="chip" href="#logs" data-t="logs">Logs</a><a class="chip" href="#maint" data-t="maint">Wartung</a>
   </nav>
 
-  <script>
-    const $ = (id) => document.getElementById(id);
-    function showToast(msg){ const p=$('toastMsg'); p.textContent = msg; $('toast').showModal(); }
-    function showToastHtml(html){ const p=$('toastMsg'); p.innerHTML = html; $('toast').showModal(); }
-    function ipv4ok(s){ const parts=(s||'').split('.').map(n=>+n); return parts.length===4 && parts.every(n=>Number.isInteger(n) && n>=0 && n<=255); }
-    function phoneOk(s){ return /^\+\d{6,16}$/.test((s||'').trim()); }
-    async function fetchJSON(url, options){ const r=await fetch(url, Object.assign({headers:{'Content-Type':'application/json'}}, options||{})); if(!r.ok) throw new Error(r.status+' '+r.statusText); return await r.json().catch(()=> ({})); }
-    let currentSSID = "";
-    const MQTT_ENTITIES = [
-      // Umgebungssensoren
-      { c: 'sensor', id: 'temp_c',         n: 'Temperatur (innen)',    cat: 'env' },
-      { c: 'sensor', id: 'humi_rh',        n: 'Luftfeuchtigkeit (innen)', cat: 'env' },
-      { c: 'sensor', id: 'vpd_kpa',             n: 'Leaf VPD',              cat: 'env' },
-      { c: 'sensor', id: 'vpd_air_kpa',        n: 'Air VPD',               cat: 'env' },
-      { c: 'sensor', id: 'leaf_temp_c',        n: 'Blatttemperatur',        cat: 'env' },
-      { c: 'sensor', id: 'vpd_leaf_offset_c',  n: 'Blatt-Offset (Diagnose)', cat: 'sys' },
-      { c: 'sensor', id: 'dew_c',              n: 'Taupunkt',              cat: 'env' },
-      { c: 'sensor', id: 'temp_out_c',     n: 'Temperatur (außen)',    cat: 'env' },
-      { c: 'sensor', id: 'humi_out_rh',    n: 'Luftfeuchtigkeit (außen)', cat: 'env' },
-      { c: 'sensor', id: 'tof_mm',         n: 'LED-Abstand zur Pflanze', cat: 'env' },
-      { c: 'sensor', id: 'plant_height_mm',     n: 'Pflanzenhöhe',          cat: 'env' },
-      { c: 'sensor', id: 'plant_height_raw_mm', n: 'Pflanzenhöhe (Roh)',    cat: 'sys' },
-      // Aktoren & Status
-      { c: 'sensor', id: 'light_pct',      n: 'Licht (%)',             cat: 'act' },
-      { c: 'binary_sensor', id: 'light_on',n: 'LED Beleuchtung',       cat: 'act' },
-      { c: 'sensor', id: 'fan_pct',        n: 'Abluftlüfter 1 (%)',    cat: 'act' },
-      { c: 'sensor', id: 'fan_rpm',        n: 'Abluftlüfter 1 (RPM)',  cat: 'act' },
-      { c: 'sensor', id: 'fan2_pct',       n: 'Abluftlüfter 2 (%)',    cat: 'act' },
-      { c: 'sensor', id: 'fan2_rpm',       n: 'Abluftlüfter 2 (RPM)',  cat: 'act' },
-      { c: 'sensor', id: 'fan3_pct',       n: 'Umluftlüfter (%)',      cat: 'act' },
-      { c: 'binary_sensor', id: 'fan_on',  n: 'Abluftlüfter Status',   cat: 'act' },
-      { c: 'binary_sensor', id: 'pump_on',       n: 'Pumpe (Luft)',  cat: 'act' },
-      { c: 'binary_sensor', id: 'nebulizer_on', n: 'Vernebler',     cat: 'act' },
-      { c: 'binary_sensor', id: 'door_open',n: 'Tür',                  cat: 'act' },
-      { c: 'sensor', id: 'stepper.pos_mm', n: 'Lampen-Höhe (mm)',      cat: 'act' },
-      { c: 'binary_sensor', id: 'stepper.moving', n: 'Motor fährt',    cat: 'act' },
-      { c: 'binary_sensor', id: 'stepper.homing', n: 'Referenzfahrt',  cat: 'act' },
-      { c: 'sensor', id: 'grow.phase',     n: 'Grow-Phase',            cat: 'act' },
-      { c: 'sensor', id: 'grow.day',       n: 'Grow-Tag',              cat: 'act' },
-      { c: 'sensor', id: 'seed',           n: 'Sorte',                 cat: 'act' },
-      // System & Diagnose
-      { c: 'sensor', id: 'health.state',   n: 'System Status',         cat: 'sys' },
-      { c: 'binary_sensor', id: 'health.modules.dac',     n: 'Modul: LED-Treiber',  cat: 'sys' },
-      { c: 'binary_sensor', id: 'health.modules.sht_in',  n: 'Modul: SHT Innen',    cat: 'sys' },
-      { c: 'binary_sensor', id: 'health.modules.sht_out', n: 'Modul: SHT Außen',    cat: 'sys' },
-      { c: 'binary_sensor', id: 'health.modules.tof',     n: 'Modul: ToF-Sensor',   cat: 'sys' },
-      { c: 'binary_sensor', id: 'health.modules.rtc',     n: 'Modul: Echtzeituhr',  cat: 'sys' },
-      { c: 'binary_sensor', id: 'stepper.uart_ok', n: 'Motor UART OK', cat: 'sys' },
-      { c: 'sensor', id: 'esp_temp',       n: 'Chip-Temperatur',       cat: 'sys' },
-      { c: 'sensor', id: 'ip',             n: 'IP-Adresse',            cat: 'sys' },
-      { c: 'sensor', id: 'ssid',           n: 'WLAN SSID',             cat: 'sys' },
-      { c: 'binary_sensor', id: 'wifi_connected', n: 'WLAN verbunden', cat: 'sys' },
-      { c: 'binary_sensor', id: 'internet_ok',    n: 'Internet OK',    cat: 'sys' },
-      { c: 'sensor', id: 'rssi',           n: 'WLAN Signal (dBm)',     cat: 'sys' },
-      { c: 'sensor', id: 'uptime_s',       n: 'Laufzeit (s)',          cat: 'sys' },
-      { c: 'sensor', id: 'grow.total_days',n: 'Gesamttage',            cat: 'sys' },
-      { c: 'binary_sensor', id: 'update_available', n: 'Update verfügbar', cat: 'sys' },
-      { c: 'sensor', id: 'upd_latest',     n: 'Neueste Version',       cat: 'sys' },
-      { c: 'sensor', id: 'upd_progress',   n: 'Update Fortschritt (%)', cat: 'sys' },
-      { c: 'button', id: 'start_update',   n: 'Update starten',        cat: 'sys' }
-    ];
-    function sanitizeHaId(id) {
-      return id.toLowerCase().replace(/\./g, '_').replace(/[^a-z0-9_]/g, '_');
+  <!-- ══ Gerät & WLAN ══════════════════════════════════════ -->
+  <div class="stack" id="p-net">
+    <section class="card" id="cName">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-tag"/></svg></span><h2>Gerätename</h2><span class="sp"></span><span class="pill warn dirty-pill">Ungespeichert</span></div>
+      <div class="field"><label for="nName">Name / Hostname</label>
+        <input id="nName" maxlength="15" required pattern="[A-Za-z0-9]([A-Za-z0-9\-]{0,13}[A-Za-z0-9])?" data-msg="Nur Buchstaben, Ziffern und Bindestrich – nicht am Anfang oder Ende." autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="z.B. LisaPro">
+        <div class="hint">Erscheint in der Übersicht, in Home Assistant und als Netzwerk-Adresse: <b id="nHost">http://LisaPro.local</b> (je nach Router auch <span id="nHost2">.fritz.box / .speedport.ip</span>). Leer- und Sonderzeichen werden automatisch entfernt.</div></div>
+      <div class="btns"><span class="sp"></span><button type="button" class="btn btn-p" id="bName" disabled>Speichern &amp; neu starten</button></div>
+    </section>
+
+    <section class="card" id="cWifi">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-wifi"/></svg></span><h2>WLAN</h2><span class="sp"></span><span class="pill warn dirty-pill">Ungespeichert</span><span class="pill" id="wSt">–</span></div>
+      <dl class="kv mb">
+        <dt>Netzwerk</dt><dd id="wCur">–</dd>
+        <dt>IP-Adresse</dt><dd id="wIp">–</dd>
+        <dt>Signal</dt><dd id="wRssi">–</dd>
+      </dl>
+      <div class="btns"><button type="button" class="btn" id="bScan"><svg class="ic"><use href="#i-refresh"/></svg>Netzwerke suchen</button><span class="small muted" id="scanMsg"></span></div>
+      <div class="netlist hide" id="netList" role="listbox" aria-label="Gefundene Netzwerke"></div>
+      <div class="row mt">
+        <div class="field"><label for="wSsid">Netzwerkname (SSID)</label><input id="wSsid" maxlength="32" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Aus der Liste wählen oder eintippen"></div>
+        <div class="field"><label for="wPass">Passwort</label><div class="pw"><input type="password" id="wPass" maxlength="63" autocomplete="new-password" placeholder="••••••••"></div><div class="hint" id="wPassH">Leer lassen, um das gespeicherte Passwort zu behalten.</div></div>
+      </div>
+      <label class="sw"><input type="checkbox" id="wStatic"><span class="tr"></span><span class="tx"><b>Feste IP-Adresse</b><span>Nur nötig, wenn dein Router keine feste Zuordnung (DHCP-Reservierung) kann.</span></span></label>
+      <div class="row mt hide" id="wStaticF">
+        <div class="field"><label for="wIpS">IP-Adresse</label><input id="wIpS" inputmode="decimal" placeholder="192.168.1.50" required></div>
+        <div class="field"><label for="wMask">Subnetzmaske</label><input id="wMask" inputmode="decimal" placeholder="255.255.255.0" required></div>
+        <div class="field"><label for="wGw">Gateway</label><input id="wGw" inputmode="decimal" placeholder="192.168.1.1" required></div>
+        <div class="field"><label for="wDns">DNS <span class="opt">(optional)</span></label><input id="wDns" inputmode="decimal" placeholder="1.1.1.1"></div>
+      </div>
+      <div class="btns mt"><span class="sp"></span><button type="button" class="btn btn-p" id="bWifi" disabled>Speichern &amp; verbinden</button></div>
+    </section>
+  </div>
+
+  <!-- ══ Home Assistant / MQTT ═════════════════════════════ -->
+  <div class="stack hide" id="p-mqtt">
+    <section class="card" id="cMqtt">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-link"/></svg></span><h2>MQTT &amp; Home Assistant</h2><span class="sp"></span><span class="pill warn dirty-pill">Ungespeichert</span><span class="pill" id="mSt">–</span></div>
+      <label class="sw rev"><input type="checkbox" id="mEn"><span class="tr"></span><span class="tx"><b>MQTT aktivieren</b><span>Alle Werte erscheinen per Auto-Discovery automatisch als Gerät in Home Assistant.</span></span></label>
+      <div id="mBody">
+        <div class="row mt">
+          <div class="field" style="flex:3 1 200px"><label for="mServer">Broker (IP oder Hostname)</label><input id="mServer" required pattern="[^\s]+" data-msg="Ohne Leerzeichen, z. B. 192.168.1.10 oder homeassistant.local" autocapitalize="off" spellcheck="false" placeholder="192.168.1.10"></div>
+          <div class="field" style="flex:1 1 110px"><label for="mPort">Port</label><input type="number" id="mPort" min="1" max="65535" step="1" required placeholder="1883" inputmode="numeric"></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="mUser">Benutzer <span class="opt">(optional)</span></label><input id="mUser" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+          <div class="field"><label for="mPass">Passwort <span class="opt">(optional)</span></label><div class="pw"><input type="password" id="mPass" autocomplete="new-password"></div></div>
+        </div>
+        <div class="tip"><svg class="ic"><use href="#i-info"/></svg><span>Home Assistant: Integration „MQTT“ mit dem Mosquitto-Add-on einrichten und hier dessen Benutzer eintragen. Die Box erscheint dann als Gerät „<b id="mDev">LisaPro</b>“.</span></div>
+      </div>
+      <details class="acc"><summary>Welche Entitäten werden angelegt?</summary><div class="acc-b" id="entList"></div></details>
+      <div class="btns mt2"><span class="sp"></span><button type="button" class="btn btn-p" id="bMqtt" disabled>Speichern</button></div>
+    </section>
+  </div>
+
+  <!-- ══ Benachrichtigung ══════════════════════════════════ -->
+  <div class="stack hide" id="p-notify">
+    <section class="card" id="cNotify">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-chat"/></svg></span><h2>WhatsApp (CallMeBot)</h2><span class="sp"></span><span class="pill warn dirty-pill">Ungespeichert</span><span class="pill info" id="nSoon">Demnächst verfügbar</span></div>
+      <label class="sw rev"><input type="checkbox" id="wEn" disabled><span class="tr"></span><span class="tx"><b>Benachrichtigungen per WhatsApp</b><span>Hinweise z. B. wenn die Trocknung fertig ist.</span></span></label>
+      <div id="wBody" class="hide">
+        <div class="row mt">
+          <div class="field"><label for="wPhone">Telefonnummer</label><input type="tel" id="wPhone" required pattern="\+[0-9]{6,16}" data-msg="Internationales Format mit +, z. B. +4917612345678" placeholder="+4917612345678"></div>
+          <div class="field"><label for="wKey">API-Key</label><div class="pw"><input type="password" id="wKey" required autocomplete="off"></div><div class="hint">Erhältst du von CallMeBot nach der Anmeldung per WhatsApp.</div></div>
+        </div>
+        <div class="btns"><button type="button" class="btn" id="bWaTest"><svg class="ic"><use href="#i-chat"/></svg>Test senden</button><span class="sp"></span><button type="button" class="btn btn-p" id="bWa" disabled>Speichern</button></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ══ Uhrzeit ═══════════════════════════════════════════ -->
+  <div class="stack hide" id="p-time">
+    <section class="card">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-clock"/></svg></span><h2>Datum &amp; Uhrzeit</h2></div>
+      <dl class="kv">
+        <dt>Gerätezeit</dt><dd id="tDev">–</dd>
+        <dt>Echtzeituhr (RTC)</dt><dd id="tRtc">–</dd>
+        <dt>Dein Gerät</dt><dd id="tBrowser">–</dd>
+      </dl>
+      <div class="alert warn mt hide" id="tDiff"></div>
+      <div class="tip"><svg class="ic"><use href="#i-info"/></svg><span>Mit Internet stellt sich die Uhr automatisch (NTP) und gleicht die RTC täglich ab. Die RTC hält die Zeit bei Stromausfall – wichtig für den Licht-Zeitplan.</span></div>
+      <div class="btns mt">
+        <button type="button" class="btn btn-p" id="bNtp"><svg class="ic"><use href="#i-wifi"/></svg>Aus dem Internet holen</button>
+        <button type="button" class="btn" id="bBrowserTime"><svg class="ic"><use href="#i-clock"/></svg>Zeit dieses Geräts übernehmen</button>
+      </div>
+      <div class="sect">
+        <div class="sect-t">Manuell einstellen</div>
+        <div class="row"><div class="field"><label for="tMan">Datum &amp; Uhrzeit (Ortszeit)</label><input type="datetime-local" id="tMan" step="60" required></div><div class="field auto" style="align-self:flex-end"><button type="button" class="btn" id="bManTime">Setzen</button></div></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ══ Hardware ══════════════════════════════════════════ -->
+  <div class="stack hide" id="p-hw">
+    <section class="card" id="cHw">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-box"/></svg></span><h2>Gehäuse &amp; Zubehör</h2><span class="sp"></span><span class="pill warn dirty-pill">Ungespeichert</span></div>
+      <div class="field"><label>Gehäusehöhe</label><div class="seg" id="hCab"><label><input type="radio" name="hCab" value="80"><span>80 cm</span></label><label><input type="radio" name="hCab" value="100"><span>100 cm</span></label></div>
+        <div class="hint">Grundlage der Pflanzenhöhen-Berechnung (Innenhöhe 76 bzw. 96 cm).</div></div>
+      <label class="sw rev"><input type="checkbox" id="hLc"><span class="tr"></span><span class="tx"><b>LC-Filter-Addon vorhanden</b><span>Mit Addon lässt sich der Umluft-Lüfter (LED) stufenlos regeln, ohne nur An/Aus.</span></span></label>
+      <div class="btns mt"><span class="sp"></span><button type="button" class="btn btn-p" id="bHw" disabled>Speichern</button></div>
+    </section>
+
+    <section class="card" id="cTof">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-target"/></svg></span><h2>Abstandskorrektur (ToF)</h2><span class="sp"></span><span class="pill">Faktor <b id="kCur" style="margin-left:4px">–</b></span></div>
+      <p class="card-sub"><b>Optional.</b> Der ~25°-Öffnungswinkel des Sensors kann bei größeren Abständen zu Überschätzungen führen, weil Blätter auf verschiedenen Tiefen reflektieren. Ein Faktor K = tatsächlich ÷ gemessen gleicht das grob aus.</p>
+      <div class="alert warn hide" id="kGrow"><svg class="ic"><use href="#i-lock"/></svg><div>Nur bei <b>pausiertem Grow</b> möglich (z. B. Tür öffnen mit Tür-Aktion „Regelung pausieren“).</div></div>
+      <div class="alert err hide" id="kLift"><svg class="ic"><use href="#i-alert"/></svg><div><b>Panel angehoben!</b> Der Sensor steht 10 cm über der Betriebsposition – so wäre die Kalibrierung ungenau. Vorgehen: <b>1.</b> Tür schließen (LED fährt zurück). <b>2.</b> Tür-Aktion „LED-Panel anheben“ unter <a href="/grow#door">Grow › Tür-Aktionen</a> deaktivieren. <b>3.</b> Tür öffnen, messen und hier kalibrieren.</div></div>
+      <div class="row">
+        <div class="field"><label for="kMeas">Angezeigter Abstand</label><div class="ig num"><input type="number" id="kMeas" min="50" max="1000" step="1" required data-unit="mm"></div><div class="hint">Live: <b id="kLive">–</b> <button type="button" class="btn btn-g btn-sm" id="kTake">übernehmen</button></div></div>
+        <div class="field"><label for="kAct">Tatsächlich gemessen</label><div class="ig num"><input type="number" id="kAct" min="50" max="1000" step="1" required data-unit="mm"></div><div class="hint">Mit Zollstock: Sensor bis Pflanzenspitze.</div></div>
+      </div>
+      <div class="tip"><svg class="ic"><use href="#i-info"/></svg><span>Nur in der <b>Sollposition</b> kalibrieren (ToF ≈ 260 mm zur Pflanze). Die Korrektur ist eine Näherung – ein in der Blüte ermittelter Faktor gilt nicht zwingend für den Keimling. Neuer Faktor: <b id="kNew">–</b></span></div>
+      <div class="btns"><button type="button" class="btn btn-g" id="bKReset">Auf 1,000 zurücksetzen</button><span class="sp"></span><button type="button" class="btn btn-p" id="bK">Berechnen &amp; speichern</button></div>
+    </section>
+
+    <section class="card" id="cNeb">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-cloud"/></svg></span><h2>Vernebler (Luftbefeuchter)</h2><span class="sp"></span><span class="pill warn dirty-pill">Ungespeichert</span></div>
+      <label class="sw rev"><input type="checkbox" id="vEn"><span class="tr"></span><span class="tx"><b>Vernebler verwenden</b><span>Befeuchtet, wenn das VPD zu lange über dem Ziel liegt (Luft zu trocken).</span></span></label>
+      <div class="row mt" id="vBody">
+        <div class="field"><label for="vDelay">Wartezeit</label><div class="ig num"><input type="number" id="vDelay" min="1" max="60" step="1" required data-unit="min"></div><div class="hint">So lange muss das VPD zu hoch sein, bevor er startet.</div></div>
+        <div class="field"><label for="vOn">Mindest-Laufzeit</label><div class="ig num"><input type="number" id="vOn" min="5" max="300" step="1" data-step="5" required data-unit="s"></div></div>
+        <div class="field"><label for="vCool">Pause danach</label><div class="ig num"><input type="number" id="vCool" min="10" max="600" step="1" data-step="10" required data-unit="s"></div></div>
+      </div>
+      <div class="btns"><span class="sp"></span><button type="button" class="btn btn-p" id="bNeb" disabled>Speichern</button></div>
+    </section>
+  </div>
+
+  <!-- ══ Logs ══════════════════════════════════════════════ -->
+  <div class="stack hide" id="p-logs">
+    <section class="card">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-sprout"/></svg></span><h2>Pflanzenhöhe</h2><span class="sp"></span><span class="small muted" id="trMeta"></span></div>
+      <svg class="chart" id="trChart" role="img" aria-label="Pflanzenhöhe je Grow-Tag"></svg>
+      <div class="btns mt"><span class="small muted">Tagesmittel der gefilterten Messung je Grow-Tag.</span><span class="sp"></span><button type="button" class="btn btn-g btn-sm" id="bTrDel"><svg class="ic ic-sm"><use href="#i-trash"/></svg>Verlauf löschen</button></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-file"/></svg></span><h2>Grow-Daten</h2><span class="sp"></span><span class="small muted" id="lgMeta">–</span></div>
+      <p class="card-sub">Alle 10 Minuten sowie bei Ereignissen (Grow-Start/-Stopp, Tür, Beschnitt) werden Klima-, Geräte- und Pflanzendaten gespeichert. Die CSV öffnet sich direkt in Excel (Trennzeichen Semikolon).</p>
+      <div class="prog"><span id="lgBar"></span></div><div class="meter-l" style="margin-top:6px"><span id="lgSize">–</span><span id="lgMax">–</span></div>
+      <div class="btns mt"><a class="btn" href="/api/logs/grow_data" download="grow_data.csv"><svg class="ic"><use href="#i-download"/></svg>CSV herunterladen</a><span class="sp"></span><button type="button" class="btn btn-g" id="bLgDel"><svg class="ic"><use href="#i-trash"/></svg>Löschen</button></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-pulse"/></svg></span><h2>Diagnose-Log</h2><span class="sp"></span><span class="small muted" id="ldMeta">–</span></div>
+      <p class="card-sub">Motortreiber (mit Grund, Dauer, Strecke), Fahrbefehle, Referenzfahrten, Lüfter-/LED-Schaltvorgänge, Tür, Trocknungszustände und jeder Neustart mit Grund. Jedes Ereignis erscheint auch in Home Assistant als „Diagnose-Ereignis“.</p>
+      <dl class="kv"><dt>Letzter Neustart</dt><dd id="ldReset">–</dd><dt>Motor-Einschaltungen seit Start</dt><dd id="ldMotor">–</dd></dl>
+      <div class="btns mt"><a class="btn" href="/api/logs/diag" download="diag_log.csv"><svg class="ic"><use href="#i-download"/></svg>CSV herunterladen</a><span class="sp"></span><button type="button" class="btn btn-g" id="bLdDel"><svg class="ic"><use href="#i-trash"/></svg>Löschen</button></div>
+    </section>
+  </div>
+
+  <!-- ══ Wartung ═══════════════════════════════════════════ -->
+  <div class="stack hide" id="p-maint">
+    <section class="card">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-power"/></svg></span><h2>Neustart</h2></div>
+      <p class="card-sub">Startet die Steuerung neu. Grow, Trocknung und alle Einstellungen bleiben erhalten.</p>
+      <div class="btns"><span class="sp"></span><button type="button" class="btn" id="bReboot"><svg class="ic"><use href="#i-power"/></svg>Jetzt neu starten</button></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><span class="ic-box warn"><svg class="ic"><use href="#i-refresh"/></svg></span><h2>Inbetriebnahme-Assistent</h2></div>
+      <p class="card-sub">Erneut durchlaufen, um die Box in einem neuen WLAN anzumelden oder Hardware (Abstandssensor, Uhrzeit, Motor) neu zu kalibrieren. Grow-Daten (Tag, Sorte) bleiben erhalten.</p>
+      <div class="alert info hide" id="suLock"><svg class="ic"><use href="#i-lock"/></svg><div>Nicht verfügbar, solange ein Grow oder eine Trocknung läuft.</div></div>
+      <div class="btns"><span class="sp"></span><button type="button" class="btn btn-w" id="bSetup">Assistent starten…</button></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><span class="ic-box info"><svg class="ic"><use href="#i-shield"/></svg></span><h2>Notfall-Zugang</h2></div>
+      <ul class="small muted" style="margin:0;padding-left:18px">
+        <li><b>Reset-Taste 5 s halten:</b> öffnet für 1 Minute den Hotspot „LisaPro-Setup-…“ (dann <span class="mono">http://192.168.4.1</span>).</li>
+        <li><b>Reset-Taste 10 s halten:</b> Werksreset – alle Einstellungen werden gelöscht.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  const ENT = [
+    ['Klima', 'Temperatur, Luftfeuchtigkeit, Leaf VPD, Air VPD, Blatttemperatur, Taupunkt, Temp Außen, RH Außen'],
+    ['Geräte', 'Licht, LED Beleuchtung, Abluftlüfter 1 + RPM, Abluftlüfter 2 + RPM, Abluftlüfter Status, Umluftlüfter, Pumpe (Luft), Vernebler, Tür, Lampen Höhe, Motor fährt, Referenzfahrt, Abstand, Pflanzenhöhe'],
+    ['Grow & Trocknung', 'Phase, Tag, Gesamttage, Sorte, Trocknung aktiv, Trocknung bereit, Trocknung Zieldauer erreicht, Trocknungstag, Trocknungszustand, Trocknungsstand, Trocknung Ziel-Feuchte, Gleichgewichtsfeuchte (ERH)'],
+    ['Update', 'Firmware Update, Firmware Update starten (Taste), Update verfügbar, Neueste Version, Update Fortschritt'],
+    ['Diagnose', 'System Status, Modul: LED-Treiber / SHT Innen / SHT Außen / ToF-Sensor / Echtzeituhr, Chip Temperatur, WLAN Signal, Laufzeit, IP Adresse, WLAN SSID, WLAN verbunden, Internet OK, Neustart-Grund, Motor-Einschaltungen, Diagnose-Ereignisse, Pflanzenhöhe (Roh), Blatt-Offset, Motor UART OK, Motor bestromt'],
+  ];
+  const IPRE = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+  const TABS = ['net', 'mqtt', 'notify', 'time', 'hw', 'logs', 'maint'];
+
+  window.pageInit = function () {
+    const L = LGX, $ = L.id, $$ = L.$$, n = L.n, esc = L.esc, p2 = L.p2;
+    let S = null, info = null, savedSsid = '', scanNets = {}, doorLift = false;
+
+    /* ── Tabs ─────────────────────────────────────────────── */
+    function showTab(t) {
+      if (!TABS.includes(t)) t = 'net';
+      TABS.forEach((x) => L.show('p-' + x, x === t));
+      $$('#tabs .chip').forEach((c) => { const on = c.dataset.t === t; c.classList.toggle('on', on); c.setAttribute('aria-selected', on); });
+      if (t === 'logs') loadLogs();
+      if (t === 'time') loadRtc();
+      if (t === 'hw') L.get('/api/settings/door_actions').then((j) => { doorLift = !!j.liftPanel; if (S) tofUi(S); }).catch(() => {});
     }
-    function renderEntities(devName) {
-      const dn = (devName || 'lisapro').toLowerCase().replace(/[^a-z0-9]/g, '');
-      const env = $('listEnv'), act = $('listAct'), sys = $('listSys');
-      env.innerHTML = ''; act.innerHTML = ''; sys.innerHTML = '';
-      MQTT_ENTITIES.forEach(e => {
-        const sanId = sanitizeHaId(e.id);
-        const fullId = e.c + '.' + dn + '_' + sanId;
-        const li = document.createElement('li');
-        li.className = 'entity-item';
-        li.innerHTML = `<span class="entity-comp">${e.c}</span><span class="entity-name">${e.n}</span><span class="entity-id">${e.id}</span><span class="entity-full-id" title="Klicken zum Kopieren" onclick="navigator.clipboard.writeText('${fullId}')">${fullId}</span>`;
-        if(e.cat === 'env') env.appendChild(li);
-        else if(e.cat === 'act') act.appendChild(li);
-        else sys.appendChild(li);
-      });
-    }
-    async function loadInfo(){
-      try{
-        const j = await fetchJSON('/api/info');
-        let devName = "LisaPro";
-        if (j && j.device_name) { devName = j.device_name; }
-        else if (j && j.app && j.app.name) { devName = j.app.name; }
-        $('deviceName').value = devName;
-        if($('haDeviceName')) $('haDeviceName').textContent = devName;
-        renderEntities(devName);
-        if (j && j.notify){
-          $('notifyEnabled').checked = !!j.notify.enabled;
-          $('notifyPhone').value = j.notify.phone || '';
-          $('notifyKey').value = j.notify.apikey || '';
-          $('notifyBlock').classList.toggle('hidden', !$('notifyEnabled').checked);
-        }
-        try {
-          const m = await fetchJSON('/api/mqtt');
-          if (m) {
-            $('mqttEnabled').checked = !!m.enabled;
-            $('mqttServer').value = m.server || '';
-            $('mqttPort').value = m.port || 1883;
-            $('mqttUser').value = m.user || '';
-            $('mqttPass').value = m.pass || '';
-            $('mqttBlock').classList.toggle('hidden', !$('mqttEnabled').checked);
-          }
-        } catch (_) {}
-        const net = j.network || {};
-        currentSSID = net.ssid || '';
-        const sel = $('wifiSSID');
-        sel.innerHTML = '';
-        if (currentSSID) {
-          const opt = document.createElement('option');
-          opt.value = currentSSID;
-          opt.textContent = currentSSID + ' (gespeichert)';
-          opt.selected = true;
-          sel.appendChild(opt);
-        } else {
-          const opt = document.createElement('option');
-          opt.value = "";
-          opt.textContent = "Wähle ein Netzwerk...";
-          opt.disabled = true; opt.selected = true;
-          sel.appendChild(opt);
-        }
-        const optManual = document.createElement('option');
-        optManual.value = "__manual__";
-        optManual.textContent = "Manuell eingeben...";
-        sel.appendChild(optManual);
-        $('pass').value = net.pass || '';
-        $('useStatic').checked = !!(net.use_static);
-        const st = (net.static) || {};
-        $('ip').value = st.ip || '';
-        $('mask').value = st.mask || '';
-        $('gw').value = st.gw || '';
-        $('dns').value = st.dns || '';
-        $('staticBlock').classList.toggle('hidden', !$('useStatic').checked);
-      }catch(_){ }
-    }
-    $('wifiSSID').addEventListener('change', (e) => {
-      if (e.target.value === "__manual__") {
-        $('ssidManual').classList.remove('hidden');
-        $('ssidManual').focus();
-      } else {
-        $('ssidManual').classList.add('hidden');
-      }
+    window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+    showTab(location.hash.slice(1));
+
+    /* ── Gerätename ───────────────────────────────────────── */
+    const nameT = L.track($('cName'), $('bName'));
+    const hostUi = () => { const v = $('nName').value || 'LisaPro'; L.set('nHost', 'http://' + v.toLowerCase() + '.local'); L.set('nHost2', v.toLowerCase() + '.fritz.box / .speedport.ip'); };
+    $('nName').addEventListener('input', () => {
+      const el = $('nName'), v = el.value.replace(/[^A-Za-z0-9-]/g, '').replace(/^-+/, '');
+      if (v !== el.value) el.value = v;
+      hostUi();
     });
-    $('showPass').addEventListener('change', (e) => { $('pass').type = e.target.checked ? 'text' : 'password'; });
-    $('btnScan').addEventListener('click', async () => {
-      const btn = $('btnScan'); const sel = $('wifiSSID');
-      btn.disabled = true; btn.textContent = "...";
+    $('bName').onclick = async () => {
+      if (!L.validate($('cName'))) return;
+      const name = $('nName').value.trim();
+      const ok = await L.confirm({ title: 'Name ändern & neu starten?', ok: 'Speichern & neu starten', text: '<p>Die Box startet neu und ist danach unter <b>http://' + esc(name.toLowerCase()) + '.local</b> erreichbar (die IP-Adresse bleibt in der Regel gleich).</p><p>In Home Assistant erscheint sie unter dem neuen Namen.</p>' });
+      if (!ok) return;
+      const r = await L.run($('bName'), () => L.post('/api/app', { name, reboot: true }));
+      if (r) { nameT.snap(); L.waitReboot({ host: name }); }
+    };
+
+    /* ── WLAN ─────────────────────────────────────────────── */
+    const wifiT = L.track($('cWifi'), $('bWifi'));
+    const staticUi = () => L.show('wStaticF', $('wStatic').checked);
+    $('wStatic').addEventListener('change', staticUi);
+    const ipCheck = (opt) => (el) => (!el.value && opt ? '' : IPRE.test(el.value.trim()) ? '' : 'Bitte eine gültige IPv4-Adresse eingeben, z. B. ' + el.placeholder);
+    $('wIpS')._check = ipCheck(false); $('wDns')._check = ipCheck(true);
+    $('wMask')._check = (el) => {
+      if (!IPRE.test(el.value.trim())) return 'Gültige Maske eingeben, meist 255.255.255.0';
+      const b = el.value.trim().split('.').reduce((a, x) => a * 256 + +x, 0).toString(2).padStart(32, '0');
+      return /^1+0*$/.test(b) ? '' : 'Keine gültige Subnetzmaske (z. B. 255.255.255.0).';
+    };
+    $('wGw')._check = (el) => {
+      if (!IPRE.test(el.value.trim())) return 'Bitte eine gültige IPv4-Adresse eingeben, z. B. 192.168.1.1';
+      const num = (s) => s.trim().split('.').reduce((a, x) => a * 256 + +x, 0) >>> 0;
+      if (IPRE.test($('wIpS').value.trim()) && IPRE.test($('wMask').value.trim())) {
+        const m = num($('wMask').value);
+        if (((num($('wIpS').value) & m) >>> 0) !== ((num(el.value) & m) >>> 0)) return 'Gateway liegt nicht im selben Netz wie die IP-Adresse.';
+      }
+      return '';
+    };
+    $('wPass')._check = (el) => {
+      const ssid = $('wSsid').value.trim(), changed = ssid !== savedSsid, open = scanNets[ssid] === false;
+      if (!el.value && changed && !open) return 'Für ein neues Netzwerk bitte das Passwort eingeben.';
+      if (el.value && el.value.length < 8 && !open) return 'WLAN-Passwörter haben mindestens 8 Zeichen.';
+      return '';
+    };
+    const passHint = () => {
+      const ssid = $('wSsid').value.trim();
+      L.set('wPassH', scanNets[ssid] === false ? 'Offenes Netzwerk – kein Passwort nötig.' : ssid === savedSsid && savedSsid ? 'Leer lassen, um das gespeicherte Passwort zu behalten.' : 'Passwort des gewählten Netzwerks (mind. 8 Zeichen).');
+    };
+    $('wSsid').addEventListener('input', () => { passHint(); markNet(); });
+
+    async function scan() {
+      const btn = $('bScan');
+      btn.classList.add('busy'); L.set('scanMsg', 'Suche läuft… (bis zu 30 s)');
       try {
         let nets = null;
-        for (let i = 0; i < 15; i++) {
-          const r = await fetch("/api/wifi/scan");
-          if (r.status === 200) { nets = await r.json(); break; }
-          await new Promise(res => setTimeout(res, 1000));
+        for (let i = 0; i < 25 && !nets; i++) {
+          const r = await L.get('/api/wifi/scan', { accept: [202, 503] });
+          if (Array.isArray(r) && r._status === 200) nets = r;
+          else await new Promise((res) => setTimeout(res, r._status === 503 ? 2000 : 1000));
         }
-        if (nets) {
-          sel.innerHTML = '';
-          if (currentSSID) {
-            const opt = document.createElement('option');
-            opt.value = currentSSID;
-            opt.textContent = currentSSID + ' (gespeichert)';
-            sel.appendChild(opt);
-          }
-          nets.sort((a,b) => b.rssi - a.rssi);
-          const seen = new Set();
-          if (currentSSID) seen.add(currentSSID);
-          nets.forEach(n => {
-            if (n.ssid && !seen.has(n.ssid)) {
-              seen.add(n.ssid);
-              const opt = document.createElement('option');
-              opt.value = n.ssid;
-              opt.textContent = `${n.ssid} (${n.rssi}dBm) ${n.secure?"🔒":""}`;
-              sel.appendChild(opt);
-            }
-          });
-          const optManual = document.createElement('option');
-          optManual.value = "__manual__";
-          optManual.textContent = "Manuell eingeben...";
-          sel.appendChild(optManual);
-          showToast("Scan abgeschlossen");
-        }
-      } catch (e) { showToast("Scan Fehler: " + e.message); }
-      finally { btn.disabled = false; btn.textContent = "WLAN Scan"; }
-    });
-    async function updateSetupButton(){
-      try{
-        const st = await fetchJSON('/api/status');
-        const growActive = !!(st && st.grow && st.grow.started);
-        const dryingActive = !!(st && st.drying && st.drying.active);
-        const canSetup = !growActive && !dryingActive;
-        if (st.ap && st.ap.ssid && st.ap.ip) { $("apInfo").textContent = "AP: " + st.ap.ssid + " @ " + st.ap.ip; }
-        const btn = $('btnSetup');
-        if(canSetup){ btn.style.pointerEvents = ''; btn.style.opacity = ''; btn.title = ''; }
-        else { btn.style.pointerEvents = 'none'; btn.style.opacity = '0.4'; btn.title = 'Setup nicht verfügbar während Grow oder Trocknung aktiv ist'; }
-      }catch(_){ }
+        if (!nets) { L.set('scanMsg', 'Zeitüberschreitung – bitte erneut versuchen.'); return; }
+        const best = {};
+        nets.forEach((x) => { if (x.ssid && (!best[x.ssid] || best[x.ssid].rssi < x.rssi)) best[x.ssid] = x; });
+        const list = Object.values(best).sort((a, b) => b.rssi - a.rssi);
+        scanNets = {}; list.forEach((x) => (scanNets[x.ssid] = !!x.secure));
+        L.html('netList', list.length ? list.map((x) => '<button type="button" class="net" role="option" data-ssid="' + esc(x.ssid) + '">' + L.bars(x.rssi) + '<span class="sp">' + esc(x.ssid) + (x.ssid === savedSsid ? ' <span class="pill acc">gespeichert</span>' : '') + '</span><span class="small muted">' + x.rssi + ' dBm</span>' + (x.secure ? L.icon('lock', 'ic-sm') : '<span class="small muted">offen</span>') + '</button>').join('') : '<div class="empty">Keine Netzwerke gefunden.</div>');
+        L.show('netList', true);
+        L.set('scanMsg', list.length + ' Netzwerke gefunden – zum Übernehmen antippen.');
+        markNet(); passHint();
+      } catch (e) { L.set('scanMsg', 'Suche fehlgeschlagen: ' + e.message); }
+      finally { btn.classList.remove('busy'); }
     }
-    $('useStatic').addEventListener('change', (e)=> $('staticBlock').classList.toggle('hidden', !e.target.checked));
-    $('notifyEnabled').addEventListener('change', (e)=> $('notifyBlock').classList.toggle('hidden', !e.target.checked));
-    $('mqttEnabled').addEventListener('change', (e)=> $('mqttBlock').classList.toggle('hidden', !e.target.checked));
-    $('btnNameSave').addEventListener('click', async ()=>{
-      const name = $('deviceName').value.trim();
-      if(!name){ showToast('Bitte Namen eingeben'); return; }
-      if(name.includes(' ')){ showToast('Name darf keine Leerzeichen enthalten'); return; }
-      showToastHtml(`Name gespeichert. Das Gerät startet neu. Bitte <a href="http://${name}.local/" target="_blank">http://${name}.local/</a> aufrufen (je nach Router z.B. <a href="http://${name}.fritz.box/" target="_blank">.fritz.box</a>, <a href="http://${name}.speedport.ip/" target="_blank">.speedport.ip</a> oder via IP).`);
-      try{ await fetchJSON('/api/app', { method:'POST', body: JSON.stringify({ name, reboot: true }) }); }
-      catch(e){ showToast('Fehler: ' + e.message); }
+    function markNet() { const v = $('wSsid').value.trim(); $$('#netList .net').forEach((b) => b.classList.toggle('sel', b.dataset.ssid === v)); }
+    $('bScan').onclick = scan;
+    $('netList').addEventListener('click', (e) => {
+      const b = e.target.closest('.net'); if (!b) return;
+      $('wSsid').value = b.dataset.ssid; $('wSsid').dispatchEvent(new Event('input', { bubbles: true }));
+      if (b.dataset.ssid !== savedSsid) { $('wPass').value = ''; $('wPass').focus(); }
     });
-    $('btnNetSave').addEventListener('click', async ()=>{
-      const selSSID = $('wifiSSID').value;
-      const manualSSID = $('ssidManual').value.trim();
-      const ssid = (selSSID === "__manual__") ? manualSSID : selSSID;
-      const pass=$('pass').value;
-      const useStatic=$('useStatic').checked;
-      const ip=$('ip').value.trim(); const mask=$('mask').value.trim(); const gw=$('gw').value.trim(); const dns=$('dns').value.trim();
-      const hostname=$('deviceName').value.trim();
-      if(!ssid){ showToast('Bitte SSID wählen oder eingeben'); return; }
-      if(useStatic){
-        for(const [val,label] of [[ip,'IP-Adresse'],[mask,'Subnetzmaske'],[gw,'Gateway']]){
-          if(!ipv4ok(val)){ showToast('Ungültige IPv4 in '+label); return; }
-        }
-        if(dns && !ipv4ok(dns)){ showToast('Ungültige IPv4 in DNS'); return; }
-      }
-      const payload = { ssid, hostname };
-      if(pass && pass !== "********") payload.pass = pass;
-      payload.use_static = !!useStatic;
-      payload.static = useStatic ? { ip, mask, gw, dns } : null;
-      payload.reboot = true;
-      const displayHost = hostname || "LisaPro";
-      showToastHtml(`WLAN gespeichert. Das Gerät startet neu. Bitte <a href="http://${displayHost}.local/" target="_blank">http://${displayHost}.local/</a> aufrufen (je nach Router z.B. <a href="http://${displayHost}.fritz.box/" target="_blank">.fritz.box</a>, <a href="http://${displayHost}.speedport.ip/" target="_blank">.speedport.ip</a> oder via IP).`);
-      try{ fetch('/api/network', {method:'POST', body: JSON.stringify(payload)}); }catch(_){ }
-    });
-    $('btnNotifySave').addEventListener('click', async ()=>{
-      const enabled = $('notifyEnabled').checked;
-      const phone = $('notifyPhone').value.trim();
-      const rawKey = $('notifyKey').value.trim();
-      const apikeySend = (rawKey === '' || rawKey === '***' || rawKey === '*******') ? null : rawKey;
-      if (enabled) {
-        if (!phoneOk(phone)) { showToast('Telefonnummer ist ungültig (Format +49...)'); return; }
-        if (!apikeySend) { showToast('API-Key fehlt'); return; }
-      }
-      const payload = { enabled, phone };
-      if (apikeySend) payload.apikey = apikeySend;
-      try{ await fetchJSON('/api/notify', { method:'POST', body: JSON.stringify(payload) }); showToast('Benachrichtigung gespeichert'); }
-      catch(e){ showToast('Fehler beim Speichern: '+e.message); }
-    });
-    $('btnNotifyTest').addEventListener('click', async ()=>{
-      const en=$('notifyEnabled').checked; const phone=$('notifyPhone').value.trim(); const key=$('notifyKey').value.trim(); const masked=(key===''||key==='***'||key==='*******');
-      if(!en){ showToast('Benachrichtigungen sind deaktiviert'); return; }
-      if(!phoneOk(phone)){ showToast('Telefonnummer ist ungültig (Format +49...)'); return; }
-      if(!masked && !key){ showToast('API-Key fehlt'); return; }
-      const body = masked ? { phone } : { phone, apikey: key };
-      try{ const r=await fetch('/api/notify/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); if(!r.ok) throw new Error(await r.text()); showToast('Testnachricht gesendet'); }
-      catch(e){ showToast('Fehler beim Senden: '+e.message); }
-    });
-    $('btnMqttSave').addEventListener('click', async ()=>{
-      const enabled = $('mqttEnabled').checked;
-      const server = $('mqttServer').value.trim();
-      const port = parseInt($('mqttPort').value.trim()) || 1883;
-      const user = $('mqttUser').value.trim();
-      const pass = $('mqttPass').value;
-      if (enabled && !server) { showToast('Bitte Server-Adresse eingeben'); return; }
-      const payload = { enabled, server, port, user, pass };
-      try {
-        await fetchJSON('/api/mqtt', { method:'POST', body: JSON.stringify(payload) });
-        showToast('MQTT Einstellungen gespeichert');
-      } catch(e) { showToast('Fehler: ' + e.message); }
-    });
-    // --- RTC Datum & Uhrzeit ---
-    async function loadRtcTime() {
-      try {
-        const d = await fetchJSON('/api/rtc/get');
-        $('rtcCurrentTime').textContent = d.ok ? d.time : '(kein RTC)';
-      } catch(e) { $('rtcCurrentTime').textContent = 'Fehler'; }
-    }
-    $('btnRtcRefresh').addEventListener('click', loadRtcTime);
-
-    $('btnRtcNtp').addEventListener('click', async () => {
-      const st = $('rtcNtpStatus');
-      st.textContent = 'Synchronisiere…'; st.style.color = 'var(--text-dim)';
-      try {
-        const r = await fetch('/api/rtc/sync', { method: 'POST' });
-        const d = await r.json();
-        if (d.ok) {
-          st.textContent = '✓ Erfolgreich synchronisiert'; st.style.color = 'var(--ok)';
-          await loadRtcTime();
-        } else {
-          st.textContent = '✗ Fehler – WLAN/NTP verfügbar?'; st.style.color = 'var(--err)';
-        }
-      } catch(e) { st.textContent = '✗ Verbindungsfehler'; st.style.color = 'var(--err)'; }
-      setTimeout(() => { st.textContent = ''; }, 5000);
-    });
-
-    $('btnRtcManual').addEventListener('click', async () => {
-      const inp = $('rtcManualInput');
-      const st  = $('rtcManualStatus');
-      if (!inp.value) { st.textContent = 'Bitte Datum & Uhrzeit eingeben'; st.style.color = 'var(--err)'; return; }
-      // datetime-local gibt "YYYY-MM-DDTHH:MM" → umwandeln in "DD-MM-YYYY HH-MM-00"
-      const dt = new Date(inp.value);
-      const pad = n => String(n).padStart(2, '0');
-      const timeStr = `${pad(dt.getDate())}-${pad(dt.getMonth()+1)}-${dt.getFullYear()} ${pad(dt.getHours())}-${pad(dt.getMinutes())}-00`;
-      st.textContent = 'Sende…'; st.style.color = 'var(--text-dim)';
-      try {
-        const r = await fetch('/api/rtc/set', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ time: timeStr }) });
-        const d = await r.json();
-        if (d.ok) {
-          st.textContent = '✓ Zeit gesetzt'; st.style.color = 'var(--ok)';
-          await loadRtcTime();
-        } else {
-          st.textContent = '✗ Fehler beim Schreiben'; st.style.color = 'var(--err)';
-        }
-      } catch(e) { st.textContent = '✗ Verbindungsfehler'; st.style.color = 'var(--err)'; }
-      setTimeout(() => { st.textContent = ''; }, 5000);
-    });
-
-    // Manuelle Eingabe vorausfüllen mit aktueller lokaler Zeit
-    (function prefillDatetime() {
-      const inp = $('rtcManualInput');
-      if (!inp) return;
-      const now = new Date();
-      const pad = n => String(n).padStart(2, '0');
-      inp.value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-    })();
-
-    loadRtcTime();
-
-    // ── Vernebler-Einstellungen ───────────────────────────────────────────────
-    (async function loadNebulizerSettings() {
-      try {
-        const r = await fetchJSON('/api/settings/nebulizer');
-        $('nebEnabled').checked  = !!r.enabled;
-        $('nebDelayMin').value   = r.delay_min  ?? 5;
-        $('nebMinOnS').value     = r.min_on_s   ?? 30;
-        $('nebCooldownS').value  = r.cooldown_s ?? 120;
-        $('nebBlock').style.display = r.enabled ? '' : 'none';
-      } catch(_) {}
-    })();
-    $('nebEnabled').addEventListener('change', (e) => {
-      $('nebBlock').style.display = e.target.checked ? '' : 'none';
-    });
-    $('btnNebSave').addEventListener('click', async () => {
-      const btn = $('btnNebSave');
-      try {
-        await fetchJSON('/api/settings/nebulizer', { method: 'POST', body: JSON.stringify({
-          enabled:    $('nebEnabled').checked,
-          delay_min:  parseInt($('nebDelayMin').value) || 5,
-          min_on_s:   parseInt($('nebMinOnS').value)   || 30,
-          cooldown_s: parseInt($('nebCooldownS').value) || 120
-        })});
-        const orig = btn.textContent;
-        btn.textContent = '✓ Gespeichert';
-        btn.style.background = 'var(--ok, #22c55e)';
-        setTimeout(() => { btn.textContent = orig; btn.style.background = ''; }, 2000);
-      } catch(e) {
-        btn.textContent = '✗ Fehler';
-        btn.style.background = 'var(--err, #ef4444)';
-        setTimeout(() => { btn.textContent = 'Speichern'; btn.style.background = ''; }, 2000);
-      }
-    });
-
-    // ── ToF Skalierungsfaktor ────────────────────────────────────────────────
-    let tofLiftPanelEnabled = false;
-    (async function loadDoorActionsForTof() {
-      try { const da = await fetchJSON('/api/settings/door_actions'); tofLiftPanelEnabled = !!da.liftPanel; } catch(_) {}
-    })();
-
-    function applyTofScaleStatus(s) {
-      if (s.tof_scale != null) $('tofScaleVal').textContent = (+s.tof_scale).toFixed(3);
-      if (s.tof_mm != null && s.tof_mm >= 0 && !$('tofScaleMeasured').value) $('tofScaleMeasured').value = s.tof_mm;
-      const growBlocked = !!(s.grow && s.grow.started) && !s.door_open && !(s.health && s.health.control_paused);
-      const panelLifted = !!s.door_open && tofLiftPanelEnabled;
-      const btn = $('btnTofScale');
-      const growWarn = $('tofScaleGrowWarn');
-      const liftWarn = $('tofPanelLiftWarn');
-      btn.disabled = growBlocked || panelLifted;
-      btn.title = growBlocked ? 'Nicht verfügbar während ein Grow aktiv und nicht pausiert ist'
-                : panelLifted ? 'Panel ist angehoben – erst Tür-Aktion deaktivieren (siehe Hinweis)' : '';
-      growWarn.style.display = growBlocked ? 'inline' : 'none';
-      liftWarn.style.display  = panelLifted ? 'block'  : 'none';
-    }
-    (async function loadTofScale() {
-      try { applyTofScaleStatus(await fetchJSON('/api/status')); } catch(_) {}
-    })();
-
-    $('btnTofScale').addEventListener('click', async () => {
-      const btn = $('btnTofScale');
-      const measured = parseFloat($('tofScaleMeasured').value);
-      const actual   = parseFloat($('tofScaleActual').value);
-      const msg = $('tofScaleMsg');
-      if (!measured || !actual || measured <= 0 || actual <= 0) {
-        msg.textContent = 'Bitte beide Werte eingeben.'; msg.style.color = 'var(--err)'; return;
-      }
-      // "measured" ist der angezeigte (bereits korrigierte) Wert: measured = raw × K_alt.
-      // Korrekte Formel: K_neu = actual / raw = (actual / measured) × K_alt
-      const currentK = parseFloat($('tofScaleVal').textContent) || 1.0;
-      const k = (actual / measured) * currentK;
-      if (k < 0.1 || k > 2.0) { msg.textContent = 'Faktor außerhalb des erlaubten Bereichs (0.1–2.0).'; msg.style.color = 'var(--err)'; return; }
-      try {
-        const r = await fetch('/api/tof/scale', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({scale: k}) });
-        const j = await r.json();
-        if (j.ok) {
-          msg.textContent = 'Gespeichert! Faktor: ' + k.toFixed(3); msg.style.color = 'var(--ok)';
-          $('tofScaleVal').textContent = k.toFixed(3);
-          const orig = btn.textContent;
-          btn.textContent = '✓ Gespeichert';
-          btn.style.background = 'var(--ok, #22c55e)';
-          setTimeout(() => { btn.textContent = orig; btn.style.background = ''; }, 2000);
-        } else { msg.textContent = 'Fehler beim Speichern.'; msg.style.color = 'var(--err)'; }
-      } catch(e) {
-        msg.textContent = 'Verbindungsfehler.'; msg.style.color = 'var(--err)';
-        btn.textContent = '✗ Fehler';
-        btn.style.background = 'var(--err, #ef4444)';
-        setTimeout(() => { btn.textContent = 'Berechnen & Speichern'; btn.style.background = ''; }, 2000);
-      }
-      setTimeout(() => { msg.textContent = ''; }, 6000);
-    });
-
-    $('btnSetup').addEventListener('click', () => { $('dlgSetupConfirm').showModal(); });
-    $('btnConfirmSetupRun').addEventListener('click', async () => {
-      $('dlgSetupConfirm').close();
-      try{
-        const r = await fetch('/api/setup/reset', {method:'POST'});
-        if (r.ok) {
-          showToast('Inbetriebnahme Assistent wird gestartet. Das Gerät startet nun neu und eröffnet ein eigenes WLAN. Du wirst in Kürze weitergeleitet...');
-          setTimeout(()=> window.location.href = '/setup', 5000);
-        } else { showToast('Fehler: ' + r.statusText); }
-      } catch(e) { showToast('Fehler: ' + e.message); }
-    });
-    async function updateLiveStatus(){
-      const mqttBadge = $('mqttStatusBadge');
-      const wifiBadge = $('wifiStatusBadge');
-      const wifiIpBadge = $('wifiIpBadge');
-      try {
-        const s = await fetchJSON('/api/status');
-        if (wifiBadge && wifiIpBadge) {
-          if (s.wifi_connected) {
-            wifiBadge.textContent = "Verbunden"; wifiBadge.style.background = "rgba(34,197,94,0.2)"; wifiBadge.style.color = "var(--ok)";
-            wifiIpBadge.textContent = s.ip || "0.0.0.0"; wifiIpBadge.style.display = "inline-block";
-          } else {
-            wifiBadge.textContent = "Getrennt"; wifiBadge.style.background = "rgba(239,68,68,0.2)"; wifiBadge.style.color = "var(--err)";
-            wifiIpBadge.style.display = "none";
-          }
-        }
-        if (mqttBadge) {
-          const mqtt = s.mqtt || {};
-          if (!$('mqttEnabled').checked) { mqttBadge.textContent = "Deaktiviert"; mqttBadge.style.background = "rgba(255,255,255,0.05)"; mqttBadge.style.color = "var(--text-dim)"; }
-          else if (mqtt.connected) { mqttBadge.textContent = "Verbunden"; mqttBadge.style.background = "rgba(34,197,94,0.2)"; mqttBadge.style.color = "var(--ok)"; }
-          else { mqttBadge.textContent = "Getrennt"; mqttBadge.style.background = "rgba(239,68,68,0.2)"; mqttBadge.style.color = "var(--err)"; }
-        }
-        applyTofScaleStatus(s);
-      } catch (_) {
-        if(mqttBadge) mqttBadge.textContent = "Fehler";
-        if(wifiBadge) wifiBadge.textContent = "Fehler";
-      }
-    }
-    // ── LOGS ────────────────────────────────────────────────────────────────
-
-    async function loadGrowLogInfo() {
-      const meta = $('logGrowMeta');
-      try {
-        const d = await fetchJSON('/api/logs/grow_data_info');
-        $('logGrowEntries').textContent = d.entries ?? '0';
-        $('logGrowSize').textContent    = (d.size_kb ?? 0) + ' KB';
-        $('logGrowMax').textContent     = (d.size_max_kb ?? 0) + ' KB';
-        if (meta) meta.textContent = (d.entries > 0)
-          ? d.entries + ' Einträge · ' + d.size_kb + ' KB'
-          : 'Noch keine Daten';
-      } catch (e) {
-        if (meta) meta.textContent = 'Fehler beim Laden';
-      }
-    }
-
-    async function loadDiagLogInfo() {
-      const meta = $('logDiagMeta');
-      try {
-        const d = await fetchJSON('/api/logs/diag_info');
-        $('logDiagEntries').textContent = d.entries ?? '0';
-        $('logDiagSize').textContent    = (d.size_kb ?? 0) + ' KB';
-        $('logDiagMax').textContent     = (d.size_max_kb ?? 0) + ' KB';
-        $('logDiagReset').textContent   = d.reset_reason ?? '–';
-        $('logDiagMotorOn').textContent = d.motor_on ?? '0';
-        if (meta) meta.textContent = (d.entries > 0)
-          ? d.entries + ' Einträge · ' + d.size_kb + ' KB'
-          : 'Noch keine Daten';
-      } catch (e) {
-        if (meta) meta.textContent = 'Fehler beim Laden';
-      }
-    }
-
-    function loadAllLogs() { loadGrowLogInfo(); loadDiagLogInfo(); }
-
-    $('btnLogDiagDownload').addEventListener('click', () => {
-      const a = document.createElement('a');
-      a.href = '/api/logs/diag';
-      a.download = 'diag_log.csv';
-      a.click();
-    });
-
-    $('btnLogDiagDelete').addEventListener('click', async () => {
-      if (!confirm('Diagnose-Log wirklich löschen?')) return;
-      try {
-        const r = await fetch('/api/logs/diag', { method: 'DELETE' });
-        if (r.ok) { showToast('Diagnose-Log gelöscht.'); setTimeout(loadDiagLogInfo, 500); }
-        else showToast('Fehler beim Löschen: ' + r.statusText);
-      } catch (e) { showToast('Fehler: ' + e.message); }
-    });
-
-    $('btnLogGrowDownload').addEventListener('click', () => {
-      const a = document.createElement('a');
-      a.href = '/api/logs/grow_data';
-      a.download = 'grow_data.csv';
-      a.click();
-    });
-
-    $('btnLogGrowDelete').addEventListener('click', async () => {
-      if (!confirm('Grow-Daten Log wirklich löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.')) return;
-      try {
-        const r = await fetch('/api/logs/grow_data', { method: 'DELETE' });
-        if (r.ok) { showToast('Log gelöscht.'); loadGrowLogInfo(); }
-        else showToast('Fehler beim Löschen: ' + r.statusText);
-      } catch (e) { showToast('Fehler: ' + e.message); }
-    });
-
-    // Logs laden wenn der Tab aktiviert wird
-    document.querySelectorAll('.stab-btn').forEach(btn => {
-      btn.addEventListener('click', () => { if (btn.dataset.tab === 'logs') loadAllLogs(); });
-    });
-
-    // ── END LOGS ─────────────────────────────────────────────────────────────
-
-    // Tab switching
-    document.querySelectorAll('.stab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.stab-btn').forEach(b => b.classList.toggle('active', b === btn));
-        document.querySelectorAll('.settings-panel').forEach(p => p.classList.toggle('active', p.id === 'spanel-' + btn.dataset.tab));
+    $('bWifi').onclick = async () => {
+      if (!L.validate($('cWifi'))) return;
+      const ssid = $('wSsid').value.trim(), b = { ssid, use_static: $('wStatic').checked, connect_now: true };
+      if ($('wPass').value) b.pass = $('wPass').value;
+      else if (ssid !== savedSsid) b.pass = ''; // offenes Netz
+      if (b.use_static) b.static = { ip: $('wIpS').value.trim(), mask: $('wMask').value.trim(), gw: $('wGw').value.trim(), dns: $('wDns').value.trim() };
+      const ok = await L.confirm({
+        title: 'WLAN-Einstellungen übernehmen?', icon: 'wifi', ok: 'Verbinden',
+        text: '<p>Die Box verbindet sich neu mit <b>„' + esc(ssid) + '“</b>. Diese Seite verliert dabei kurz die Verbindung' + (b.use_static ? ' und ist danach unter <b>' + esc(b.static.ip) + '</b> erreichbar' : '') + '.</p>' +
+          '<div class="alert warn">' + L.icon('alert') + '<div>Sind die Daten falsch, ist die Box nicht mehr im WLAN erreichbar. Dann <b>Reset-Taste 5 s halten</b> – der Hotspot „LisaPro-Setup-…“ öffnet für 1 Minute (<span class="mono">http://192.168.4.1</span>).</div></div>',
       });
+      if (!ok) return;
+      const r = await L.run($('bWifi'), () => L.post('/api/network', b));
+      if (r) { savedSsid = ssid; $('wPass').value = ''; wifiT.snap(); L.toast('Gespeichert – Verbindung wird aufgebaut…', 'info', 6000); setTimeout(() => L.refresh(), 8000); }
+    };
+
+    /* ── MQTT ─────────────────────────────────────────────── */
+    const mqttT = L.track($('cMqtt'), $('bMqtt'));
+    const mqttUi = () => { const on = $('mEn').checked; L.show('mBody', on); $('mServer').required = on; };
+    $('mEn').addEventListener('change', mqttUi);
+    L.html('entList', ENT.map((g) => '<div class="sect-t mt">' + g[0] + '</div><div class="small muted">' + esc(g[1]) + '</div>').join('') + '<p class="hint mt">Die Entity-IDs bildet Home Assistant aus Gerätename und Entitätsname (z. B. <span class="mono">sensor.lisapro_temperatur</span>).</p>');
+    L.get('/api/mqtt').then((m) => {
+      $('mEn').checked = !!m.enabled; $('mServer').value = m.server || ''; $('mPort').value = m.port || 1883; $('mUser').value = m.user || ''; $('mPass').value = m.pass || '';
+      mqttUi(); mqttT.snap();
+    }).catch((e) => L.toast('MQTT: ' + e.message, 'err'));
+    $('bMqtt').onclick = () => {
+      if ($('mEn').checked && !L.validate($('cMqtt'))) return;
+      L.run($('bMqtt'), async () => {
+        await L.post('/api/mqtt', { enabled: $('mEn').checked, server: $('mServer').value.trim(), port: parseInt($('mPort').value, 10) || 1883, user: $('mUser').value.trim(), pass: $('mPass').value });
+        mqttT.snap(); setTimeout(() => L.refresh(), 3000);
+      }, 'MQTT gespeichert – Verbindung wird aufgebaut.');
+    };
+
+    /* ── Benachrichtigung ─────────────────────────────────── */
+    const waT = L.track($('cNotify'), $('bWa'));
+    const waUi = () => L.show('wBody', $('wEn').checked);
+    $('wEn').addEventListener('change', waUi);
+    $('bWa').onclick = () => {
+      if ($('wEn').checked && !L.validate($('cNotify'))) return;
+      const b = { enabled: $('wEn').checked, phone: $('wPhone').value.trim() };
+      if ($('wKey').value) b.apikey = $('wKey').value.trim();
+      L.run($('bWa'), async () => { const r = await L.post('/api/notify', b); waT.snap(); if (r.sent) L.toast('Aktivierungsnachricht gesendet.', 'info'); }, 'Benachrichtigung gespeichert.');
+    };
+    $('bWaTest').onclick = () => {
+      if (!L.validate($('wBody'))) return;
+      L.run($('bWaTest'), () => L.post('/api/notify/test', { phone: $('wPhone').value.trim(), apikey: $('wKey').value.trim() }, { timeout: 25000 }), 'Testnachricht gesendet.');
+    };
+
+    /* ── Hardware ─────────────────────────────────────────── */
+    const hwT = L.track($('cHw'), $('bHw'));
+    $('bHw').onclick = () => {
+      const cab = +L.val($('hCab'));
+      if (cab !== 80 && cab !== 100) { L.toast('Bitte die Gehäusehöhe wählen.', 'warn'); return; }
+      L.run($('bHw'), async () => { await L.post('/api/app', { cabinet: cab, lc_filter: $('hLc').checked }); hwT.snap(); }, 'Hardware gespeichert.');
+    };
+    const tofK = () => { const s = S || {}; return L.has(s.tof_scale) ? +s.tof_scale : 1; };
+    const kNew = () => { const m = +$('kMeas').value, a = +$('kAct').value; return m > 0 && a > 0 ? (a / m) * tofK() : NaN; };
+    const kUi = () => { const k = kNew(); L.set('kNew', isFinite(k) ? k.toFixed(3).replace('.', ',') + (k <= 0.1 || k > 2 ? ' – außerhalb 0,1–2,0!' : '') : '–'); };
+    ['kMeas', 'kAct'].forEach((id) => $(id).addEventListener('input', kUi));
+    $('kTake').onclick = () => { const s = S || {}; if (L.has(s.tof_mm) && s.tof_mm > 0) { $('kMeas').value = s.tof_mm; kUi(); } else L.toast('Kein aktueller Messwert.', 'warn'); };
+    function tofUi(s) {
+      L.set('kCur', n(s.tof_scale, 3)); L.set('kLive', L.has(s.tof_mm) ? s.tof_mm + ' mm' : '–');
+      const growBlocked = !!(s.grow && s.grow.started) && !s.door_open && !(s.health && s.health.control_paused);
+      const lifted = !!s.door_open && doorLift;
+      L.show('kGrow', growBlocked); L.show('kLift', lifted);
+      $('bK').disabled = growBlocked || lifted; $('bKReset').disabled = growBlocked;
+    }
+    async function saveK(k) {
+      const r = await L.run($('bK'), () => L.post('/api/tof/scale', { scale: +k.toFixed(4) }));
+      if (r) { L.toast('Faktor ' + k.toFixed(3).replace('.', ',') + ' gespeichert.'); $('kMeas').value = ''; $('kAct').value = ''; kUi(); L.refresh(); }
+    }
+    $('bK').onclick = () => {
+      if (!L.validate($('cTof'))) return;
+      const k = kNew();
+      if (!(k > 0.1 && k <= 2)) { L.toast('Der Faktor muss zwischen 0,1 und 2,0 liegen – Messwerte prüfen.', 'warn'); return; }
+      saveK(k);
+    };
+    $('bKReset').onclick = async () => { if (await L.confirm({ title: 'Faktor zurücksetzen?', text: '<p>Die Abstandskorrektur wird auf 1,000 (keine Korrektur) gesetzt.</p>', ok: 'Zurücksetzen' })) saveK(1); };
+
+    const nebT = L.track($('cNeb'), $('bNeb'));
+    const nebUi = () => L.show('vBody', $('vEn').checked);
+    $('vEn').addEventListener('change', nebUi);
+    L.get('/api/settings/nebulizer').then((j) => { $('vEn').checked = !!j.enabled; $('vDelay').value = j.delay_min ?? 5; $('vOn').value = j.min_on_s ?? 30; $('vCool').value = j.cooldown_s ?? 120; nebUi(); nebT.snap(); }).catch((e) => L.toast('Vernebler: ' + e.message, 'err'));
+    $('bNeb').onclick = () => {
+      if ($('vEn').checked && !L.validate($('cNeb'))) return;
+      L.run($('bNeb'), async () => { await L.post('/api/settings/nebulizer', { enabled: $('vEn').checked, delay_min: +$('vDelay').value, min_on_s: +$('vOn').value, cooldown_s: +$('vCool').value }); nebT.snap(); }, 'Vernebler gespeichert.');
+    };
+
+    /* ── Uhrzeit ──────────────────────────────────────────── */
+    const fmtRtc = (dt) => p2(dt.getDate()) + '-' + p2(dt.getMonth() + 1) + '-' + dt.getFullYear() + ' ' + p2(dt.getHours()) + '-' + p2(dt.getMinutes()) + '-' + p2(dt.getSeconds());
+    const toLocalInput = (dt) => dt.getFullYear() + '-' + p2(dt.getMonth() + 1) + '-' + p2(dt.getDate()) + 'T' + p2(dt.getHours()) + ':' + p2(dt.getMinutes());
+    $('tMan').value = toLocalInput(new Date());
+    async function loadRtc() {
+      try { const j = await L.get('/api/rtc/get'); L.set('tRtc', j.ok && j.time && !/^00-00/.test(j.time) ? L.ntp(j.time) : 'keine RTC gefunden'); }
+      catch (e) { L.set('tRtc', 'Fehler: ' + e.message); }
+    }
+    async function setRtc(dt, btn) {
+      const r = await L.run(btn, () => L.post('/api/rtc/set', { time: fmtRtc(dt) }));
+      if (r) { L.toast('Uhrzeit gesetzt: ' + L.dt(dt.getTime() / 1000)); loadRtc(); L.refresh(); }
+    }
+    $('bBrowserTime').onclick = () => setRtc(new Date(), $('bBrowserTime'));
+    $('bManTime').onclick = () => { if (!L.checkField($('tMan'))) return; setRtc(new Date($('tMan').value), $('bManTime')); };
+    $('bNtp').onclick = async () => {
+      const r = await L.run($('bNtp'), () => L.post('/api/rtc/sync', undefined, { accept: [503] }));
+      if (r === undefined) return;
+      if (r.ok) { L.toast('Uhrzeit aus dem Internet übernommen.'); loadRtc(); } else L.toast('Keine Internetzeit verfügbar – WLAN und Internet prüfen oder die Zeit dieses Geräts übernehmen.', 'warn', 6000);
+    };
+    function timeUi(s) {
+      L.set('tDev', L.ntp(s.ntp_time) || 'nicht gestellt');
+      L.set('tBrowser', L.dt(Date.now() / 1000));
+      const m = /^(\d\d)\.(\d\d)\.(\d\d) (\d\d):(\d\d)/.exec(s.ntp_time || '') || /^(\d\d)-(\d\d)-\d\d(\d\d) (\d\d)-(\d\d)/.exec(s.ntp_time || '');
+      let diff = null;
+      if (m) diff = Math.round((new Date(2000 + +m[3], +m[2] - 1, +m[1], +m[4], +m[5]).getTime() - Date.now()) / 60000);
+      L.show('tDiff', diff === null || Math.abs(diff) > 3);
+      L.html('tDiff', L.icon('alert') + '<div>' + (diff === null ? '<b>Die Uhrzeit ist nicht gestellt.</b> Der Licht-Zeitplan funktioniert erst mit gültiger Zeit.' : '<b>Die Gerätezeit weicht um ' + Math.abs(diff) + ' min</b> von deinem Gerät ab. Ist die Zeitzone/Uhr richtig?') + '</div>');
+    }
+
+    /* ── Logs ─────────────────────────────────────────────── */
+    async function loadLogs() {
+      L.get('/api/logs/grow_data_info').then((j) => {
+        L.set('lgMeta', (j.entries || 0) + ' Einträge');
+        L.set('lgSize', (j.size_kb || 0) + ' KB belegt'); L.set('lgMax', 'max. ' + (j.size_max_kb || 0) + ' KB (älteste Daten werden rotiert)');
+        $('lgBar').style.width = j.size_max_kb ? Math.min(100, (j.size_kb / j.size_max_kb) * 100) + '%' : '0';
+      }).catch(() => L.set('lgMeta', 'nicht verfügbar'));
+      L.get('/api/logs/diag_info').then((j) => {
+        L.set('ldMeta', (j.entries || 0) + ' Einträge · ' + (j.size_kb || 0) + ' / ' + (j.size_max_kb || 0) + ' KB');
+        L.set('ldReset', j.reset_reason || '–'); L.set('ldMotor', j.motor_on ?? '0');
+      }).catch(() => L.set('ldMeta', 'nicht verfügbar'));
+      L.get('/api/logs/plant_trend').then((j) => {
+        const d = (j.days || []).map((x) => [x.day, x.height_mm / 10]);
+        L.set('trMeta', d.length ? d.length + ' Tage' : '');
+        L.chart($('trChart'), [{ data: d, color: 'var(--acc)' }], { yMin: 0, yFmt: (v) => L.n(v, 0) + ' cm', xFmt: (v) => 'T' + Math.round(v) });
+      }).catch(() => {});
+    }
+    const delLog = async (url, title, btn) => {
+      if (!(await L.confirm({ title, danger: true, ok: 'Löschen', text: '<p>Dieser Vorgang kann nicht rückgängig gemacht werden. Tipp: vorher als CSV herunterladen.</p>' }))) return;
+      if (await L.run(btn, () => L.del(url), 'Gelöscht.')) loadLogs();
+    };
+    $('bLgDel').onclick = () => delLog('/api/logs/grow_data', 'Grow-Daten löschen?', $('bLgDel'));
+    $('bLdDel').onclick = () => delLog('/api/logs/diag', 'Diagnose-Log löschen?', $('bLdDel'));
+    $('bTrDel').onclick = () => delLog('/api/logs/plant_trend', 'Höhenverlauf löschen?', $('bTrDel'));
+
+    /* ── Wartung ──────────────────────────────────────────── */
+    $('bReboot').onclick = async () => {
+      if (!(await L.confirm({ title: 'Neu starten?', icon: 'power', ok: 'Neu starten', text: '<p>Die Box ist ca. 20 Sekunden nicht erreichbar. Grow und Einstellungen bleiben erhalten.</p>' }))) return;
+      if (await L.run($('bReboot'), () => L.post('/api/app', { reboot: true }))) L.waitReboot();
+    };
+    $('bSetup').onclick = async () => {
+      const ok = await L.confirm({
+        title: 'Inbetriebnahme-Assistent starten?', icon: 'refresh', tone: 'warn', ok: 'Neu starten & Assistent öffnen',
+        text: '<p>Nützlich, um die Box in einem <b>neuen WLAN</b> anzumelden oder Hardware (Abstandssensor, Uhrzeit, Motor) neu zu <b>kalibrieren</b>.</p><p>Die Box startet neu und öffnet zusätzlich ihren Hotspot „LisaPro-Setup-…“. Deine Grow-Daten (Tag, Sorte) bleiben erhalten.</p>',
+      });
+      if (!ok) return;
+      if (await L.run($('bSetup'), () => L.post('/api/setup/reset'))) L.waitReboot({ to: '/setup', msg: 'Neustart in den Assistenten…', hint: 'Nicht erreichbar? Verbinde dich mit dem WLAN „LisaPro-Setup-…“ und öffne <span class="mono">http://192.168.4.1</span>.' });
+    };
+
+    /* ── Daten laden & Live-Status ────────────────────────── */
+    L.get('/api/info').then((j) => {
+      info = j;
+      const nw = j.network || {};
+      $('nName').value = j.device_name || 'LisaPro'; hostUi(); nameT.snap();
+      savedSsid = nw.ssid || ''; $('wSsid').value = savedSsid; $('wStatic').checked = !!nw.use_static;
+      const st = nw.static || {}; $('wIpS').value = st.ip || ''; $('wMask').value = st.mask || '255.255.255.0'; $('wGw').value = st.gw || ''; $('wDns').value = st.dns || '';
+      staticUi(); passHint(); wifiT.snap();
+      const nt = j.notify || {};
+      $('wEn').checked = !!nt.enabled; $('wEn').disabled = !nt.enabled; // „Demnächst verfügbar“: nur Abschalten erlaubt
+      $('wPhone').value = nt.phone || ''; $('wKey').value = nt.apikey || '';
+      waUi(); waT.snap();
+    }).catch((e) => L.toast('Einstellungen konnten nicht geladen werden: ' + e.message, 'err', 6000));
+
+    let firstSt = true;
+    L.onStatus((s) => {
+      S = s;
+      L.set('wSt', s.wifi_connected ? 'Verbunden' : 'Getrennt', s.wifi_connected ? 'ok' : 'err');
+      L.set('wCur', s.wifi_connected ? (s.ssid || '–') + (s.internet_ok ? ' · Internet ok' : ' · kein Internet') : (s.ap && s.ap.ssid ? 'Hotspot „' + s.ap.ssid + '“ aktiv' : 'nicht verbunden'));
+      L.set('wIp', s.wifi_connected ? s.ip + (s.use_static ? ' (fest)' : ' (DHCP)') : '–');
+      L.html('wRssi', s.wifi_connected ? L.bars(s.rssi) + ' ' + s.rssi + ' dBm · ' + ['–', 'schwach', 'mäßig', 'gut', 'sehr gut'][L.rssiLvl(s.rssi)] : '–');
+      const m = s.mqtt || {};
+      L.set('mSt', !m.enabled ? 'Aus' : m.connected ? 'Verbunden' : 'Getrennt', !m.enabled ? '' : m.connected ? 'ok' : 'err');
+      L.set('mDev', s.device_name || 'LisaPro');
+      if (firstSt) { firstSt = false; L.setVal($('hCab'), s.cabinet_height); $('hLc').checked = !!s.fan3_lc_filter; hwT.snap(); }
+      tofUi(s); kUi(); timeUi(s);
+      const busy = !!(s.grow && s.grow.started) || !!(s.drying && s.drying.active);
+      $('bSetup').disabled = busy; L.show('suLock', busy);
     });
-    loadInfo(); updateSetupButton(); updateLiveStatus();
-    setInterval(updateLiveStatus, 5000);
-  </script>
+  };
+})();
+</script>
 </body>
 </html>

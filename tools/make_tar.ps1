@@ -51,6 +51,21 @@ if (Test-Path $changelogPath) {
   Copy-Item $changelogPath (Join-Path $wwwDir 'CHANGELOG.md') -Force
 }
 
+# Web-Assets gzip-komprimieren (Server liefert <datei>.gz mit ETag/304 aus).
+# JSON-Dateien bleiben unkomprimiert, da die Firmware sie selbst einliest.
+Write-Host "==> Compress web assets (gzip)" -ForegroundColor Cyan
+$gzExt = @('.html', '.css', '.js', '.md', '.svg')
+Get-ChildItem -Path $wwwDir -Recurse -File | Where-Object { $gzExt -contains $_.Extension.ToLower() } | ForEach-Object {
+  $src = $_.FullName
+  $inStream = [System.IO.File]::OpenRead($src)
+  $outStream = [System.IO.File]::Create("$src.gz")
+  $gz = New-Object System.IO.Compression.GZipStream($outStream, [System.IO.Compression.CompressionLevel]::Optimal)
+  try { $inStream.CopyTo($gz) } finally { $gz.Dispose(); $outStream.Dispose(); $inStream.Dispose() }
+  $saved = 100 - [math]::Round(100 * (Get-Item "$src.gz").Length / [math]::Max(1, $_.Length))
+  Write-Host ("    {0} -> .gz (-{1}%)" -f $_.Name, $saved)
+  Remove-Item $src -Force
+}
+
 $fwIncluded = $false
 if (-not $NoFirmware) {
   $fwPath = Join-Path $root (".pio/build/{0}/firmware.bin" -f $Env)

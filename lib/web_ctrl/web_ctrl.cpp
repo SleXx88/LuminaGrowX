@@ -160,6 +160,8 @@ static const uint32_t DRY_LOG_EVERY_MS = 15UL * 60UL * 1000UL; // Messpunkt alle
 static const size_t   DRY_LOG_TRIM_AT  = 200000UL;             // ~30 Tage @ 15 min
 // ────────────────────────────────────────────────────────────────────────────
 
+static void removeStalePlainAssets_(); // Definition bei sendFile_
+
 // NVS Namespaces
 static const char* NVS_APP = "app";
 static const char* NVS_GROW = "grow";
@@ -841,6 +843,7 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
 
   // Ensure FS is mounted for GrowProcess
   LittleFS.begin(false, "/littlefs", 10, "littlefs");
+  removeStalePlainAssets_();
 
   // Ensure all NVS namespaces exist by opening in RW mode once
   {
@@ -1043,6 +1046,9 @@ void WebCtrl::loop() {
     String statusJson = makeStatusJson_();
     if (mqtt_ && mqtt_->isConnected()) mqtt_->publishState(statusJson);
     if (ws_.count() > 0) ws_.textAll(statusJson);
+    // Getrennte/überzählige WS-Clients freigeben (z.B. Handy im Standby ohne
+    // sauberes Close) – sonst belegen sie dauerhaft Heap und Sende-Queues.
+    ws_.cleanupClients();
   }
 
   // Sync stage from epoch periodically
@@ -1097,11 +1103,13 @@ void WebCtrl::setupRoutes_() {
     if (!setup_flag::is_done()) { req->redirect("/setup"); return; }
     sendFile_(req, "/index.html", "text/html; charset=utf-8");
   });
-  http_.on("/pico.min.css", HTTP_GET, [this](AsyncWebServerRequest* req){ sendFile_(req, "/pico.min.css", "text/css"); });
-  http_.on("/custom.css", HTTP_GET, [this](AsyncWebServerRequest* req){ sendFile_(req, "/custom.css", "text/css"); });
-  http_.on("/bg.jpg", HTTP_GET, [this](AsyncWebServerRequest* req){ sendFile_(req, "/bg.jpg", "image/jpeg"); });
+  // Gemeinsame UI-Assets (alle Seiten): Design-System + Hilfsfunktionen
+  http_.on("/app.css", HTTP_GET, [this](AsyncWebServerRequest* req){ sendFile_(req, "/app.css", "text/css; charset=utf-8"); });
+  http_.on("/app.js",  HTTP_GET, [this](AsyncWebServerRequest* req){ sendFile_(req, "/app.js", "application/javascript; charset=utf-8"); });
   http_.on("/CHANGELOG.md", HTTP_GET, [this](AsyncWebServerRequest* req){ sendFile_(req, "/CHANGELOG.md", "text/plain; charset=utf-8"); });
   http_.on("/pots.json", HTTP_GET, [this](AsyncWebServerRequest* req){ sendFile_(req, "/pots.json", "application/json"); });
+  // Standard-Ablauf (nur lesen) – die UI zeigt damit Lichtdauer & Rampen außerhalb des Profi-Modus
+  http_.on("/grow_ablauf.json", HTTP_GET, [this](AsyncWebServerRequest* req){ sendFile_(req, "/grow_ablauf.json", "application/json"); });
 
   // Setup-Seite und APIs
   http_.on("/setup", HTTP_GET, [this](AsyncWebServerRequest* req){
@@ -1120,6 +1128,10 @@ void WebCtrl::setupRoutes_() {
            [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
              JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
              bool ok=false; if (rtc_ && !doc["time"].isNull()) ok = rtc_->writeTimeFromString(String((const char*)doc["time"]));
+             // Manuell gesetzte Zeit sofort auch als Systemzeit übernehmen – sonst
+             // liefe die Regelung bis zum nächsten Neustart mit der alten Zeit weiter.
+             // Mit Internet korrigiert SNTP die Systemzeit ohnehin wieder.
+             if (ok && !(net_ && net_->internetOK())) { syncSystemFromRTC_(); syncControllerStage_(); }
              JsonDocument resp; resp["ok"]=ok; String out; serializeJson(resp, out); req->send(ok?200:500, "application/json", out);
            });
   // RTC: aktuelle Zeit lesen
@@ -1256,9 +1268,9 @@ void WebCtrl::setupRoutes_() {
              JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
              NebulizerCfg c = nebulizer_cfg_;
              if (!doc["enabled"].isNull())    c.enabled   = doc["enabled"].as<bool>();
-             if (!doc["delay_min"].isNull())  c.delayMin  = doc["delay_min"].as<uint16_t>();
-             if (!doc["min_on_s"].isNull())   c.minOnS    = doc["min_on_s"].as<uint16_t>();
-             if (!doc["cooldown_s"].isNull()) c.cooldownS = doc["cooldown_s"].as<uint16_t>();
+             if (!doc["delay_min"].isNull())  c.delayMin  = (uint16_t)constrain(doc["delay_min"].as<int>(), 1, 60);
+             if (!doc["min_on_s"].isNull())   c.minOnS    = (uint16_t)constrain(doc["min_on_s"].as<int>(), 5, 300);
+             if (!doc["cooldown_s"].isNull()) c.cooldownS = (uint16_t)constrain(doc["cooldown_s"].as<int>(), 10, 600);
              bool ok = saveNebulizerCfg(c);
              JsonDocument resp; resp["ok"] = ok; String out; serializeJson(resp, out);
              req->send(ok ? 200 : 500, "application/json", out);
@@ -1374,7 +1386,7 @@ void WebCtrl::setupRoutes_() {
 
              // Globale Umluft + LC-Filter-Addon setzen
              if (!doc["fan_circ"].isNull()) {
-               app_.fanCirc = doc["fan_circ"].as<float>();
+               app_.fanCirc = constrain(doc["fan_circ"].as<float>(), 0.0f, 100.0f);
                if (!doc["lc_filter"].isNull()) app_.lcFilterAddon = doc["lc_filter"].as<bool>();
                saveAppCfg(app_);
                Serial.printf("[WEB] Globale Umluft via Phases-Save: %.1f%%, LCFilter: %d\n", app_.fanCirc, app_.lcFilterAddon);
@@ -1423,6 +1435,20 @@ void WebCtrl::setupRoutes_() {
                  if (!s["vpdMax"].isNull()) ps.vpdMax = s["vpdMax"];
                  if (!s["fanExhaustMin"].isNull()) ps.fanExhaustMin = s["fanExhaustMin"];
                  if (!s["fanExhaustMax"].isNull()) ps.fanExhaustMax = s["fanExhaustMax"];
+                 // Plausibilitätsgrenzen (Schutz vor Fehleingaben/fremden Clients)
+                 ps.dayStart   = constrain(ps.dayStart, (uint16_t)1, (uint16_t)500);
+                 ps.dayEnd     = constrain(ps.dayEnd, (uint16_t)(ps.dayStart + 1), (uint16_t)501);
+                 ps.ledStart   = constrain(ps.ledStart, 0.0f, 100.0f);
+                 ps.ledEnd     = constrain(ps.ledEnd, 0.0f, 100.0f);
+                 ps.distStart  = constrain(ps.distStart, 50.0f, 600.0f);
+                 ps.distEnd    = constrain(ps.distEnd, 50.0f, 600.0f);
+                 ps.lightHours = constrain(ps.lightHours, (uint8_t)1, (uint8_t)24);
+                 ps.sunriseMin = constrain(ps.sunriseMin, (uint16_t)0, (uint16_t)240);
+                 ps.sunsetMin  = constrain(ps.sunsetMin, (uint16_t)0, (uint16_t)240);
+                 ps.vpdMin     = constrain(ps.vpdMin, 0.1f, 3.0f);
+                 ps.vpdMax     = constrain(ps.vpdMax, ps.vpdMin + 0.05f, 3.5f);
+                 ps.fanExhaustMin = constrain(ps.fanExhaustMin, 0.0f, 100.0f);
+                 ps.fanExhaustMax = constrain(ps.fanExhaustMax, ps.fanExhaustMin, 100.0f);
                  
                  ctrl_->setPhaseSettings(stage, ps);
                }
@@ -1543,7 +1569,7 @@ void WebCtrl::setupRoutes_() {
           MqttConfig c = mqtt_cfg_;
           if (!doc["enabled"].isNull()) c.enabled = doc["enabled"].as<bool>();
           if (!doc["server"].isNull()) c.server = String((const char*)doc["server"]);
-          if (!doc["port"].isNull()) c.port = (uint16_t)doc["port"].as<uint16_t>();
+          if (!doc["port"].isNull()) { const long pt = doc["port"].as<long>(); c.port = (pt >= 1 && pt <= 65535) ? (uint16_t)pt : 1883; }
           if (!doc["user"].isNull()) c.user = String((const char*)doc["user"]);
           if (!doc["pass"].isNull()) c.pass = String((const char*)doc["pass"]);
           
@@ -1570,13 +1596,14 @@ void WebCtrl::setupRoutes_() {
       JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
       GlobalSilentCfg c = silent_;
       if (!doc["enabled"].isNull()) c.enabled = doc["enabled"].as<bool>();
-      if (!doc["startH"].isNull()) c.startH = (uint8_t)doc["startH"].as<uint8_t>();
-      if (!doc["startM"].isNull()) c.startM = (uint8_t)doc["startM"].as<uint8_t>();
-      if (!doc["endH"].isNull()) c.endH = (uint8_t)doc["endH"].as<uint8_t>();
-      if (!doc["endM"].isNull()) c.endM = (uint8_t)doc["endM"].as<uint8_t>();
-      if (!doc["fanExhaustMin"].isNull()) c.fanExhaustMin = doc["fanExhaustMin"].as<float>();
-      if (!doc["fanExhaustMax"].isNull()) c.fanExhaustMax = doc["fanExhaustMax"].as<float>();
-      if (!doc["fanCirc"].isNull())    c.fanCirc = doc["fanCirc"].as<float>();
+      if (!doc["startH"].isNull()) c.startH = (uint8_t)constrain(doc["startH"].as<int>(), 0, 23);
+      if (!doc["startM"].isNull()) c.startM = (uint8_t)constrain(doc["startM"].as<int>(), 0, 59);
+      if (!doc["endH"].isNull()) c.endH = (uint8_t)constrain(doc["endH"].as<int>(), 0, 23);
+      if (!doc["endM"].isNull()) c.endM = (uint8_t)constrain(doc["endM"].as<int>(), 0, 59);
+      if (!doc["fanExhaustMin"].isNull()) c.fanExhaustMin = constrain(doc["fanExhaustMin"].as<float>(), 0.0f, 100.0f);
+      if (!doc["fanExhaustMax"].isNull()) c.fanExhaustMax = constrain(doc["fanExhaustMax"].as<float>(), 0.0f, 100.0f);
+      if (c.fanExhaustMin > c.fanExhaustMax) c.fanExhaustMin = c.fanExhaustMax;
+      if (!doc["fanCirc"].isNull())    c.fanCirc = constrain(doc["fanCirc"].as<float>(), 0.0f, 100.0f);
       if (!doc["pumpEnabled"].isNull()) c.pumpEnabled = doc["pumpEnabled"].as<bool>();
       if (!doc["lc_filter"].isNull()) { app_.lcFilterAddon = doc["lc_filter"].as<bool>(); saveAppCfg(app_); }
 
@@ -1617,16 +1644,26 @@ void WebCtrl::setupRoutes_() {
              AppCfg c = app_;
              bool changed = false;
              if (!doc["seed"].isNull()) { c.seed = String((const char*)doc["seed"]); changed = true; }
-             if (!doc["fanCirc"].isNull()) { c.fanCirc = doc["fanCirc"].as<float>(); changed = true; }
-             if (!doc["cabinet"].isNull()) { c.cabinetHeight = (uint16_t)doc["cabinet"].as<uint16_t>(); changed = true; }
-             if (!doc["potHeight_mm"].isNull()) { c.potHeight_mm = (uint16_t)doc["potHeight_mm"].as<uint16_t>(); changed = true; }
-             if (!doc["substrateOffset_mm"].isNull()) { c.substrateOffset_mm = (int16_t)doc["substrateOffset_mm"].as<int16_t>(); changed = true; }
+             if (!doc["fanCirc"].isNull()) { c.fanCirc = constrain(doc["fanCirc"].as<float>(), 0.0f, 100.0f); changed = true; }
+             if (!doc["cabinet"].isNull()) {
+               const uint16_t cab = doc["cabinet"].as<uint16_t>();
+               if (cab != 80 && cab != 100) { req->send(400, "application/json", "{\"error\":\"cabinet must be 80 or 100\"}"); return; }
+               c.cabinetHeight = cab; changed = true;
+             }
+             if (!doc["lc_filter"].isNull()) { c.lcFilterAddon = doc["lc_filter"].as<bool>(); changed = true; }
+             if (!doc["potHeight_mm"].isNull()) { c.potHeight_mm = (uint16_t)constrain(doc["potHeight_mm"].as<int>(), 50, 600); changed = true; }
+             if (!doc["substrateOffset_mm"].isNull()) { c.substrateOffset_mm = (int16_t)constrain(doc["substrateOffset_mm"].as<int>(), -50, 100); changed = true; }
              if (!doc["potCustom"].isNull()) { c.potCustom = doc["potCustom"].as<bool>(); changed = true; }
              if (!doc["plantType"].isNull()) { c.plantType = doc["plantType"].as<uint8_t>(); changed = true; }
              if (!doc["cannabisType"].isNull()) { c.cannabisType = doc["cannabisType"].as<uint8_t>(); changed = true; }
              if (!doc["legalMode"].isNull()) { c.legalMode = doc["legalMode"].as<bool>(); changed = true; }
              if (!doc["name"].isNull()) { 
-                 c.name = String((const char*)doc["name"]); 
+                 // Name dient als mDNS-Hostname: nur a-z, 0-9 und '-' (max. 15, nicht am Rand)
+                 String nm = String((const char*)doc["name"]); nm.trim();
+                 bool valid = nm.length() >= 1 && nm.length() <= 15 && nm[0] != '-' && nm[nm.length()-1] != '-';
+                 for (size_t i = 0; valid && i < nm.length(); i++) { char ch = nm[i]; valid = isalnum((unsigned char)ch) || ch == '-'; }
+                 if (!valid) { req->send(400, "application/json", "{\"error\":\"invalid name\"}"); return; }
+                 c.name = nm; 
                  changed = true;
                  if (mqtt_) mqtt_->setDeviceName(c.name);
                  // Synchronisiere Hostnamen für mDNS/Router
@@ -2189,7 +2226,12 @@ void WebCtrl::sendFile_(AsyncWebServerRequest* req, const char* path, const char
     req->send(500, "text/plain", "FS not mounted");
     return;
   }
-  if (!LittleFS.exists(path)) {
+  // Web-Assets liegen bevorzugt gzip-komprimiert vor (<datei>.gz, erzeugt beim
+  // Bauen von FS-Image/OTA-Paket). Die Bibliothek liefert sie dann automatisch
+  // mit Content-Encoding: gzip + ETag aus und beantwortet If-None-Match mit 304,
+  // d.h. der Browser lädt unveränderte Dateien nicht erneut.
+  const bool plainExists = LittleFS.exists(path);
+  if (!plainExists && !LittleFS.exists(String(path) + ".gz")) {
     Serial.printf("[FS] 404 missing: %s\n", path);
     Serial.printf("[FS] total=%u used=%u free=%u\n",
                   (unsigned)LittleFS.totalBytes(), (unsigned)LittleFS.usedBytes(),
@@ -2204,7 +2246,45 @@ void WebCtrl::sendFile_(AsyncWebServerRequest* req, const char* path, const char
     req->send(404, "text/plain", "Not found");
     return;
   }
+  if (plainExists) {
+    // Unkomprimiert (z.B. Entwickler-Upload): immer revalidieren, nie veraltet anzeigen
+    AsyncWebServerResponse* r = req->beginResponse(LittleFS, path, mime);
+    r->addHeader("Cache-Control", "no-cache");
+    req->send(r);
+    return;
+  }
   req->send(LittleFS, path, mime);
+}
+
+// Entfernt unkomprimierte Web-Dateien, zu denen eine .gz-Variante existiert.
+// Hintergrund: Ein OTA-Paket, das noch von einer älteren Firmware entpackt wurde,
+// legt <datei>.gz neben die alte <datei> – die Bibliothek würde sonst weiter die
+// veraltete unkomprimierte Datei ausliefern.
+static void removeStalePlainAssets_() {
+  File dir = LittleFS.open("/");
+  if (!dir || !dir.isDirectory()) return;
+  std::vector<String> stale;
+  File f;
+  while ((f = dir.openNextFile())) {
+    String n = f.name();
+    const bool isDir = f.isDirectory();
+    f.close();
+    if (isDir || !n.endsWith(".gz")) continue;
+    if (!n.startsWith("/")) n = "/" + n;
+    String plain = n.substring(0, n.length() - 3);
+    if (LittleFS.exists(plain)) stale.push_back(plain);
+  }
+  dir.close();
+  // Assets der alten UI (Pico-CSS), die seit dem UI-Redesign nicht mehr genutzt
+  // werden – nur löschen, wenn die neue UI vorhanden ist.
+  if (LittleFS.exists("/app.css") || LittleFS.exists("/app.css.gz")) {
+    for (const char* old : { "/pico.min.css", "/pico.min.css.gz", "/custom.css", "/custom.css.gz" })
+      if (LittleFS.exists(old)) stale.push_back(old);
+  }
+  for (const String& p : stale) {
+    LittleFS.remove(p);
+    Serial.printf("[FS] Veraltete Datei entfernt: %s\n", p.c_str());
+  }
 }
 
 void WebCtrl::addModulesStatusToJson_(JsonVariant doc) {
@@ -2833,6 +2913,11 @@ void WebCtrl::registerUpdateRoutes_() {
   http_.on("/info", HTTP_GET, [this](AsyncWebServerRequest* req){
     sendFile_(req, "/info.html", "text/html; charset=utf-8");
   });
+  // Grow-Konfiguration (Pflanze, Topf, Licht & Phasen, Tür, Silent, Trocknung)
+  http_.on("/grow", HTTP_GET, [this](AsyncWebServerRequest* req){
+    if (!setup_flag::is_done()) { req->redirect("/setup"); return; }
+    sendFile_(req, "/grow.html", "text/html; charset=utf-8");
+  });
 
   // Check manifest or GitHub latest
   http_.on("/api/update/check", HTTP_GET, [this](AsyncWebServerRequest* req){
@@ -2899,7 +2984,12 @@ void WebCtrl::registerUpdateRoutes_() {
       // Finalize upload to temp file, then start async apply job
       bool fwUpd=false; int filesUpd=0; String err;
       bool saved = handlePackageUploadEnd_(fwUpd, filesUpd, err);
-      if (!saved) { JsonDocument resp; resp["ok"]=false; resp["error"]=err; String out; serializeJson(resp,out); req->send(500,"application/json",out); return; }
+      if (!saved) {
+        // Upload fehlgeschlagen: Job-Status zurücksetzen, sonst blockiert er alle weiteren Updates (409)
+        updateJobRunning_ = false; updatePhase_ = "error"; updateErr_ = err; updateMsg_ = err;
+        health::state().control_paused = false;
+        JsonDocument resp; resp["ok"]=false; resp["error"]=err; String out; serializeJson(resp,out); req->send(500,"application/json",out); return;
+      }
       // Wenn ein anderer Job läuft (nicht der Upload selbst), ablehnen
       if (updateJobRunning_ && updatePhase_ != "uploading") { req->send(409, "application/json", "{\"error\":\"update running\"}"); return; }
       // Upload-Phase beenden und Apply-Job atomar starten (kein Fenster mit running=false)
@@ -2963,6 +3053,7 @@ void WebCtrl::registerUpdateRoutes_() {
 void WebCtrl::startRemoteUpdateJob_() {
   if (updateJobRunning_) return;
   updateJobRunning_ = true; updatePhase_ = "checking"; updateMsg_ = "GitHub latest"; updateOk_ = false; updateFwUpdated_ = false; updateFilesUpdated_ = 0; updateErr_ = "";
+  updateDLTotal_ = -1; updateDLSoFar_ = 0; updateApplyTotal_ = -1; updateApplySoFar_ = 0;
   // WÃ¤hrend des Updates Regelung pausieren
   health::state().control_paused = true;
   // Spawn on Core 0 with moderate stack
@@ -2972,6 +3063,7 @@ void WebCtrl::startRemoteUpdateJob_() {
 void WebCtrl::startApplyUploadedJob_() {
   // Erlaubt Übergang aus "uploading"-Phase heraus; andere laufende Jobs wurden vorher abgelehnt
   updateJobRunning_ = true; updatePhase_ = "applying"; updateMsg_ = "apply uploaded"; updateOk_ = false; updateFwUpdated_ = false; updateFilesUpdated_ = 0; updateErr_ = "";
+  updateDLTotal_ = -1; updateDLSoFar_ = 0; updateApplyTotal_ = -1; updateApplySoFar_ = 0;
   health::state().control_paused = true;
   xTaskCreatePinnedToCore(&WebCtrl::updateTaskTrampoline_, "upd_apply", 12288, this, 1, nullptr, 0);
 }
@@ -3033,6 +3125,13 @@ void WebCtrl::updateTaskTrampoline_(void* arg) {
 }
 
 void WebCtrl::updateTaskRun_(bool useRemote, const String& localTarPath) {
+  // Fehlerausgang: Job beenden und Regelung wieder freigeben (sonst bliebe sie
+  // nach einem fehlgeschlagenen Online-Update bis zum Neustart pausiert)
+  auto failJob = [this](const String& e) {
+    updatePhase_ = "error"; updateErr_ = e; updateMsg_ = e; updateOk_ = false;
+    updateJobRunning_ = false;
+    health::state().control_paused = false;
+  };
   // Resolve TAR URL if remote
   if (useRemote) {
     updatePhase_ = "checking"; updateMsg_ = "resolve latest";
@@ -3040,18 +3139,18 @@ void WebCtrl::updateTaskRun_(bool useRemote, const String& localTarPath) {
     if (!ghLatestTarUrl_(tarUrl, latestTag, changelog)) {
       // Fallback to manifest
       String manUrl = manifestUrl_();
-      if (!manUrl.length()) { updatePhase_ = "error"; updateErr_ = "manifest url not set"; updateJobRunning_ = false; return; }
+      if (!manUrl.length()) { failJob("manifest url not set"); return; }
       WiFiClientSecure client; client.setInsecure(); HTTPClient http;
-      if (!http.begin(client, manUrl)) { updatePhase_ = "error"; updateErr_ = "manifest begin failed"; updateJobRunning_ = false; return; }
+      if (!http.begin(client, manUrl)) { failJob("manifest begin failed"); return; }
       int code = http.GET();
       if (code == 200) {
         JsonDocument man; if (!deserializeJson(man, http.getStream())) { tarUrl = String((const char*)man["tar_url"]); }
       }
       http.end();
-      if (!tarUrl.length()) { updatePhase_ = "error"; updateErr_ = "no tar_url"; updateJobRunning_ = false; return; }
+      if (!tarUrl.length()) { failJob("no tar_url"); return; }
     }
     updatePhase_ = "downloading"; updateMsg_ = "download tar";
-    if (!downloadToFile_(tarUrl, pkgTempPath_.c_str())) { updatePhase_ = "error"; if (updateErr_.length()==0) updateErr_ = "download failed"; updateMsg_ = updateErr_; updateJobRunning_ = false; return; }
+    if (!downloadToFile_(tarUrl, pkgTempPath_.c_str())) { failJob(updateErr_.length() ? updateErr_ : String("download failed")); return; }
   }
   // Apply local tar
   updatePhase_ = "applying"; updateMsg_ = "apply tar";
@@ -3294,6 +3393,12 @@ bool WebCtrl::applyPackageFromFile_(const char* tarPath, bool& fwUpdated, int& f
             yield(); 
         }
         wf.close(); LittleFS.remove(dest); ensureDir_(dest); if (!LittleFS.rename(tmp, dest)) { File rf=LittleFS.open(tmp, FILE_READ); File df=LittleFS.open(dest, FILE_WRITE); if (rf && df){ uint8_t b[1024]; int n; while ((n=rf.read(b,sizeof(b)))>0){ if (df.write(b,n)!=(size_t)n){ break; } } } if (rf) rf.close(); if (df) df.close(); LittleFS.remove(tmp); }
+        // Gegenstück entfernen: neben "x.gz" darf kein veraltetes "x" liegen (würde
+        // bevorzugt ausgeliefert) und neben neuem "x" kein veraltetes "x.gz".
+        {
+          String twin = dest.endsWith(".gz") ? dest.substring(0, dest.length() - 3) : dest + ".gz";
+          if (LittleFS.exists(twin)) LittleFS.remove(twin);
+        }
         filesUpdated++; if (pad) { f.seek(pad, SeekCur); updateApplySoFar_ += pad; }
       } else {
         if (toRead) { f.seek(toRead, SeekCur); updateApplySoFar_ += toRead; }
@@ -3397,8 +3502,9 @@ String WebCtrl::fsInfoJson_() {
   doc["free"] = (uint32_t)((total>used)?(total-used):0);
   // important files
   JsonObject files = doc["files"].to<JsonObject>();
-  const char* keys[] = { "/index.html", "/update.html", "/pico.min.css", "/custom.css", "/bg.jpg" };
-  for (size_t i=0;i<sizeof(keys)/sizeof(keys[0]);++i) files[keys[i]] = LittleFS.exists(keys[i]);
+  const char* keys[] = { "/index.html", "/grow.html", "/settings.html", "/info.html", "/update.html", "/setup.html", "/app.css", "/app.js" };
+  for (size_t i=0;i<sizeof(keys)/sizeof(keys[0]);++i)
+    files[keys[i]] = LittleFS.exists(keys[i]) || LittleFS.exists(String(keys[i]) + ".gz");
   String out; serializeJson(doc, out); return out;
 }
 

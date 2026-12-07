@@ -1,366 +1,223 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="de">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Lisa Pro – Update</title>
-  <link rel="stylesheet" href="/pico.min.css" />
-  <link rel="stylesheet" href="/custom.css" />
-  <style>
-    main.container { flex: 1; }
-    .content { padding: 1rem; }
-
-    /* TOP BAR */
-    header.hero.top-bar { display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 1rem; gap: 0.75rem; border-radius: 0 0 var(--radius) var(--radius); position: sticky; top: 0; z-index: 100; outline: none !important; box-shadow: none !important; border: none !important; -webkit-tap-highlight-color: transparent; }
-    .top-bar-brand { display: inline-flex; align-items: baseline; gap: 0.15rem; font-size: 1.15rem; font-weight: 800; letter-spacing: 0.04em; white-space: nowrap; flex-shrink: 0; }
-    .top-bar-title { font-size: 0.85rem; color: var(--text-dim); flex: 1; text-align: center; }
-    .top-bar-nav { display: none; gap: 0.5rem; align-items: center; flex-shrink: 0; }
-    .top-bar-nav a { font-size: 0.78rem; color: var(--text-dim); text-decoration: none; padding: 0.2rem 0.5rem; border-radius: var(--radius-pill); transition: color 0.15s, background 0.15s; }
-    .top-bar-nav a:hover { color: var(--text); background: var(--muted); }
-    .top-bar-nav a.active { color: var(--accent); }
-
-    /* BOTTOM NAV */
-    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 200; display: flex; justify-content: space-around; align-items: stretch; background: var(--glass-strong); border-top: 1px solid var(--border); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); padding-bottom: env(safe-area-inset-bottom); }
-    .bottom-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; padding: 0.55rem 0.25rem; font-size: 0.62rem; color: var(--text-dim); text-decoration: none; }
-    .bottom-nav-item.active { color: var(--accent); }
-    .bottom-nav-item svg { width: 18px; height: 18px; }
-
-    @media (max-width: 1023px) {
-      body { padding-bottom: 96px; padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
-      header.hero.top-bar { border-radius: 0; margin: -1rem -1rem 0; width: calc(100% + 2rem); }
-    }
-
-    /* UPDATE GRID */
-    .update-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
-
-    /* CHANGELOG BOX */
-    .changelog-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1rem; font-size: 0.85rem; overflow-y: auto; color: var(--text-dim); line-height: 1.6; }
-    .changelog-box::-webkit-scrollbar { width: 4px; }
-    .changelog-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
-    .changelog-box h2 { font-size: 1rem; margin: 1.2rem 0 0.5rem; color: var(--text); border-bottom: 1px solid var(--border); padding-bottom: 0.2rem; }
-    .changelog-box h3 { font-size: 0.95rem; margin: 1rem 0 0.4rem; color: var(--accent); }
-    .changelog-box h4 { font-size: 0.85rem; margin: 0.8rem 0 0.3rem; color: var(--text); font-weight: 700; text-transform: none; letter-spacing: 0; }
-    .changelog-box ul { padding-left: 1.2rem; margin-bottom: 1rem; list-style-type: disc; }
-    .changelog-box li { margin-bottom: 0.25rem; }
-    .changelog-box strong { color: var(--text); }
-    .changelog-box p { margin-bottom: 0.75rem; }
-
-    /* LOG */
-    pre#log { white-space: pre-wrap; background: rgba(0,0,0,0.25); border: 1px solid var(--border); border-left: 3px solid var(--accent); padding: 0.6rem 0.75rem; border-radius: var(--radius-sm); font-size: 0.78rem; color: var(--text-dim); max-height: 180px; overflow-y: auto; margin-top: 0.5rem; }
-    pre#log::-webkit-scrollbar { width: 4px; }
-    pre#log::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
-
-    /* UPDATE INFO BANNER */
-    .update-banner { padding: 0.85rem 1rem; background: rgba(34,197,94,0.08); border: 1px solid var(--ok); border-radius: var(--radius-sm); margin-top: 0.75rem; }
-    .update-banner-toggle { background: none; border: none; color: var(--text-dim); font-size: 0.8rem; cursor: pointer; padding: 0.25rem 0; margin-top: 0.5rem; display: flex; align-items: center; gap: 0.3rem; }
-    .update-banner-toggle:hover { color: var(--text); }
-    .update-banner-toggle svg { width: 13px; height: 13px; transition: transform 0.2s; }
-    .update-banner-toggle.open svg { transform: rotate(180deg); }
-    .update-banner-notes { display: none; margin-top: 0.5rem; }
-    .update-banner-notes.open { display: block; }
-
-    @media (min-width: 1024px) {
-      main.container { max-width: 98% !important; width: 98% !important; margin: 1rem auto !important; }
-      header.hero.top-bar { position: relative; border-radius: var(--radius); }
-      .top-bar-nav { display: flex; }
-      .bottom-nav { display: none; }
-      .update-grid { grid-template-columns: 1fr 1fr; align-items: start; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1210">
+<title>Update · LisaPro</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233fbf68'/%3E%3Cpath d='M16 26v-9m0 0c0-5 3-8 8-8 0 5-3 8-8 8zm0-1c0-4-2.5-6.5-7-6.5 0 4 2.5 6.5 7 6.5z' fill='none' stroke='%2305200e' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>try{document.documentElement.dataset.theme=localStorage.lgxTheme||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
 </head>
-<body>
-  <main class="container" style="margin-top: 1rem; flex: 1; display: flex; flex-direction: column; gap: 1rem;">
-    <header class="hero top-bar">
-      <div class="top-bar-brand"><span class="brand-word">LISA</span><span class="brand-pro">PRO</span></div>
-      <span class="top-bar-title">Firmware Update</span>
-      <nav class="top-bar-nav">
-        <a href="/">Dashboard</a>
-        <a href="/info">Info</a>
-        <a href="/settings">Einstellungen</a>
-        <a href="/update" class="active">Update</a>
-      </nav>
-    </header>
+<body data-page="update">
+<main class="wrap">
+  <div class="page-h"><div><h1>Firmware-Update</h1><p>Installiert neue Firmware und Weboberfläche – online oder per Datei</p></div></div>
 
-    <div class="update-grid">
-      <!-- LEFT COLUMN: Actions + Progress -->
-      <article>
-        <header style="display: flex; align-items: center; gap: 0.5rem;">
-          <svg style="width:22px;height:22px;flex-shrink:0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          <h2 style="margin:0; flex:1;">Firmware Update</h2>
-          <span class="badge" id="currentVerBadge">V-</span>
-        </header>
-        <div class="content">
-          <!-- Action Buttons -->
-          <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
-            <button id="btnCheck" style="flex: 1; min-width: 160px;">Auf Updates prüfen</button>
-            <button id="btnRunRemote" class="primary" style="flex: 1; min-width: 160px; display:none;">Jetzt online updaten</button>
-          </div>
-
-          <!-- Update Available Banner -->
-          <div id="updateInfo" style="display:none;" class="update-banner">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <strong style="color: var(--ok);">Update verfügbar!</strong>
-              <span class="badge" id="latestVerBadge">V-</span>
-            </div>
-            <button class="update-banner-toggle" id="toggleNewChangelog" onclick="
-              this.classList.toggle('open');
-              document.getElementById('newChangelogWrap').classList.toggle('open');
-            ">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-              Was ist neu?
-            </button>
-            <div class="update-banner-notes" id="newChangelogWrap">
-              <div id="newChangelogText" class="changelog-box" style="max-height: 220px;">Lade...</div>
-            </div>
-          </div>
-
-          <!-- Progress Area -->
-          <div id="progressArea" style="display:none; margin-top: 0.75rem;">
-            <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
-              <small id="phaseLabel" class="dim" style="font-weight: 700; color: var(--accent);">Bereit</small>
-              <small id="progText" class="mono">-</small>
-            </div>
-            <progress id="prog" max="100" value="0"></progress>
-            <pre id="log"></pre>
-          </div>
-
-          <!-- Manual Upload -->
-          <details style="margin-top: 1rem;">
-            <summary style="font-size: 0.85rem;">Manuelles Paket (.tar) hochladen</summary>
-            <div style="margin-top: 0.75rem;">
-              <form id="f" style="display: grid; gap: 0.75rem;">
-                <input type="file" id="pkg" accept=".tar" />
-                <button type="submit" class="primary">Upload &amp; Anwenden</button>
-              </form>
-            </div>
-          </details>
+  <div class="grid g2">
+    <div class="stack">
+      <section class="card">
+        <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-chip"/></svg></span><h2>Installierte Version</h2><span class="sp"></span><span class="pill acc" id="vCur">–</span></div>
+        <dl class="kv"><dt>Build</dt><dd id="vBuild">–</dd><dt>Online-Prüfung</dt><dd id="vCheck">–</dd></dl>
+        <div id="updBox" class="hide">
+          <div class="alert ok mt"><svg class="ic"><use href="#i-spark"/></svg><div class="sp"><b>Update verfügbar: <span id="vNew">–</span></b><br><span class="small">Neue Firmware und Weboberfläche werden direkt von GitHub geladen.</span></div></div>
+          <details class="acc" id="newNotesAcc"><summary>Was ist neu?</summary><div class="acc-b md" id="newNotes">Lade…</div></details>
         </div>
-      </article>
-
-      <!-- RIGHT COLUMN: Changelog -->
-      <article>
-        <header style="display: flex; align-items: center; gap: 0.5rem;">
-          <svg style="width:22px;height:22px;flex-shrink:0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-          <h2 style="margin:0;">Versionsverlauf</h2>
-        </header>
-        <div class="content">
-          <div style="font-size: 0.8rem; color: var(--text-dim); margin-bottom: 0.75rem;">
-            Build: <span id="buildTime" class="mono">-</span>
-          </div>
-          <div id="currentChangelogText" class="changelog-box" style="max-height: 65vh;">Lade lokales Changelog...</div>
+        <div class="btns mt2">
+          <button type="button" class="btn" id="bCheck"><svg class="ic"><use href="#i-refresh"/></svg>Nach Updates suchen</button>
+          <span class="sp"></span>
+          <button type="button" class="btn btn-p hide" id="bRemote"><svg class="ic"><use href="#i-download"/></svg>Jetzt installieren</button>
         </div>
-      </article>
+        <div class="tip"><svg class="ic"><use href="#i-info"/></svg><span>Während des Updates pausiert die Regelung (ca. 1–3 Minuten). Bei neuer Firmware startet die Box anschließend automatisch neu – bitte nicht vom Strom trennen.</span></div>
+      </section>
+
+      <section class="card hide" id="cProg" aria-live="polite">
+        <div class="card-h"><span class="ic-box" id="pIcon"><svg class="ic"><use href="#i-upload"/></svg></span><h2 id="pPhase">Bereit</h2><span class="sp"></span><b class="tnum" id="pPct"></b></div>
+        <div class="prog"><span id="pBar"></span></div>
+        <p class="hint" id="pMsg"></p>
+        <ol class="small muted" id="pLog" style="margin:8px 0 0;padding-left:18px;max-height:160px;overflow:auto"></ol>
+        <div class="btns mt hide" id="pDone"><span class="sp"></span><a class="btn btn-p" href="/">Zur Übersicht</a></div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-upload"/></svg></span><h2>Update-Datei hochladen</h2></div>
+        <p class="card-sub">Für Geräte ohne Internet: Paket <span class="mono">LuminaGrowX_Update.tar</span> von der Release-Seite herunterladen und hier auswählen.</p>
+        <div class="field"><label for="fPkg">Update-Paket (.tar)</label><input type="file" id="fPkg" accept=".tar,application/x-tar" style="padding:9px 12px"><div class="hint" id="fInfo">Noch keine Datei gewählt.</div></div>
+        <div class="btns"><span class="sp"></span><button type="button" class="btn btn-p" id="bUpload" disabled><svg class="ic"><use href="#i-upload"/></svg>Hochladen &amp; installieren</button></div>
+      </section>
     </div>
 
-    <footer class="site" style="margin-bottom: 1.5rem;">
-      <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
-        <div>
-          <small style="display:block">&copy; 2026 Martin Teske – Alle Rechte vorbehalten.</small>
-          <small style="display:block"><strong>LuminaGrowX</strong> ist eine kostenlose Software von <a href="https://martinteske-blog.de" target="_blank">MartinTeske-Blog.de</a>, entwickelt für die <strong>LisaPro Growbox</strong>.</small>
-        </div>
-        <div style="text-align: right;">
-          <small style="display:block"><a href="#" onclick="event.preventDefault(); $('dlgLegal').showModal();">Lizenzen &amp; Rechtliches</a></small>
-          <small style="display:block"><span id="apInfo" class="mono"></span></small>
-        </div>
-      </div>
-    </footer>
-  </main>
+    <section class="card">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-file"/></svg></span><h2>Versionshinweise</h2><span class="sp"></span><button type="button" class="btn btn-g btn-sm" id="bAll">Alle Versionen</button></div>
+      <div class="md" id="notes" style="max-height:70vh;overflow:auto">Lade…</div>
+    </section>
+  </div>
+</main>
 
-  <!-- Modal: Lizenzen & Rechtliches -->
-  <dialog id="dlgLegal">
-    <article style="max-width: 600px;">
-      <header><h3>Lizenzen &amp; Rechtliches</h3></header>
-      <div style="max-height: 60vh; overflow-y: auto; padding: 1rem; font-size: 0.85rem;">
-        <section style="margin-bottom: 1.5rem;">
-          <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">1. Software-Lizenz (LuminaGrowX)</h4>
-          <p>Diese Software ist geistiges Eigentum von <strong>Martin Teske</strong>. Dem Nutzer wird ein nicht-exklusives Recht eingeräumt, die Software ausschließlich für den Betrieb der <strong>LisaPro Growbox</strong> im privaten Rahmen zu nutzen.</p>
-          <p><strong>Wichtiger Hinweis:</strong> Die Software ist proprietär (Closed Source). Eine Offenlegung, Herausgabe oder Einsichtnahme in den Quellcode ist ausgeschlossen und erfolgt ausdrücklich auch nicht auf Anfrage. Jegliche Dekompilierung, Modifikation oder gewerbliche Weiterverbreitung ist untersagt.</p>
-        </section>
-        <section style="margin-bottom: 1.5rem;">
-          <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">2. Hinweis zum Produkt</h4>
-          <p>Bei der Growbox "LisaPro" handelt es sich um einen technischen Bausatz. Die LisaPro Growbox ist ein Produkt von <strong>MutualGarden.de</strong>. Da der Zusammenbau, die Verkabelung und die Inbetriebnahme durch den Kunden (Endnutzer) erfolgt, liegt die Verantwortung für die elektrische Sicherheit und die bauliche Integrität vollständig beim ausführenden Nutzer.</p>
-        </section>
-        <section style="margin-bottom: 1.5rem;">
-          <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">3. Haftungsausschluss</h4>
-          <div style="background: rgba(0,0,0,0.2); padding: 0.75rem; border-radius: 12px; border-left: 3px solid var(--accent);">
-            <strong>WICHTIG:</strong> Die Nutzung dieser Software erfolgt auf eigene Gefahr ("as is"). Der Software-Entwickler (Martin Teske) sowie der Kooperationspartner (MutualGarden) übernehmen keinerlei Haftung für:
-            <ul style="margin-top: 0.5rem; margin-bottom: 0;">
-              <li>Schäden durch unsachgemäßen Zusammenbau des Bausatzes.</li>
-              <li>Sach- oder Folgeschäden (z. B. Brände, Wasserschäden, elektrische Defekte), die durch Fehlfunktionen der Hardware resultieren könnten.</li>
-              <li>Ernteausfälle oder das Absterben von Pflanzen.</li>
-            </ul>
-          </div>
-        </section>
-        <section style="margin-bottom: 1.5rem;">
-          <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">4. Urheberrecht &amp; Marken</h4>
-          <p>Das Urheberrecht an der Steuerungs-Software liegt bei Martin Teske. Sämtliche Rechte am Gehäuse-Design sowie der Marke "LisaPro" liegen exklusiv bei <a href="https://mutualgarden.de" target="_blank">MutualGarden.de</a>.</p>
-        </section>
-        <section>
-          <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">Kontakt</h4>
-          <p>Bei Fragen zur Software nutzen Sie bitte das Kontaktformular unter:<br><a href="https://martinteske-blog.de/kontakt/" target="_blank">martinteske-blog.de/kontakt/</a></p>
-        </section>
-      </div>
-      <footer style="display:flex; justify-content:flex-end; padding: .75rem 1rem;">
-        <button onclick="$('dlgLegal').close()">Schließen</button>
-      </footer>
-    </article>
-  </dialog>
+<script>
+(function () {
+  'use strict';
+  const PH = { uploading: 'Wird hochgeladen…', checking: 'Update-Quelle wird geprüft…', downloading: 'Wird heruntergeladen…', applying: 'Wird installiert…', done: 'Update abgeschlossen', error: 'Update fehlgeschlagen', idle: 'Bereit' };
+  const ERRS = { 'manifest url not set': 'Keine Update-Quelle konfiguriert.', 'no tar_url': 'Im Release wurde kein Update-Paket gefunden.', 'download failed': 'Download fehlgeschlagen – Internetverbindung prüfen.', 'insufficient FS space for TAR': 'Zu wenig freier Speicher für das Update-Paket.', 'bad tar header': 'Die Datei ist kein gültiges Update-Paket (.tar).', 'empty firmware': 'Das Paket enthält eine leere Firmware.', 'temp not found': 'Upload unvollständig – bitte erneut versuchen.' };
 
-  <!-- Bottom Navigation -->
-  <nav class="bottom-nav">
-    <a href="/" class="bottom-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span>Dashboard</span></a>
-    <a href="/info" class="bottom-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><span>Info</span></a>
-    <a href="/settings" class="bottom-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span>Einstellungen</span></a>
-    <a href="/update" class="bottom-nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Update</span></a>
-  </nav>
+  window.pageInit = function () {
+    const L = LGX, $ = L.id, esc = L.esc;
+    let curFw = '', changelog = '', showAll = false, polling = false, lastLog = '', lastPhase = '';
 
-  <script>
-    const $ = (id) => document.getElementById(id);
-    const log = $('log');
-    const prog = $('prog');
-    const progText = $('progText');
-    const phaseLabel = $('phaseLabel');
-    let currentFwVer = null;
-    let preBuild = null, expectedFw = null;
-    let lastLogMsg = '';
-    function addLog(m) {
-      if (m === lastLogMsg) return;
-      lastLogMsg = m;
-      const entry = document.createElement('div');
-      entry.textContent = `[${new Date().toLocaleTimeString()}] ${m}`;
-      log.appendChild(entry);
-      log.scrollTop = log.scrollHeight;
+    /* ── Markdown (sicher: erst escapen, dann formatieren) ─── */
+    function md(src) {
+      const inl = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      let out = '', list = false;
+      String(src || '').replace(/\r/g, '').split('\n').forEach((ln) => {
+        const li = /^\s*[-*]\s+(.*)$/.exec(ln), h = /^(#{1,4})\s+(.*)$/.exec(ln);
+        if (li) { if (!list) { out += '<ul>'; list = true; } out += '<li>' + inl(li[1]) + '</li>'; return; }
+        if (list) { out += '</ul>'; list = false; }
+        if (h) { const lv = Math.min(4, Math.max(2, h[1].length)); out += '<h' + lv + '>' + inl(h[2]) + '</h' + lv + '>'; }
+        else if (ln.trim()) out += '<p>' + inl(ln) + '</p>';
+      });
+      return out + (list ? '</ul>' : '');
     }
-    function extractVersionNotes(text, version) {
-      if (!text || !version) return text;
-      const escapedVer = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(`(## \\[${escapedVer}\\].*?)(?=\\n## |$)`, 'gs');
-      const match = regex.exec(text);
-      return match ? match[1].trim() : text;
+    function section(text, ver) {
+      if (!ver) return null;
+      const re = new RegExp('^## \\[' + ver.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\].*$', 'mi'), m = re.exec(text);
+      if (!m) return null;
+      const rest = text.slice(m.index + m[0].length), nx = rest.search(/^## /m);
+      return m[0] + (nx < 0 ? rest : rest.slice(0, nx));
     }
-    function mdToHtml(md) {
-      if (!md) return '';
-      let html = md
-        .replace(/^## (.*$)/gm, '<h2>$1</h2>')
-        .replace(/^### (.*$)/gm, '<h3>$1</h3>')
-        .replace(/^#### (.*$)/gm, '<h4>$1</h4>')
-        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-        .replace(/^\* (.*$)/gm, '<li>$1</li>')
-        .replace(/^- (.*$)/gm, '<li>$1</li>');
-      html = html.replace(/(<li>.*<\/li>)/gs, '<ul>$1</ul>');
-      html = html.replace(/\n\n/g, '</p><p>');
-      return html;
+    function renderNotes() {
+      if (!changelog) return;
+      const sec = section(changelog, curFw);
+      L.html('notes', md(showAll || !sec ? changelog : sec) || '<p class="muted">Keine Einträge.</p>');
+      L.set('bAll', showAll ? 'Nur aktuelle Version' : 'Alle Versionen');
+      L.show('bAll', !!sec);
     }
-    async function init() {
-      try {
-        const r = await fetch('/api/status');
-        const j = await r.json();
-        currentFwVer = j.fw || 'V-';
-        $('currentVerBadge').textContent = currentFwVer;
-        $('buildTime').textContent = j.build || '-';
-        preBuild = j.build || null;
-        if (j.ap && j.ap.ssid) $('apInfo').textContent = "AP: " + j.ap.ssid + " @ " + j.ap.ip;
-        if (j.update && j.update.has_update && j.update.latest) {
-          $('updateInfo').style.display = 'block';
-          $('btnRunRemote').style.display = 'inline-block';
-          $('latestVerBadge').textContent = j.update.latest;
-          $('newChangelogText').textContent = 'Prüfe Details...';
-          expectedFw = j.update.latest;
-          fetch('/api/update/check').then(res => res.json()).then(cj => {
-            if (cj.changelog) $('newChangelogText').innerHTML = mdToHtml(cj.changelog);
-            else $('newChangelogText').textContent = 'Keine Details verfügbar.';
-          }).catch(() => {});
+    $('bAll').onclick = () => { showAll = !showAll; renderNotes(); };
+    L.get('/CHANGELOG.md', { text: true }).then((t) => { changelog = t; renderNotes(); }).catch(() => L.html('notes', '<p class="muted">Lokale Versionshinweise nicht gefunden.</p>'));
+
+    /* ── Prüfen ───────────────────────────────────────────── */
+    function showUpdate(latest, notes) {
+      L.show('updBox', !!latest); L.show('bRemote', !!latest);
+      L.set('vNew', latest || '–');
+      if (notes !== undefined) L.html('newNotes', notes ? md(notes) : '<p class="muted">Keine Details verfügbar.</p>');
+    }
+    async function check(manual) {
+      const s = L.status() || {};
+      if (!s.wifi_connected) { L.set('vCheck', 'nicht möglich – kein WLAN', 'c-warn'); if (manual) L.toast('Ohne WLAN-Verbindung ist keine Online-Prüfung möglich. Nutze den Datei-Upload.', 'warn', 6000); return; }
+      L.set('vCheck', 'prüfe…', '');
+      const r = await L.run(manual ? $('bCheck') : null, () => L.get('/api/update/check', { timeout: 30000 }));
+      if (!r) { L.set('vCheck', 'fehlgeschlagen', 'c-err'); return; }
+      if (!r.latest) { L.set('vCheck', 'keine Antwort vom Update-Server', 'c-warn'); if (manual) L.toast('Der Update-Server war nicht erreichbar. Später erneut versuchen.', 'warn'); return; }
+      if (r.hasUpdate) { L.set('vCheck', 'neue Version ' + r.latest, 'c-ok'); showUpdate(r.latest, r.changelog || ''); }
+      else { L.set('vCheck', 'aktuell (' + r.latest + ')', 'c-ok'); showUpdate(''); if (manual) L.toast('Du nutzt bereits die neueste Version.'); }
+    }
+    $('bCheck').onclick = () => check(true);
+
+    /* ── Ablauf & Fortschritt ─────────────────────────────── */
+    function lock(on) { ['bCheck', 'bRemote', 'bUpload'].forEach((id) => ($(id).disabled = on || (id === 'bUpload' && !$('fPkg').files.length))); $('fPkg').disabled = on; }
+    function log(t) { if (!t || t === lastLog) return; lastLog = t; const li = document.createElement('li'); li.textContent = new Date().toLocaleTimeString('de-DE') + ' – ' + t; $('pLog').appendChild(li); $('pLog').scrollTop = 1e6; }
+    function prog(phase, pct, msg) {
+      L.show('cProg', true);
+      L.set('pPhase', PH[phase] || phase);
+      $('pIcon').className = 'ic-box' + (phase === 'error' ? ' err' : phase === 'done' ? '' : ' info');
+      $('pBar').parentElement.className = 'prog' + (phase === 'error' ? ' warn' : '');
+      if (pct >= 0) { $('pBar').style.width = pct + '%'; L.set('pPct', pct + ' %'); } else L.set('pPct', '');
+      if (msg !== undefined) L.set('pMsg', msg);
+    }
+    const human = (m) => {
+      let x = /^(download|upload) (\d+)\/(\d+)/.exec(m || '');
+      if (x) return (x[1] === 'download' ? 'Heruntergeladen ' : 'Hochgeladen ') + L.kb(+x[2]) + ' von ' + L.kb(+x[3]);
+      x = /^apply (.+)$/.exec(m || '');
+      if (x) return x[1] === 'tar' ? 'Paket wird entpackt' : x[1] === 'firmware' ? 'Firmware wird geschrieben' : 'Datei: ' + x[1];
+      return m || '';
+    };
+    async function poll() {
+      if (polling) return;
+      polling = true; lock(true); L.liveStop();
+      for (;;) {
+        let j;
+        try { j = await L.get('/api/update/progress', { timeout: 5000 }); }
+        catch (e) { await new Promise((r) => setTimeout(r, 1500)); continue; }
+        const ph = j.phase || 'idle';
+        const pct = ph === 'downloading' || ph === 'uploading' ? (j.download || {}).pct : ph === 'applying' ? (j.apply || {}).pct : ph === 'done' ? 100 : -1;
+        prog(ph, pct == null ? -1 : pct, human(j.msg));
+        if (ph !== lastPhase) { lastPhase = ph; log(PH[ph] || ph); }
+        if (!j.running) {
+          polling = false;
+          if (j.ok || ph === 'done') {
+            if (j.fwUpdated) { log('Firmware installiert – Neustart'); L.waitReboot({ msg: 'Update installiert – die Box startet neu…', to: '/update' }); return; }
+            log((j.filesUpdated || 0) + ' Dateien aktualisiert');
+            prog('done', 100, 'Weboberfläche aktualisiert (' + (j.filesUpdated || 0) + ' Dateien). Die Seite wird neu geladen…');
+            setTimeout(() => location.reload(), 2500);
+            return;
+          }
+          const e = ERRS[j.error] || j.error || 'Unbekannter Fehler';
+          prog('error', -1, e); log('Fehler: ' + e);
+          L.toast('Update fehlgeschlagen: ' + e, 'err', 8000);
+          lock(false); L.liveStart();
+          return;
         }
-        fetch('/CHANGELOG.md').then(res => res.text()).then(text => {
-          $('currentChangelogText').innerHTML = mdToHtml(extractVersionNotes(text, currentFwVer));
-        }).catch(() => {
-          $('currentChangelogText').textContent = "Lokales Changelog nicht gefunden.";
-        });
-      } catch (e) { console.error(e); }
-    }
-    function phaseText(ph) {
-      switch(String(ph||'')) {
-        case 'uploading': return 'Hochladen...';
-        case 'downloading': return 'Lade Update herunter...';
-        case 'checking': return 'Prüfe Update-Quelle...';
-        case 'applying': return 'Entpacken und anwenden...';
-        case 'done': return 'Abgeschlossen';
-        case 'error': return 'Fehler';
-        default: return String(ph||'Bereit');
+        await new Promise((r) => setTimeout(r, 700));
       }
     }
-    function pollProgress() {
-      fetch('/api/update/progress').then(r => r.json()).then(j => {
-        $('progressArea').style.display = 'block';
-        phaseLabel.textContent = phaseText(j.phase);
-        if (j.msg) addLog(j.msg);
-        let pct = -1, txt = '-';
-        if (j.download && j.download.pct >= 0) { pct = j.download.pct; txt = `${j.download.sofar} / ${j.download.total} Bytes`; }
-        if (j.apply && j.apply.pct >= 0) { pct = Math.max(pct, j.apply.pct); txt = `Anwenden: ${j.apply.pct}%`; }
-        if (pct >= 0) { prog.value = pct; progText.textContent = txt; }
-        if (!j.running) {
-          if (j.ok) {
-            addLog('Update erfolgreich abgeschlossen.');
-            if (j.fwUpdated) { addLog('Gerät startet neu...'); waitForReboot(expectedFw); }
-          } else if (j.error) { addLog('Fehler: ' + j.error); }
-        } else { setTimeout(pollProgress, 500); }
-      }).catch(() => setTimeout(pollProgress, 1000));
-    }
-    function waitForReboot(expectFw) {
-      let attempts = 0;
-      const ping = () => {
-        attempts++;
-        fetch('/api/status', {cache:'no-store'}).then(r => r.json()).then(j => {
-          if (j.build !== preBuild || (j.uptime_s && j.uptime_s < 30) || attempts > 5) { location.href = '/'; }
-          else { setTimeout(ping, 2000); }
-        }).catch(() => { setTimeout(ping, 2000); });
-      };
-      setTimeout(ping, 5000);
-    }
-    $('btnCheck').onclick = async () => {
-      addLog('Suche nach Updates...');
-      try {
-        const r = await fetch('/api/update/check');
-        const j = await r.json();
-        if (j.hasUpdate) {
-          $('updateInfo').style.display = 'block';
-          $('btnRunRemote').style.display = 'inline-block';
-          $('latestVerBadge').textContent = j.latest;
-          $('newChangelogText').innerHTML = mdToHtml(j.changelog) || 'Keine Details verfügbar.';
-          expectedFw = j.latest;
-          addLog(`Update auf ${j.latest} verfügbar.`);
-        } else {
-          addLog('Firmware ist auf dem neuesten Stand.');
-          alert('Deine Firmware ist bereits aktuell.');
-        }
-      } catch (e) { addLog('Fehler beim Prüfen: ' + e); }
+    $('bRemote').onclick = async () => {
+      const ok = await L.confirm({ title: 'Update installieren?', icon: 'download', ok: 'Jetzt installieren', text: '<p>Version <b>' + esc($('vNew').textContent) + '</b> wird heruntergeladen und installiert. Die Regelung pausiert währenddessen (Licht und Lüfter werden nicht nachgeregelt).</p><p>Bitte die Box <b>nicht vom Strom trennen</b>, bis sie neu gestartet ist.</p>' });
+      if (!ok) return;
+      $('pLog').innerHTML = ''; lastLog = ''; lastPhase = '';
+      const r = await L.run($('bRemote'), () => L.post('/api/update/remote'));
+      if (r) { prog('checking', -1, 'Update wird vorbereitet…'); poll(); }
     };
-    $('btnRunRemote').onclick = async () => {
-      if (!confirm('Update jetzt starten? Das Gerät regelt währenddessen nicht.')) return;
-      try {
-        const r = await fetch('/api/update/remote', { method: 'POST' });
-        if (r.status === 202) { $('progressArea').style.display = 'block'; pollProgress(); }
-      } catch (e) { addLog('Fehler beim Starten: ' + e); }
+
+    /* ── Datei-Upload ─────────────────────────────────────── */
+    $('fPkg').onchange = () => {
+      const f = $('fPkg').files[0];
+      let msg = 'Noch keine Datei gewählt.', okk = false;
+      if (f) {
+        if (!/\.tar$/i.test(f.name)) msg = '„' + f.name + '“ ist keine .tar-Datei.';
+        else if (f.size < 1024) msg = 'Die Datei ist zu klein für ein Update-Paket.';
+        else if (f.size > 8 * 1048576) msg = 'Die Datei ist zu groß (' + L.kb(f.size) + ') – ist es das richtige Paket?';
+        else { msg = f.name + ' · ' + L.kb(f.size); okk = true; }
+      }
+      L.set('fInfo', msg, f && !okk ? 'c-err' : '');
+      $('bUpload').disabled = !okk;
     };
-    $('f').onsubmit = (e) => {
-      e.preventDefault();
-      const f = $('pkg').files[0];
+    $('bUpload').onclick = async () => {
+      const f = $('fPkg').files[0];
       if (!f) return;
-      const fd = new FormData(); fd.append('package', f);
-      addLog('Manuelles Update gestartet...');
-      $('progressArea').style.display = 'block';
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/update/upload');
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable) {
-          const pct = Math.round(ev.loaded * 100 / ev.total);
-          prog.value = pct; progText.textContent = `Upload: ${pct}%`;
-        }
+      const ok = await L.confirm({ title: 'Paket installieren?', icon: 'upload', ok: 'Hochladen & installieren', text: '<p><b>' + esc(f.name) + '</b> (' + L.kb(f.size) + ') wird hochgeladen und installiert. Die Regelung pausiert währenddessen.</p><p>Bitte das Browserfenster offen lassen und die Box nicht vom Strom trennen.</p>' });
+      if (!ok) return;
+      $('pLog').innerHTML = ''; lastLog = ''; lastPhase = 'uploading';
+      lock(true); L.liveStop();
+      prog('uploading', 0, 'Starte Upload…'); log(PH.uploading);
+      const fd = new FormData(); fd.append('package', f, f.name);
+      const x = new XMLHttpRequest();
+      x.open('POST', L.base + '/api/update/upload');
+      x.upload.onprogress = (e) => { if (e.lengthComputable) prog('uploading', Math.round((e.loaded / e.total) * 100), 'Hochgeladen ' + L.kb(e.loaded) + ' von ' + L.kb(e.total)); };
+      const fail = (m) => { prog('error', -1, m); log('Fehler: ' + m); L.toast(m, 'err', 8000); lock(false); L.liveStart(); };
+      x.onload = () => {
+        if (x.status === 202) { poll(); return; }
+        let e = ''; try { e = JSON.parse(x.responseText).error; } catch (er) { /* kein JSON */ }
+        fail(x.status === 409 ? 'Es läuft bereits ein Update.' : (ERRS[e] || e || 'Upload fehlgeschlagen (' + x.status + ').'));
       };
-      xhr.onload = () => { if (xhr.status === 202) pollProgress(); else addLog('Upload Fehler: ' + xhr.status); };
-      xhr.send(fd);
+      x.onerror = () => fail('Verbindung während des Uploads abgebrochen.');
+      x.ontimeout = () => fail('Zeitüberschreitung beim Upload.');
+      x.timeout = 10 * 60000;
+      x.send(fd);
     };
-    init();
-  </script>
+
+    /* ── Start ────────────────────────────────────────────── */
+    let first = true;
+    L.onStatus((s) => {
+      curFw = s.fw || ''; L.set('vCur', s.fw || '–'); L.set('vBuild', s.build || '–');
+      if (!first) return;
+      first = false;
+      renderNotes();
+      if (s.update && s.update.has_update && s.update.latest) { showUpdate(s.update.latest); L.set('vCheck', 'neue Version ' + s.update.latest, 'c-ok'); check(false); }
+      else L.set('vCheck', s.wifi_connected ? 'letzte automatische Prüfung: aktuell' : 'nicht möglich – kein WLAN', s.wifi_connected ? '' : 'c-warn');
+    });
+    // Läuft bereits ein Update (zweites Fenster / neu geladen)? Dann Fortschritt anzeigen.
+    L.get('/api/update/progress').then((j) => { if (j.running) poll(); }).catch(() => {});
+  };
+})();
+</script>
 </body>
 </html>

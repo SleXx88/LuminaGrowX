@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1210">
+<title>Grow · LisaPro</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233fbf68'/%3E%3Cpath d='M16 26v-9m0 0c0-5 3-8 8-8 0 5-3 8-8 8zm0-1c0-4-2.5-6.5-7-6.5 0 4 2.5 6.5 7 6.5z' fill='none' stroke='%2305200e' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>try{document.documentElement.dataset.theme=localStorage.lgxTheme||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body data-page="grow">
+<main class="wrap narrow">
+  <div class="page-h"><div><h1>Grow</h1><p>Pflanze, Lichtplan, Tür-Verhalten, Silent-Modus und Trocknung</p></div></div>
+  <nav class="chips sticky-chips" aria-label="Abschnitte">
+    <a class="chip" href="#plant">Pflanze &amp; Topf</a><a class="chip" href="#light">Licht &amp; Phasen</a><a class="chip" href="#door">Tür-Aktionen</a><a class="chip" href="#silent">Silent-Modus</a><a class="chip" href="#dry">Trocknung</a>
+  </nav>
+
+  <div class="stack">
+    <!-- ── Pflanze & Topf ───────────────────────────────── -->
+    <section class="card" id="plant">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-leaf"/></svg></span><h2>Pflanze &amp; Topf</h2><span class="sp"></span><span class="pill warn dirty-pill">Ungespeichert</span></div>
+      <div class="field"><label for="pSeed">Sorte <span class="opt">(optional)</span></label><input id="pSeed" maxlength="40" placeholder="z.B. Northern Lights" autocomplete="off"><div class="hint">Erscheint in der Übersicht, im Grow-Log und in Home Assistant.</div></div>
+      <div class="field"><label>Sortentyp <button type="button" class="qh" data-help="type" aria-label="Hilfe">?</button></label>
+        <div class="seg" id="pType"><label><input type="radio" name="pT" value="0"><span>Indica</span></label><label><input type="radio" name="pT" value="1"><span>Sativa</span></label></div></div>
+      <label class="sw"><input type="checkbox" id="pLegal"><span class="tr"></span><span class="tx"><b>Legal-Mode (50 g)</b><span>Begrenzt die LED ab Tag 16 der Blüte auf 70 %, damit die Ernte 50 g nicht überschreitet.</span></span></label>
+      <div class="tip hide" id="pProfiHint"><svg class="ic"><use href="#i-info"/></svg><span>Im Profi-Modus nicht verfügbar – es gelten deine eigenen Phasen-Einstellungen.</span></div>
+      <div class="sect">
+        <div class="sect-t">Topf &amp; Substrat</div>
+        <div class="row">
+          <div class="field" style="flex:2 1 220px"><label for="pPot">Topf</label><select id="pPot"><option value="-1">Benutzerdefiniert</option></select></div>
+          <div class="field hide" id="pPotCF"><label for="pPotC">Topfhöhe</label><div class="ig num"><input type="number" id="pPotC" min="50" max="600" step="1" data-unit="mm" required></div></div>
+          <div class="field"><label for="pSub">Substrat unter Topfrand</label><div class="ig num"><input type="number" id="pSub" min="-50" max="100" step="1" data-unit="mm" required></div></div>
+        </div>
+        <div class="hint">Wird für die Pflanzenhöhe benötigt: Gehäusehöhe − LED-Position − Abstand zur Pflanze − Substrat-Oberfläche. Negativer Substratwert = Substrat steht über den Rand.</div>
+        <div class="tip hide" id="pPotLock"><svg class="ic"><use href="#i-lock"/></svg><span>Während eines laufenden Grows gesperrt – Tür öffnen oder Regelung pausieren, um Topf und Substrat zu ändern.</span></div>
+      </div>
+      <div class="btns mt2"><span class="sp"></span><button type="button" class="btn btn-p" id="bPlantSave" disabled>Speichern</button></div>
+    </section>
+
+    <!-- ── Licht & Phasen ───────────────────────────────── -->
+    <section class="card" id="light">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-sun"/></svg></span><h2>Licht &amp; Phasen</h2><span class="sp"></span><span class="pill warn dirty-pill">Ungespeichert</span></div>
+      <p class="card-sub" id="phSub">Lade Phasen…</p>
+      <label class="sw rev"><input type="checkbox" id="phProfi"><span class="tr"></span><span class="tx"><b>Profi-Modus</b><span>Eigene Rampen für LED, Abstand, VPD und Abluft je Phase statt des Standard-Ablaufs.</span></span></label>
+      <div class="tip hide" id="phProfiLock"><svg class="ic"><use href="#i-lock"/></svg><span>Der Profi-Modus kann nur gewechselt werden, solange kein Grow läuft.</span></div>
+
+      <div class="phase-tabs mt" role="tablist" id="phTabs">
+        <button type="button" class="chip" role="tab" data-ph="0">Keimling</button>
+        <button type="button" class="chip" role="tab" data-ph="1">Wachstum</button>
+        <button type="button" class="chip" role="tab" data-ph="2">Blüte</button>
+      </div>
+      <div class="row">
+        <div class="field"><label for="phOn">Licht an</label><input type="time" id="phOn" required></div>
+        <div class="field"><label>Licht aus <span class="opt">(berechnet)</span></label><div class="live-v" style="font-size:22px" id="phOff">–</div><div class="hint" id="phOffH"></div></div>
+      </div>
+      <label class="sw"><input type="checkbox" id="phPump"><span class="tr"></span><span class="tx"><b>Luftpumpe in dieser Phase</b><span>Belüftet die Nährlösung (z. B. bei Kratky/DWC).</span></span></label>
+
+      <div id="profiBlock" class="hide">
+        <div class="sect"><div class="sect-t">Zeitraum &amp; Photoperiode</div>
+          <div class="row">
+            <div class="field"><label for="ph_dayStart">Tag Start</label><div class="ig num"><input type="number" id="ph_dayStart" data-k="dayStart" min="1" max="199" step="1" required data-unit="Tag"></div></div>
+            <div class="field"><label for="ph_dayEnd">Tag Ende</label><div class="ig num"><input type="number" id="ph_dayEnd" data-k="dayEnd" min="2" max="200" step="1" required data-unit="Tag"></div></div>
+          </div>
+          <div class="hint mb">Die Phasen schließen lückenlos aneinander an – änderst du ein Ende, verschiebt sich der Start der nächsten Phase automatisch.</div>
+          <div class="row">
+            <div class="field"><label for="ph_lightHours">Lichtdauer</label><div class="ig num"><input type="number" id="ph_lightHours" data-k="lightHours" min="1" max="24" step="1" required data-unit="h"></div></div>
+            <div class="field"><label for="ph_sunriseMin">Sonnenaufgang</label><div class="ig num"><input type="number" id="ph_sunriseMin" data-k="sunriseMin" min="0" max="240" step="1" data-step="5" required data-unit="min"></div></div>
+            <div class="field"><label for="ph_sunsetMin">Sonnenuntergang</label><div class="ig num"><input type="number" id="ph_sunsetMin" data-k="sunsetMin" min="0" max="240" step="1" data-step="5" required data-unit="min"></div></div>
+          </div>
+          <div class="hint">Typisch: 18 h Licht im Wachstum, 12 h in der Blüte. Auf-/Untergang dimmt sanft hoch bzw. runter.</div>
+        </div>
+        <div class="sect"><div class="sect-t">LED &amp; Abstand <span class="opt" style="text-transform:none;letter-spacing:0;font-weight:400">– linear vom Start- bis zum End-Tag</span></div>
+          <div class="row">
+            <div class="field"><label for="ph_ledStart">LED Start</label><div class="ig num"><input type="number" id="ph_ledStart" data-k="ledStart" min="0" max="100" step="1" required data-unit="%"></div></div>
+            <div class="field"><label for="ph_ledEnd">LED Ende</label><div class="ig num"><input type="number" id="ph_ledEnd" data-k="ledEnd" min="0" max="100" step="1" required data-unit="%"></div></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="ph_distStart">Abstand Start</label><div class="ig num"><input type="number" id="ph_distStart" data-k="distStart" min="50" max="600" step="1" data-step="5" required data-unit="mm"></div></div>
+            <div class="field"><label for="ph_distEnd">Abstand Ende</label><div class="ig num"><input type="number" id="ph_distEnd" data-k="distEnd" min="50" max="600" step="1" data-step="5" required data-unit="mm"></div></div>
+          </div>
+          <div class="hint">Abstand = LED bis Pflanzenspitze. Zu nah verbrennt Blätter, zu weit lässt die Pflanze strecken.</div>
+        </div>
+        <div class="sect"><div class="sect-t">Klima &amp; Abluft</div>
+          <div class="row">
+            <div class="field"><label for="ph_vpdMin">VPD Min</label><div class="ig num"><input type="number" id="ph_vpdMin" data-k="vpdMin" min="0.1" max="2.9" step="0.01" data-step="0.05" required data-unit="kPa"></div></div>
+            <div class="field"><label for="ph_vpdMax">VPD Max</label><div class="ig num"><input type="number" id="ph_vpdMax" data-k="vpdMax" min="0.2" max="3" step="0.01" data-step="0.05" required data-unit="kPa"></div></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="ph_fanExhaustMin">Abluft Min</label><div class="ig num"><input type="number" id="ph_fanExhaustMin" data-k="fanExhaustMin" min="0" max="100" step="1" required data-unit="%"></div></div>
+            <div class="field"><label for="ph_fanExhaustMax">Abluft Max</label><div class="ig num"><input type="number" id="ph_fanExhaustMax" data-k="fanExhaustMax" min="0" max="100" step="1" required data-unit="%"></div></div>
+          </div>
+          <div class="hint">Richtwerte VPD: Keimling 0,4–0,8 · Wachstum 0,8–1,1 · Blüte 1,1–1,45 kPa. Abluft Min 0 % erlaubt, dass die Lüfter ganz stehen.</div>
+        </div>
+        <div class="alert err hide mt" id="phErr"></div>
+      </div>
+
+      <div id="stdBlock">
+        <div class="sect"><div class="range-h"><div class="sect-t mb0">Standard-Ablauf</div><button type="button" class="qh" data-help="ablauf" aria-label="Hilfe">?</button></div>
+          <div class="tbl-wrap mt"><table class="tbl" id="ablTbl"><tbody><tr><td class="muted">Lade…</td></tr></tbody></table></div>
+        </div>
+      </div>
+
+      <div class="sect"><div class="sect-t">Umluft-Lüfter (LED)</div>
+        <div id="fcLc" class="hide"><div class="range-h"><label class="flabel" for="fcR">Leistung</label><output id="fcRo">–</output></div><input type="range" id="fcR" min="0" max="100" step="5"></div>
+        <label class="sw hide" id="fcSwL"><input type="checkbox" id="fcS"><span class="tr"></span><span class="tx"><b>Umluft einschalten</b><span>Ohne LC-Filter-Addon nur An/Aus</span></span></label>
+        <div class="hint" id="fcHint"></div>
+      </div>
+      <div class="btns mt2"><button type="button" class="btn btn-g" id="bPhReset"><svg class="ic"><use href="#i-refresh"/></svg>Werkseinstellungen</button><span class="sp"></span><button type="button" class="btn btn-p" id="bPhSave" disabled>Speichern</button></div>
+    </section>
+
+    <!-- ── Tür-Aktionen ─────────────────────────────────── -->
+    <section class="card" id="door">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-door"/></svg></span><h2>Tür-Aktionen</h2><span class="sp"></span><span class="pill warn dirty-pill">Ungespeichert</span></div>
+      <p class="card-sub">Was soll passieren, solange die Tür geöffnet ist?</p>
+      <div class="list-sw">
+        <label class="sw rev"><input type="checkbox" id="dPause"><span class="tr"></span><span class="tx"><b>Regelung pausieren</b><span>Lüfter und LED-Nachführung stoppen, damit du in Ruhe arbeiten kannst.</span></span></label>
+        <label class="sw rev"><input type="checkbox" id="dLight"><span class="tr"></span><span class="tx"><b>Arbeitslicht (LED 10 %)</b><span>Angenehmes Licht zum Arbeiten. In der Dunkelphase der Blüte möglichst kurz halten.</span></span></label>
+        <label class="sw rev"><input type="checkbox" id="dPump"><span class="tr"></span><span class="tx"><b>Luftpumpe aus</b><span>Z. B. um in Ruhe den Wasserstand zu prüfen.</span></span></label>
+        <label class="sw rev"><input type="checkbox" id="dLift"><span class="tr"></span><span class="tx"><b>LED-Panel 10 cm anheben</b><span>Mehr Platz zum Arbeiten – beim Schließen fährt die LED automatisch zurück.</span></span></label>
+        <label class="sw rev"><input type="checkbox" id="dApproach"><span class="tr"></span><span class="tx"><b>Abstand beim Schließen neu angleichen</b><span id="dApproachH">Misst die Pflanze neu und fährt die LED auf den Sollabstand (z. B. nach dem Beschneiden).</span></span></label>
+      </div>
+      <div class="btns mt2"><span class="sp"></span><button type="button" class="btn btn-p" id="bDoorSave" disabled>Speichern</button></div>
+    </section>
+
+    <!-- ── Silent-Modus ─────────────────────────────────── -->
+    <section class="card" id="silent">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-moon"/></svg></span><h2>Silent-Modus</h2><span class="sp"></span><span class="pill warn dirty-pill">Ungespeichert</span><span class="pill hide" id="sActive">aktiv</span></div>
+      <label class="sw rev"><input type="checkbox" id="sEn"><span class="tr"></span><span class="tx"><b>Silent-Modus verwenden</b><span>Begrenzt die Lüfter in einem festen Zeitfenster – z. B. nachts im Schlafzimmer.</span></span></label>
+      <div id="sBody">
+        <div class="row mt">
+          <div class="field"><label for="sStart">Beginn</label><input type="time" id="sStart" required></div>
+          <div class="field"><label for="sEnd">Ende</label><input type="time" id="sEnd" required></div>
+        </div>
+        <div class="hint mb" id="sDur"></div>
+        <div class="row">
+          <div class="field"><label for="sExMin">Abluft Min</label><div class="ig num"><input type="number" id="sExMin" min="0" max="100" step="1" required data-unit="%"></div></div>
+          <div class="field"><label for="sExMax">Abluft Max</label><div class="ig num"><input type="number" id="sExMax" min="0" max="100" step="1" required data-unit="%"></div></div>
+        </div>
+        <div id="sFcLc" class="hide"><div class="range-h"><label class="flabel" for="sFcR">Umluft-Lüfter (LED)</label><output id="sFcRo">–</output></div><input type="range" id="sFcR" min="0" max="100" step="5"></div>
+        <label class="sw hide" id="sFcSwL"><input type="checkbox" id="sFcS"><span class="tr"></span><span class="tx"><b>Umluft während Silent</b><span>Ohne LC-Filter-Addon nur An/Aus</span></span></label>
+        <label class="sw"><input type="checkbox" id="sPump"><span class="tr"></span><span class="tx"><b>Luftpumpe erlaubt</b><span>Die Pumpe darf auch im Silent-Zeitfenster laufen.</span></span></label>
+        <div class="tip"><svg class="ic"><use href="#i-info"/></svg><span>Bei gedrosselter Abluft kann das VPD vom Ziel abweichen – kurze Zeitfenster schonen die Pflanze.</span></div>
+      </div>
+      <div class="btns mt2"><span class="sp"></span><button type="button" class="btn btn-p" id="bSilSave" disabled>Speichern</button></div>
+    </section>
+
+    <!-- ── Trocknung ────────────────────────────────────── -->
+    <section class="card" id="dry">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-hourglass"/></svg></span><h2>Trocknung</h2><span class="sp"></span><span class="pill warn dirty-pill">Ungespeichert</span></div>
+      <p class="card-sub">Änderungen wirken sofort – auch während einer laufenden Trocknung.</p>
+      <div class="sect-t">Klima</div>
+      <div class="row">
+        <div class="field"><label for="dsTd">Zieldauer</label><div class="ig num"><input type="number" id="dsTd" min="3" max="30" step="1" required data-unit="Tage"></div></div>
+        <div class="field"><label for="dsFm">Abluft max.</label><div class="ig num"><input type="number" id="dsFm" min="5" max="100" step="1" required data-unit="%"></div></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="dsRs">Zielfeuchte Start</label><div class="ig num"><input type="number" id="dsRs" min="45" max="70" step="0.5" required data-unit="%"></div></div>
+        <div class="field"><label for="dsRe">Zielfeuchte Ende</label><div class="ig num"><input type="number" id="dsRe" min="45" max="70" step="0.5" required data-unit="%"></div></div>
+        <div class="field"><label for="dsRb">Toleranz unter Ziel</label><div class="ig num"><input type="number" id="dsRb" min="1" max="10" step="0.5" required data-unit="%"></div></div>
+      </div>
+      <div class="hint">Die Zielfeuchte sinkt linear vom Start- zum Endwert über die Zieldauer. Bewährt: 60 → 56 % über 10–14 Tage.</div>
+      <div class="sect"><div class="sect-t">Frischluft bei zu trockener Luft</div>
+        <div class="row">
+          <div class="field"><label for="dsFi">Puls alle</label><div class="ig num"><input type="number" id="dsFi" min="10" max="480" step="1" data-step="5" required data-unit="min"></div></div>
+          <div class="field"><label for="dsFd">Puls-Dauer</label><div class="ig num"><input type="number" id="dsFd" min="1" max="30" step="1" required data-unit="min"></div></div>
+        </div>
+      </div>
+      <div class="sect"><div class="sect-t">Täglicher Feuchte-Check</div>
+        <label class="sw"><input type="checkbox" id="dsCe"><span class="tr"></span><span class="tx"><b>Feuchte-Check aktiv</b><span>Die Abluft bleibt zu, die Luftfeuchte pendelt sich auf die Feuchte der Blüten ein (wie das Hygrometer im Glas). Bei ≤ 62 % sind die Blüten bereit zum Fermentieren.</span></span></label>
+        <div class="row mt" id="dsCheckRow">
+          <div class="field"><label for="dsCh">Startzeit</label><div class="ig num"><input type="number" id="dsCh" min="0" max="23" step="1" required data-unit="Uhr"></div></div>
+          <div class="field"><label for="dsCd">Dauer (Abluft zu)</label><div class="ig num"><input type="number" id="dsCd" min="15" max="120" step="1" data-step="5" required data-unit="min"></div></div>
+        </div>
+      </div>
+      <div class="sect"><div class="sect-t">Umluft-Lüfter (LED)</div>
+        <div class="field"><label for="dsCm">Modus</label><select id="dsCm"><option value="0">Aus</option><option value="1">Dauerbetrieb</option><option value="2">Intervall</option><option value="3">Automatik</option></select><div class="hint" id="dsCmH"></div></div>
+        <div class="row">
+          <div class="field" id="dsCpF"><label for="dsCp">Leistung</label><div class="ig num"><input type="number" id="dsCp" min="0" max="100" step="1" data-step="5" required data-unit="%"></div></div>
+          <div class="field" id="dsCoF"><label for="dsCo">An für</label><div class="ig num"><input type="number" id="dsCo" min="1" max="60" step="1" required data-unit="min"></div></div>
+          <div class="field" id="dsCpeF"><label for="dsCpe">Alle</label><div class="ig num"><input type="number" id="dsCpe" min="5" max="240" step="1" data-step="5" required data-unit="min"></div></div>
+        </div>
+      </div>
+      <div class="btns mt2"><button type="button" class="btn btn-g" id="bDryReset"><svg class="ic"><use href="#i-refresh"/></svg>Werkseinstellungen</button><span class="sp"></span><button type="button" class="btn btn-p" id="bDrySave" disabled>Speichern</button></div>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  const HELP = {
+    type: ['Indica oder Sativa?', '<p>Der Typ bestimmt, bei welcher Pflanzenhöhe die Box automatisch in die Blüte wechselt: <b>Indica ca. 13 cm</b>, <b>Sativa ca. 10 cm</b> (Sativas strecken sich in der Blüte stärker).</p><p>Hybride: nach der dominanten Seite wählen. Im Profi-Modus wird die Blüte stattdessen über deine Phasentage gesteuert.</p>'],
+    ablauf: ['Standard-Ablauf', '<p>Ohne Profi-Modus folgt die Box diesem erprobten Ablauf: LED-Leistung, Abstand und VPD-Ziel werden <b>Tag für Tag</b> zwischen Start- und Endwert übergeblendet.</p><p>Du legst nur fest, <b>wann das Licht angeht</b> – die Lichtdauer kommt aus dem Ablauf. Für eigene Werte den Profi-Modus aktivieren (nur ohne laufenden Grow).</p>'],
+  };
+  const KEYS = ['dayStart', 'dayEnd', 'lightHours', 'sunriseMin', 'sunsetMin', 'ledStart', 'ledEnd', 'distStart', 'distEnd', 'vpdMin', 'vpdMax', 'fanExhaustMin', 'fanExhaustMax'];
+  const PHN = ['Keimling', 'Wachstum', 'Blüte'];
+
+  window.pageInit = function () {
+    const L = LGX, $ = L.id, $$ = L.$$, n = L.n, esc = L.esc, p2 = L.p2;
+    Object.assign(L.HELP, HELP);
+    let S = null, first = true;
+    const stageOf = (name) => { const x = String(name || '').toLowerCase(); return /flower|blüte|bluete/.test(x) ? 2 : /veg|wach/.test(x) ? 1 : 0; };
+    const addH = (on, h) => { const m = /^(\d\d?):(\d\d)/.exec(on || '06:00') || [0, 6, 0]; const t = ((+m[1]) * 60 + (+m[2]) + Math.round(h * 60)) % 1440; return p2(Math.floor(t / 60)) + ':' + p2(t % 60); };
+    const r2 = (v) => Math.round(v * 100) / 100;
+
+    /* ══ Pflanze & Topf ═════════════════════════════════════ */
+    const plantT = L.track($('plant'), $('bPlantSave'));
+    let pots = null;
+    L.pots().then((p) => {
+      pots = p;
+      $('pPot').innerHTML = p.map((x) => '<option value="' + x.height_mm + '">' + esc(x.name) + (x.height_mm > 0 ? ' (' + x.height_mm + ' mm)' : '') + '</option>').join('');
+      if (S) fillPlant(S, true);
+    });
+    const potUi = () => L.show('pPotCF', +$('pPot').value === -1);
+    $('pPot').addEventListener('change', potUi);
+    function fillPlant(s, force) {
+      if (plantT.dirty && !force) return;
+      $('pSeed').value = s.seed || '';
+      L.setVal($('pType'), s.cannabis_type === 1 ? 1 : 0);
+      $('pLegal').checked = !!s.legal_mode;
+      $('pSub').value = L.has(s.substrate_offset_mm) ? s.substrate_offset_mm : 15;
+      $('pPotC').value = s.pot_height_mm || 230;
+      if (pots) { const m = pots.find((x) => x.height_mm > 0 && x.height_mm === s.pot_height_mm); $('pPot').value = !s.pot_custom && m ? m.height_mm : -1; }
+      potUi();
+      plantT.snap();
+    }
+    function plantLocks(s) {
+      const profi = !!(s.grow && s.grow.profi_mode);
+      $$('#pType input').forEach((i) => (i.disabled = profi)); $('pLegal').disabled = profi;
+      L.show('pProfiHint', profi);
+      const potOk = !(s.grow && s.grow.started) || !!s.door_open || !!(s.health && s.health.control_paused);
+      ['pPot', 'pPotC', 'pSub'].forEach((id) => ($(id).disabled = !potOk));
+      L.show('pPotLock', !potOk);
+    }
+    $('bPlantSave').onclick = () => {
+      if (!L.validate($('plant'))) return;
+      const s = S || {}, profi = !!(s.grow && s.grow.profi_mode), custom = +$('pPot').value === -1;
+      const b = { seed: $('pSeed').value.trim(), plantType: 1 };
+      if (!profi) { b.cannabisType = +L.val($('pType')); b.legalMode = $('pLegal').checked; }
+      if (!$('pPot').disabled) { b.potHeight_mm = custom ? +$('pPotC').value : +$('pPot').value; b.substrateOffset_mm = +$('pSub').value; b.potCustom = custom; }
+      L.run($('bPlantSave'), async () => { await L.post('/api/app', b); plantT.snap(); }, 'Pflanze & Topf gespeichert.');
+    };
+
+    /* ══ Licht & Phasen ═════════════════════════════════════ */
+    let PH = null, sel = 0, profi = false, fan = 50, snapPh = '', abl = [];
+    const phModel = () => JSON.stringify([PH, profi, fan]);
+    const phDirty = () => PH != null && phModel() !== snapPh;
+    L.dirtyFns.push(phDirty);
+    function phUpd() { const d = phDirty(); $('light').classList.toggle('dirty', d); $('bPhSave').disabled = !d; }
+
+    L.get('/grow_ablauf.json').then((a) => { abl = Array.isArray(a) ? a : []; renderAbl(); offTime(); }).catch(() => { L.html('ablTbl', '<tbody><tr><td class="muted">Standard-Ablauf nicht verfügbar.</td></tr></tbody>'); });
+
+    async function loadPhases(keepSel) {
+      try {
+        const j = await L.get('/api/settings/phases');
+        PH = (j.phases || []).slice().sort((a, b) => a.id - b.id);
+        PH.forEach((p) => { p.schedule = p.schedule || {}; p.settings = p.settings || {}; });
+        const s = S || {};
+        profi = !!(s.grow && s.grow.profi_mode);
+        fan = L.has(s.global_fan_circ) ? +s.global_fan_circ : 50;
+        if (!keepSel) sel = s.grow && s.grow.started ? stageOf(s.grow.phase) : 0;
+        snapPh = phModel();
+        renderPhase(); fanUi(); phUpd();
+      } catch (e) { L.set('phSub', 'Phasen konnten nicht geladen werden: ' + e.message); }
+    }
+    function totalDays() { return PH ? PH[2].settings.dayEnd : 0; }
+    function renderPhase() {
+      if (!PH) return;
+      const p = PH[sel], st = p.settings;
+      $('phOn').value = p.schedule.on || '06:00';
+      $('phPump').checked = !!p.schedule.pump;
+      KEYS.forEach((k) => { const el = $('ph_' + k); if (document.activeElement !== el || !el.value) el.value = L.has(st[k]) ? (k.startsWith('vpd') ? (+st[k]).toFixed(2) : +st[k]) : ''; });
+      $('ph_dayStart').readOnly = sel === 0;
+      $$('#phTabs .chip').forEach((c) => { const on = +c.dataset.ph === sel; c.classList.toggle('on', on); c.setAttribute('aria-selected', on); });
+      $('phProfi').checked = profi;
+      L.show('profiBlock', profi); L.show('stdBlock', !profi);
+      const s = S || {};
+      L.set('phSub', profi ? 'Gesamtdauer laut Profi-Phasen: ' + totalDays() + ' Tage' : 'Gesamtdauer laut Standard-Ablauf: ' + ((s.grow && s.grow.total_days) || '–') + ' Tage');
+      offTime(); validatePhases(false);
+    }
+    function offTime() {
+      if (!PH) return;
+      const on = $('phOn').value || '06:00';
+      let hrs = profi ? [PH[sel].settings.lightHours] : Array.from(new Set(abl.filter((x) => stageOf(x.phase) === sel).map((x) => x.lightHours)));
+      hrs = hrs.filter((h) => h > 0);
+      if (!hrs.length) hrs = [PH[sel].settings.lightHours || 18];
+      L.set('phOff', hrs.map((h) => addH(on, h)).join(' / '));
+      L.set('phOffH', hrs.join(' / ') + ' h Licht' + (hrs.length > 1 ? ' (je nach Tag)' : '') + (profi ? '' : ' laut Standard-Ablauf'));
+    }
+    function renderAbl() {
+      if (!abl.length) return;
+      const s = S || {}, day = s.grow && s.grow.started ? s.grow.day : 0;
+      const nm = (x) => PHN[stageOf(x)] || esc(x);
+      const rng = (a, b, d, u) => (a === b ? n(a, d) : n(a, d) + '→' + n(b, d)) + (u ? ' ' + u : '');
+      L.html('ablTbl', '<thead><tr><th>Phase</th><th>Tage</th><th>Licht</th><th>LED</th><th>Abstand</th><th>VPD</th></tr></thead><tbody>' +
+        abl.map((x) => '<tr' + (day >= x.dayStart && day <= x.dayEnd ? ' style="background:var(--acc-soft)"' : '') + '><td><b>' + nm(x.phase) + '</b></td><td class="tnum">' + x.dayStart + '–' + x.dayEnd + '</td><td class="tnum">' + x.lightHours + ' h</td><td class="tnum nowrap">' + rng(x.ledStart, x.ledEnd, 0, '%') + '</td><td class="tnum nowrap">' + rng(x.distStart, x.distEnd, 0, 'mm') + '</td><td class="tnum nowrap">' + n(x.vpdMin, 2) + '–' + n(x.vpdMax, 2) + '</td></tr>').join('') + '</tbody>');
+    }
+    function cascade(i, k) {
+      const st = (x) => PH[x].settings;
+      if (k === 'dayEnd') for (let x = i + 1; x < 3; x++) { st(x).dayStart = st(x - 1).dayEnd + 1; if (st(x).dayEnd <= st(x).dayStart) st(x).dayEnd = st(x).dayStart + 1; }
+      if (k === 'dayStart') for (let x = i - 1; x >= 0; x--) { st(x).dayEnd = st(x + 1).dayStart - 1; if (st(x).dayStart >= st(x).dayEnd) st(x).dayStart = Math.max(1, st(x).dayEnd - 1); }
+      st(0).dayStart = 1;
+    }
+    /** Prüft alle drei Phasen (nicht nur die sichtbare) */
+    function validatePhases(show) {
+      if (!PH || !profi) { L.show('phErr', false); return true; }
+      const e = [];
+      PH.forEach((p, i) => {
+        const s = p.settings, nm = PHN[i];
+        if (!(s.dayStart >= 1 && s.dayEnd > s.dayStart)) e.push(nm + ': Tag Ende muss nach Tag Start liegen.');
+        if (s.dayEnd > 200) e.push(nm + ': höchstens bis Tag 200.');
+        if (i > 0 && s.dayStart !== PH[i - 1].settings.dayEnd + 1) e.push(nm + ': muss direkt an ' + PHN[i - 1] + ' anschließen (Tag ' + (PH[i - 1].settings.dayEnd + 1) + ').');
+        if ((s.sunriseMin || 0) + (s.sunsetMin || 0) > (s.lightHours || 0) * 60) e.push(nm + ': Sonnenauf- und -untergang sind zusammen länger als die Lichtdauer.');
+        if (s.vpdMax < s.vpdMin + 0.1) e.push(nm + ': VPD Max muss mindestens 0,1 kPa über VPD Min liegen.');
+        if (s.fanExhaustMin > s.fanExhaustMax) e.push(nm + ': Abluft Min darf nicht größer als Max sein.');
+      });
+      L.html('phErr', e.length ? L.icon('alert') + '<div>' + e.map(esc).join('<br>') + '</div>' : '');
+      L.show('phErr', e.length > 0);
+      $$('#phTabs .chip').forEach((c, i) => { const bad = e.some((x) => x.startsWith(PHN[i] + ':')); let d = c.querySelector('.dot'); if (bad && !d) c.insertAdjacentHTML('beforeend', '<i class="dot err"></i>'); if (!bad && d) d.remove(); });
+      if (show && e.length) { $('phErr').scrollIntoView({ block: 'center', behavior: 'smooth' }); L.toast('Bitte die Phasen-Angaben prüfen.', 'warn'); }
+      return !e.length;
+    }
+    $$('#phTabs .chip').forEach((c) => (c.onclick = () => { sel = +c.dataset.ph; renderPhase(); }));
+    $('phOn').addEventListener('input', () => { if (!PH) return; PH[sel].schedule.on = $('phOn').value; offTime(); phUpd(); });
+    $('phPump').addEventListener('change', () => { if (!PH) return; PH[sel].schedule.pump = $('phPump').checked; phUpd(); });
+    $('phProfi').addEventListener('change', () => {
+      const s = S || {};
+      if (s.grow && s.grow.started) { $('phProfi').checked = profi; L.toast('Der Profi-Modus kann nur ohne laufenden Grow gewechselt werden.', 'warn'); return; }
+      profi = $('phProfi').checked; renderPhase(); phUpd();
+    });
+    $$('#profiBlock input[data-k]').forEach((el) => {
+      el.addEventListener('input', () => { const v = parseFloat(el.value); if (PH && !isNaN(v)) { PH[sel].settings[el.dataset.k] = v; phUpd(); } });
+      el.addEventListener('change', () => {
+        if (!PH) return;
+        const k = el.dataset.k, st = PH[sel].settings, v = parseFloat(el.value);
+        if (isNaN(v)) { renderPhase(); return; }
+        st[k] = v;
+        if (k === 'dayStart' || k === 'dayEnd') cascade(sel, k);
+        if ((k === 'vpdMin' || k === 'vpdMax') && st.vpdMax < st.vpdMin + 0.1) {
+          if (k === 'vpdMax') { st.vpdMin = r2(Math.max(0.1, st.vpdMax - 0.1)); st.vpdMax = r2(Math.max(st.vpdMax, st.vpdMin + 0.1)); L.toast('VPD Min auf ' + n(st.vpdMin, 2) + ' kPa angepasst (mind. 0,1 kPa Abstand).', 'info'); }
+          else { st.vpdMax = r2(Math.min(3, st.vpdMin + 0.1)); L.toast('VPD Max auf ' + n(st.vpdMax, 2) + ' kPa angepasst (mind. 0,1 kPa Abstand).', 'info'); }
+        }
+        if ((k === 'fanExhaustMin' || k === 'fanExhaustMax') && st.fanExhaustMin > st.fanExhaustMax) {
+          if (k === 'fanExhaustMax') st.fanExhaustMin = st.fanExhaustMax; else st.fanExhaustMax = st.fanExhaustMin;
+          L.toast('Abluft Min/Max angeglichen.', 'info');
+        }
+        renderPhase(); phUpd();
+      });
+    });
+    function fanUi() {
+      const lc = !!(S && S.fan3_lc_filter);
+      L.show('fcLc', lc); L.show('fcSwL', !lc);
+      $('fcR').value = fan; $('fcR')._upd && $('fcR')._upd(); L.set('fcRo', fan > 0 ? n(fan, 0, '%') : 'Aus');
+      $('fcS').checked = fan > 0;
+      L.set('fcHint', lc ? 'Gilt in allen Phasen. 0 % = aus. Kühlt die LED und bewegt die Luft an den Blättern.' : 'Ohne LC-Filter-Addon läuft der Umluft-Lüfter nur An/Aus. Addon nachgerüstet? → Einstellungen › Hardware.');
+    }
+    $('fcR').addEventListener('input', () => { fan = +$('fcR').value; L.set('fcRo', fan > 0 ? n(fan, 0, '%') : 'Aus'); phUpd(); });
+    $('fcS').addEventListener('change', () => { fan = $('fcS').checked ? 100 : 0; phUpd(); });
+    $('bPhSave').onclick = () => {
+      if (!PH) return;
+      if (!$('phOn').value) { L.checkField($('phOn')); L.toast('Bitte eine Einschaltzeit für das Licht angeben.', 'warn'); return; }
+      if (profi && (!L.validate($('profiBlock')) || !validatePhases(true))) return;
+      PH.forEach((p) => { p.schedule.on = p.schedule.on || '06:00'; p.schedule.off = addH(p.schedule.on, p.settings.lightHours || 18); });
+      L.run($('bPhSave'), async () => {
+        await L.post('/api/settings/phases', { phases: PH, profi_mode: profi, fan_circ: fan });
+        snapPh = phModel(); phUpd(); L.refresh();
+      }, 'Licht & Phasen gespeichert.');
+    };
+    $('bPhReset').onclick = async () => {
+      const ok = await L.confirm({ title: 'Phasen zurücksetzen?', danger: true, ok: 'Zurücksetzen', text: '<p>Lichtzeiten, Pumpe und alle Profi-Rampen aller drei Phasen werden auf Werkseinstellungen zurückgesetzt.</p>' });
+      if (!ok) return;
+      L.run($('bPhReset'), async () => { await L.post('/api/settings/phases/reset'); await loadPhases(true); L.refresh(); }, 'Phasen zurückgesetzt.');
+    };
+
+    /* ══ Tür-Aktionen ═══════════════════════════════════════ */
+    const doorT = L.track($('door'), $('bDoorSave'));
+    const doorRule = () => { const lift = $('dLift').checked; if (lift) $('dApproach').checked = true; $('dApproach').disabled = lift; L.set('dApproachH', lift ? 'Bei angehobenem Panel immer aktiv – die LED muss nach dem Schließen ohnehin zurückfahren.' : 'Misst die Pflanze neu und fährt die LED auf den Sollabstand (z. B. nach dem Beschneiden).'); };
+    $('dLift').addEventListener('change', () => { doorRule(); doorT.upd(); });
+    L.get('/api/settings/door_actions').then((j) => {
+      $('dPause').checked = !!j.pauseControl; $('dLight').checked = !!j.lightOn; $('dPump').checked = !!j.pumpOff; $('dLift').checked = !!j.liftPanel; $('dApproach').checked = !!j.approachOnClose;
+      doorRule(); doorT.snap();
+    }).catch((e) => L.toast('Tür-Aktionen: ' + e.message, 'err'));
+    $('bDoorSave').onclick = () => L.run($('bDoorSave'), async () => {
+      await L.post('/api/settings/door_actions', { pauseControl: $('dPause').checked, lightOn: $('dLight').checked, pumpOff: $('dPump').checked, liftPanel: $('dLift').checked, approachOnClose: $('dApproach').checked });
+      doorT.snap();
+    }, 'Tür-Aktionen gespeichert.');
+
+    /* ══ Silent-Modus ═══════════════════════════════════════ */
+    const silT = L.track($('silent'), $('bSilSave'));
+    const silUi = () => {
+      L.show('sBody', $('sEn').checked);
+      const a = $('sStart').value, b = $('sEnd').value;
+      if (a && b) { const m = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5); let d = (m(b) - m(a) + 1440) % 1440; L.set('sDur', d ? 'Dauer: ' + Math.floor(d / 60) + ' h ' + (d % 60 ? (d % 60) + ' min' : '') + (m(b) < m(a) ? ' (über Mitternacht)' : '') : ''); }
+      const lc = !!(S && S.fan3_lc_filter);
+      L.show('sFcLc', lc); L.show('sFcSwL', !lc);
+      const v = +$('sFcR').value; L.set('sFcRo', v > 0 ? n(v, 0, '%') : 'Aus');
+    };
+    ['sEn', 'sStart', 'sEnd', 'sFcR'].forEach((id) => $(id).addEventListener('input', silUi));
+    $('sEnd')._check = () => ($('sStart').value && $('sStart').value === $('sEnd').value ? 'Beginn und Ende dürfen nicht gleich sein.' : '');
+    $('sExMax')._check = () => (+$('sExMin').value > +$('sExMax').value ? 'Max muss ≥ Min sein.' : '');
+    L.get('/api/settings/silent').then((j) => {
+      $('sEn').checked = !!j.enabled;
+      $('sStart').value = p2(j.startH | 0) + ':' + p2(j.startM | 0); $('sEnd').value = p2(j.endH | 0) + ':' + p2(j.endM | 0);
+      $('sExMin').value = L.has(j.fanExhaustMin) ? j.fanExhaustMin : 20; $('sExMax').value = L.has(j.fanExhaustMax) ? j.fanExhaustMax : 40;
+      $('sFcR').value = L.has(j.fanCirc) ? j.fanCirc : 30; $('sFcR')._upd && $('sFcR')._upd(); $('sFcS').checked = j.fanCirc > 0;
+      $('sPump').checked = !!j.pumpEnabled;
+      silUi(); silT.snap();
+    }).catch((e) => L.toast('Silent-Modus: ' + e.message, 'err'));
+    $('bSilSave').onclick = () => {
+      if ($('sEn').checked && !L.validate($('sBody'))) return;
+      const a = ($('sStart').value || '22:00').split(':'), b = ($('sEnd').value || '06:00').split(':');
+      const lc = !!(S && S.fan3_lc_filter);
+      L.run($('bSilSave'), async () => {
+        await L.post('/api/settings/silent', { enabled: $('sEn').checked, startH: +a[0], startM: +a[1], endH: +b[0], endM: +b[1], fanExhaustMin: +$('sExMin').value, fanExhaustMax: +$('sExMax').value, fanCirc: lc ? +$('sFcR').value : ($('sFcS').checked ? 100 : 0), pumpEnabled: $('sPump').checked });
+        silT.snap();
+      }, 'Silent-Modus gespeichert.');
+    };
+
+    /* ══ Trocknung ═════════════════════════════════════════ */
+    const dryT = L.track($('dry'), $('bDrySave'));
+    const DMAP = [['dsTd', 'targetDays'], ['dsRs', 'rhStart'], ['dsRe', 'rhEnd'], ['dsRb', 'rhBand'], ['dsFm', 'fanMax'], ['dsFi', 'freshIntervalMin'], ['dsFd', 'freshDurationMin'], ['dsCh', 'checkHour'], ['dsCd', 'checkDurationMin'], ['dsCm', 'circMode'], ['dsCp', 'circPct'], ['dsCo', 'circOnMin'], ['dsCpe', 'circPeriodMin']];
+    const CMH = { 0: 'Der Umluft-Lüfter bleibt während der Trocknung aus.', 1: 'Läuft dauerhaft und wälzt die Luft um.', 2: 'Läuft im festen Intervall.', 3: 'Läuft im Intervall und zusätzlich durchgehend, solange es zu feucht ist oder der Feuchte-Check läuft.' };
+    const dryUi = () => {
+      const m = +$('dsCm').value, lc = !!(S && S.fan3_lc_filter);
+      L.show('dsCpF', lc && m !== 0); L.show('dsCoF', m >= 2); L.show('dsCpeF', m >= 2);
+      L.set('dsCmH', CMH[m] + (!lc && m !== 0 ? ' Ohne LC-Filter-Addon läuft der Lüfter nur mit 100 % (An/Aus) – kurze Intervalle wählen, damit die Blüten nicht dauerhaft angeblasen werden.' : ''));
+      L.show('dsCheckRow', $('dsCe').checked);
+    };
+    $('dsCm').addEventListener('change', dryUi); $('dsCe').addEventListener('change', dryUi);
+    $('dsCo')._check = () => (+$('dsCo').value > +$('dsCpe').value ? '„An für“ darf nicht länger als das Intervall sein.' : '');
+    $('dsFd')._check = () => (+$('dsFd').value >= +$('dsFi').value ? 'Die Puls-Dauer muss kürzer als der Abstand sein.' : '');
+    async function loadDry() {
+      try {
+        const c = await L.get('/api/drying/settings');
+        DMAP.forEach(([id, k]) => { if (L.has(c[k])) $(id).value = c[k]; });
+        $('dsCe').checked = !!c.checkEnabled;
+        dryUi(); dryT.snap();
+      } catch (e) { L.toast('Trocknung: ' + e.message, 'err'); }
+    }
+    loadDry();
+    $('bDrySave').onclick = () => {
+      if (!L.validate($('dry'))) return;
+      const b = { checkEnabled: $('dsCe').checked };
+      DMAP.forEach(([id, k]) => { const v = parseFloat($(id).value); if (!isNaN(v)) b[k] = v; });
+      L.run($('bDrySave'), async () => { await L.post('/api/drying/settings', b); await loadDry(); }, 'Trocknung gespeichert.');
+    };
+    $('bDryReset').onclick = async () => {
+      const ok = await L.confirm({ title: 'Trocknung zurücksetzen?', danger: true, ok: 'Zurücksetzen', text: '<p>Alle Trocknungs-Parameter werden auf Werkseinstellungen zurückgesetzt. Eine laufende Trocknung übernimmt die Werte sofort.</p>' });
+      if (!ok) return;
+      L.run($('bDryReset'), async () => { await L.post('/api/drying/settings', { reset: true }); await loadDry(); }, 'Trocknung zurückgesetzt.');
+    };
+
+    /* ══ Live-Status ═══════════════════════════════════════ */
+    L.onStatus((s) => {
+      S = s;
+      fillPlant(s); plantLocks(s);
+      const started = !!(s.grow && s.grow.started);
+      $('phProfi').disabled = started; L.show('phProfiLock', started);
+      if (first) { first = false; loadPhases(); }
+      else if (PH && !phDirty()) {
+        const np = !!(s.grow && s.grow.profi_mode), nf = L.has(s.global_fan_circ) ? +s.global_fan_circ : fan;
+        if (np !== profi || nf !== fan) { profi = np; fan = nf; snapPh = phModel(); renderPhase(); }
+      }
+      // aktive Phase in den Tabs markieren
+      const act = started ? stageOf(s.grow.phase) : -1;
+      $$('#phTabs .chip').forEach((c, i) => { const t = PHN[i] + (i === act ? ' •' : ''); if (c.dataset.t !== t) { c.dataset.t = t; c.textContent = t; } });
+      if (PH) validatePhases(false);
+      fanUi(); silUi(); dryUi(); renderAbl();
+      L.show('sActive', !!(s.silent && s.silent.active));
+    });
+  };
+})();
+</script>
+</body>
+</html>

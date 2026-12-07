@@ -1,649 +1,219 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="de">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Lisa Pro - Info</title>
-    <link rel="stylesheet" href="/pico.min.css" />
-    <link rel="stylesheet" href="/custom.css" />
-    <style>
-      main.container { flex: 1; display: flex; flex-direction: column; }
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1210">
+<title>System · LisaPro</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233fbf68'/%3E%3Cpath d='M16 26v-9m0 0c0-5 3-8 8-8 0 5-3 8-8 8zm0-1c0-4-2.5-6.5-7-6.5 0 4 2.5 6.5 7 6.5z' fill='none' stroke='%2305200e' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>try{document.documentElement.dataset.theme=localStorage.lgxTheme||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body data-page="info">
+<main class="wrap">
+  <div class="page-h"><div><h1>System</h1><p>Zustand, Diagnose und technische Details</p></div><span class="sp"></span>
+    <button type="button" class="btn btn-sm" id="bCopy"><svg class="ic ic-sm"><use href="#i-file"/></svg>Support-Info kopieren</button></div>
 
-      /* ── TOP BAR ─────────────────────────────── */
-      header.hero.top-bar {
-        display: flex; align-items: center; justify-content: space-between;
-        padding: 0.6rem 1rem; gap: 0.75rem;
-        border-radius: 0 0 var(--radius) var(--radius);
-        position: sticky; top: 0; z-index: 100;
-        outline: none !important;
-        box-shadow: none !important;
-        border: none !important;
-        -webkit-tap-highlight-color: transparent;
+  <div class="stats mb">
+    <div class="stat" id="tSys"><div class="stat-l">Systemstatus</div><div class="stat-v" id="vSys" style="font-size:20px">–</div><div class="stat-s" id="vSysS">–</div></div>
+    <div class="stat"><div class="stat-l">Firmware</div><div class="stat-v" id="vFw" style="font-size:20px">–</div><div class="stat-s" id="vBuild">–</div></div>
+    <div class="stat"><div class="stat-l">Laufzeit</div><div class="stat-v" id="vUp" style="font-size:20px">–</div><div class="stat-s" id="vReset">–</div></div>
+    <div class="stat" id="tChip"><div class="stat-l">Chip-Temperatur</div><div class="stat-v"><span id="vChip">–</span><small>°C</small></div><div class="stat-s" id="vChipS">–</div></div>
+    <div class="stat" id="tWifi"><div class="stat-l">WLAN-Signal</div><div class="stat-v" id="vRssi" style="font-size:20px">–</div><div class="stat-s" id="vRssiS">–</div></div>
+    <div class="stat" id="tFs"><div class="stat-l">Speicher (Dateien)</div><div class="stat-v" id="vFs" style="font-size:20px">–</div><div class="stat-s" id="vFsS">–</div></div>
+  </div>
+
+  <div class="grid g2">
+    <section class="card span2">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-heart"/></svg></span><h2>Hardware-Module</h2><span class="sp"></span><span class="pill" id="modSum">–</span></div>
+      <div class="mod-grid" id="mods"></div>
+      <p class="hint mt" id="modMsg"></p>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-wifi"/></svg></span><h2>Netzwerk</h2></div>
+      <dl class="kv">
+        <dt>WLAN</dt><dd id="nSsid">–</dd>
+        <dt>IP-Adresse</dt><dd id="nIp">–</dd>
+        <dt>Signal</dt><dd id="nRssi">–</dd>
+        <dt>Internet</dt><dd id="nNet">–</dd>
+        <dt>MQTT</dt><dd id="nMqtt">–</dd>
+        <dt>Hotspot</dt><dd id="nAp">–</dd>
+        <dt>Gerätezeit</dt><dd id="nTime">–</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-updown"/></svg></span><h2>Abstand &amp; Motor</h2></div>
+      <dl class="kv">
+        <dt>ToF-Messwert</dt><dd id="sTof">–</dd>
+        <dt>LED-Abstand zur Pflanze</dt><dd id="sDist">–</dd>
+        <dt>Pflanzenhöhe (gefiltert / roh)</dt><dd id="sPlant">–</dd>
+        <dt>ToF-Offset / Faktor</dt><dd id="sTofCal">–</dd>
+        <dt>Motor-Position</dt><dd id="sPos">–</dd>
+        <dt>Max. Fahrweg</dt><dd id="sMax">–</dd>
+        <dt>Motor-Status</dt><dd id="sMot">–</dd>
+        <dt>Gehäusehöhe</dt><dd id="sCab">–</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-temp"/></svg></span><h2>Messwerte</h2></div>
+      <dl class="kv">
+        <dt>Innen</dt><dd id="mIn">–</dd>
+        <dt>Außen</dt><dd id="mOut">–</dd>
+        <dt>VPD Blatt / Luft</dt><dd id="mVpd">–</dd>
+        <dt>Blatttemperatur (Offset)</dt><dd id="mLeaf">–</dd>
+        <dt>Taupunkt</dt><dd id="mDew">–</dd>
+        <dt>VPD-Ziel</dt><dd id="mTgt">–</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-zap"/></svg></span><h2>Geräte</h2></div>
+      <dl class="kv">
+        <dt>LED</dt><dd id="gLed">–</dd>
+        <dt>Abluft 1</dt><dd id="gF1">–</dd>
+        <dt>Abluft 2</dt><dd id="gF2">–</dd>
+        <dt>Umluft</dt><dd id="gF3">–</dd>
+        <dt>Luftpumpe</dt><dd id="gPump">–</dd>
+        <dt>Vernebler</dt><dd id="gNeb">–</dd>
+        <dt>Tür</dt><dd id="gDoor">–</dd>
+      </dl>
+    </section>
+
+    <section class="card span2">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-pulse"/></svg></span><h2>Diagnose</h2><span class="sp"></span>
+        <a class="btn btn-sm" href="/api/logs/diag" download="diag_log.csv"><svg class="ic ic-sm"><use href="#i-download"/></svg>Diagnose-Log</a></div>
+      <dl class="kv">
+        <dt>Letzter Neustart-Grund</dt><dd id="dReset">–</dd>
+        <dt>Motor-Einschaltungen seit Start</dt><dd id="dMotor">–</dd>
+        <dt>Diagnose-Ereignisse seit Start</dt><dd id="dEv">–</dd>
+        <dt>Regelung</dt><dd id="dCtrl">–</dd>
+        <dt>Web-Dateien</dt><dd id="dFiles">–</dd>
+      </dl>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  const MOD = [['sht_in', 'Innen-Sensor', 'Temperatur & Luftfeuchte'], ['sht_out', 'Außen-Sensor', 'Temperatur & Luftfeuchte'], ['dac', 'LED-Treiber', 'Dimmung'], ['fan', 'Lüfter-Steuerung', 'Abluft & Umluft'],
+    ['rtc', 'Echtzeituhr', 'Datum & Uhrzeit'], ['tof', 'Abstandssensor', 'LED-Abstand / Pflanzenhöhe'], ['i2c0', 'Datenbus 1', 'Sensor-Kommunikation'], ['i2c1', 'Datenbus 2', 'Sensor-Kommunikation'], ['fs', 'Dateisystem', 'Weboberfläche & Logs']];
+  const NEB = ['Bereit', 'Wartet', 'Aktiv', 'Abkühlen'];
+
+  window.pageInit = function () {
+    const L = LGX, $ = L.id, n = L.n;
+    let S = null;
+    L.html('mods', MOD.map((m) => '<div class="mod" id="m_' + m[0] + '"><i class="dot"></i><div><b>' + m[1] + '</b><span>' + m[2] + '</span></div></div>').join(''));
+
+    function loadFs() {
+      L.get('/api/fs/info').then((j) => {
+        if (!j.mounted) { L.set('vFs', 'Fehler'); L.set('vFsS', 'Dateisystem nicht eingebunden'); $('tFs').className = 'stat err'; return; }
+        const pct = j.total ? Math.round((j.used / j.total) * 100) : 0;
+        L.set('vFs', pct + ' % belegt');
+        L.set('vFsS', L.kb(j.free) + ' frei von ' + L.kb(j.total));
+        $('tFs').className = 'stat' + (pct > 90 ? ' err' : pct > 75 ? ' warn' : '');
+        const f = j.files || {}, miss = Object.keys(f).filter((k) => !f[k]);
+        L.set('dFiles', miss.length ? 'fehlt: ' + miss.join(', ') : 'vollständig (' + Object.keys(f).length + ')', miss.length ? 'c-err' : '');
+      }).catch(() => L.set('vFs', '–'));
+    }
+    loadFs(); setInterval(loadFs, 60000);
+
+    L.onStatus((s) => {
+      S = s;
+      const h = s.health || {}, mods = h.modules || {};
+      const bad = MOD.filter((m) => mods[m[0]] === false);
+      L.set('vSys', bad.length ? bad.length + ' Fehler' : h.control_paused ? 'Pausiert' : 'In Ordnung');
+      L.set('vSysS', bad.length ? bad.map((m) => m[1]).join(', ') : h.control_paused ? 'Regelung pausiert' : 'Alle Module arbeiten');
+      $('tSys').className = 'stat ' + (bad.length ? 'err' : h.control_paused ? 'warn' : 'ok');
+      L.set('vFw', s.fw || '–'); L.set('vBuild', 'Build ' + (s.build || '–'));
+      L.set('vUp', L.dur(s.uptime_s)); L.set('vReset', 'Neustart: ' + ((s.diag && s.diag.reset_reason) || '–'));
+      L.set('vChip', n(s.esp_temp, 1));
+      const ct = +s.esp_temp;
+      L.set('vChipS', ct >= 80 ? 'zu heiß – Belüftung prüfen' : ct >= 70 ? 'warm' : 'normal');
+      $('tChip').className = 'stat' + (ct >= 80 ? ' err' : ct >= 70 ? ' warn' : '');
+      const lv = L.rssiLvl(s.rssi);
+      L.html('vRssi', s.wifi_connected ? L.bars(s.rssi) + ' ' + s.rssi + ' <small>dBm</small>' : 'Getrennt');
+      L.set('vRssiS', s.wifi_connected ? ['–', 'schwach – Box näher an den Router?', 'mäßig', 'gut', 'sehr gut'][lv] : (s.ap && s.ap.ssid ? 'nur Hotspot aktiv' : 'kein WLAN'));
+      $('tWifi').className = 'stat' + (!s.wifi_connected ? ' err' : lv <= 1 ? ' warn' : '');
+      MOD.forEach((m) => {
+        const el = $('m_' + m[0]), v = mods[m[0]];
+        const c = 'mod' + (v === false ? ' bad' : '');
+        if (el.className !== c) el.className = c;
+        el.firstChild.className = 'dot ' + (v === false ? 'err' : v === true ? 'ok' : '');
+      });
+      L.set('modSum', bad.length ? bad.length + ' gestört' : 'alle ok', bad.length ? 'err' : 'ok');
+      L.set('modMsg', bad.length && h.message ? 'Letzte Meldung: ' + h.message : bad.length ? 'Steckverbindungen der markierten Module prüfen. Details im Diagnose-Log.' : '');
+      // Netzwerk
+      L.set('nSsid', s.wifi_connected ? s.ssid : (s.ssid ? s.ssid + ' (nicht verbunden)' : 'nicht eingerichtet'));
+      L.set('nIp', s.wifi_connected ? s.ip + (s.use_static ? ' · fest' : ' · DHCP') : '–');
+      L.html('nRssi', s.wifi_connected ? L.bars(s.rssi) + ' ' + s.rssi + ' dBm' : '–');
+      L.set('nNet', s.internet_ok ? 'verbunden' : 'kein Internet', s.internet_ok ? 'c-ok' : 'c-warn');
+      const mq = s.mqtt || {};
+      L.set('nMqtt', !mq.enabled ? 'aus' : mq.connected ? 'verbunden' : 'getrennt', !mq.enabled ? '' : mq.connected ? 'c-ok' : 'c-err');
+      L.set('nAp', s.ap && s.ap.ssid ? s.ap.ssid + ' · ' + s.ap.ip : 'aus');
+      L.set('nTime', L.ntp(s.ntp_time) || 'nicht gestellt');
+      // Abstand & Motor
+      const st = s.stepper || {};
+      L.set('sTof', L.has(s.tof_mm) ? s.tof_mm + ' mm' : 'kein Wert');
+      L.set('sDist', L.has(s.led_dist_mm) ? s.led_dist_mm + ' mm' : '–');
+      L.set('sPlant', (L.has(s.plant_height_mm) ? s.plant_height_mm + ' mm' : '–') + ' / ' + (L.has(s.plant_height_raw_mm) ? s.plant_height_raw_mm + ' mm' : '–'));
+      L.set('sTofCal', (L.has(s.tof_offset) ? s.tof_offset + ' mm' : '–') + ' / ' + n(s.tof_scale, 3) + (L.has(s.tof_led_offset) ? ' · LED +' + s.tof_led_offset + ' mm' : ''));
+      L.set('sPos', L.has(st.pos_mm) ? n(st.pos_mm, 1, 'mm') : '–');
+      L.set('sMax', L.has(st.max_travel_mm) ? n(st.max_travel_mm, 1, 'mm') : '–');
+      let ms = st.homing ? 'Referenzfahrt…' : st.moving ? 'fährt…' : 'bereit', mc = st.homing || st.moving ? 'c-info' : 'c-ok';
+      if (st.uart_ok === false) { ms += ' · Kommunikationsfehler'; mc = 'c-err'; }
+      ms += st.enabled ? ' · bestromt' : ' · stromlos';
+      L.set('sMot', ms, mc);
+      L.set('sCab', s.cabinet_height ? s.cabinet_height + ' cm' : 'nicht gesetzt');
+      // Messwerte
+      L.set('mIn', n(s.temp_c, 1, '°C') + ' · ' + n(s.humi_rh, 1, '%'));
+      L.set('mOut', n(s.temp_out_c, 1, '°C') + ' · ' + n(s.humi_out_rh, 1, '%'));
+      L.set('mVpd', n(s.vpd_kpa, 2) + ' / ' + n(s.vpd_air_kpa, 2) + ' kPa');
+      L.set('mLeaf', n(s.leaf_temp_c, 1, '°C') + ' (' + (s.vpd_leaf_offset_c >= 0 ? '+' : '') + n(s.vpd_leaf_offset_c, 2) + ')');
+      L.set('mDew', n(s.dew_c, 1, '°C'));
+      L.set('mTgt', L.has(s.vpd_target_min) ? n(s.vpd_target_min, 2) + '–' + n(s.vpd_target_max, 2) + ' kPa' + (s.vpd_target_night ? ' (Nacht)' : '') : '–');
+      // Geräte
+      L.set('gLed', s.light_on ? 'an · ' + n(s.light_pct, 1, '%') : 'aus');
+      L.set('gF1', n(s.fan_pct || 0, 0, '%') + ' · ' + (s.fan_rpm || 0) + ' U/min');
+      L.set('gF2', n(s.fan2_pct || 0, 0, '%') + ' · ' + (s.fan2_rpm || 0) + ' U/min');
+      L.set('gF3', (s.fan3_on ? 'an' : 'aus') + (s.fan3_lc_filter ? ' · ' + n(s.fan3_pct || 0, 0, '%') : '') + (s.fan3_lc_filter ? ' (LC-Filter)' : ''));
+      L.set('gPump', s.pump_on ? 'an' : 'aus');
+      let nt = NEB[s.nebulizer_state | 0] || '–';
+      if (s.nebulizer_state === 1 && s.nebulizer_wait_remain_s > 0) nt += ' (' + L.dur(s.nebulizer_wait_remain_s) + ')';
+      if (s.nebulizer_state === 3 && s.nebulizer_cool_remain_s > 0) nt += ' (' + L.dur(s.nebulizer_cool_remain_s) + ')';
+      L.set('gNeb', nt);
+      L.set('gDoor', s.door_open ? 'offen' : 'geschlossen', s.door_open ? 'c-warn' : '');
+      // Diagnose
+      const dg = s.diag || {};
+      L.set('dReset', dg.reset_reason || '–'); L.set('dMotor', dg.motor_on ?? '–'); L.set('dEv', dg.events ?? '–');
+      L.set('dCtrl', h.control_paused ? 'pausiert' : s.grow && s.grow.started ? 'aktiv (Grow)' : s.drying && s.drying.active ? 'aktiv (Trocknung)' : 'bereit', h.control_paused ? 'c-warn' : '');
+    });
+
+    $('bCopy').onclick = () => {
+      const s = S || {}, mods = (s.health && s.health.modules) || {}, dg = s.diag || {};
+      const t = ['LuminaGrowX Support-Info', 'Firmware: ' + s.fw + ' (' + s.build + ')', 'Gerät: ' + s.device_name, 'Laufzeit: ' + L.dur(s.uptime_s) + ', Neustart: ' + dg.reset_reason,
+        'Module: ' + MOD.map((m) => m[0] + '=' + (mods[m[0]] === false ? 'FEHLER' : 'ok')).join(', '),
+        'WLAN: ' + (s.wifi_connected ? 'verbunden, RSSI ' + s.rssi + ' dBm, Internet ' + (s.internet_ok ? 'ja' : 'nein') : 'getrennt'),
+        'Grow: ' + (s.grow && s.grow.started ? 'Tag ' + s.grow.day + '/' + s.grow.total_days + ', ' + s.grow.phase + (s.grow.profi_mode ? ', Profi' : '') : 'aus') + ', Trocknung: ' + (s.drying && s.drying.active ? 'Tag ' + s.drying.day : 'aus'),
+        'Klima: ' + s.temp_c + ' °C, ' + s.humi_rh + ' %, VPD ' + s.vpd_kpa + ' (Ziel ' + s.vpd_target_min + '-' + s.vpd_target_max + ')',
+        'Motor: Pos ' + (s.stepper && s.stepper.pos_mm) + ', max ' + (s.stepper && s.stepper.max_travel_mm) + ', UART ' + (s.stepper && s.stepper.uart_ok) + ', ToF ' + s.tof_mm + ' mm',
+        'Chip: ' + s.esp_temp + ' °C, Diagnose-Ereignisse: ' + dg.events].join('\n');
+      const done = () => L.toast('Support-Info kopiert – z. B. in eine Nachricht einfügen.');
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
+      function fallback() {
+        const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0';
+        document.body.appendChild(ta); ta.select();
+        let okk = false; try { okk = document.execCommand('copy'); } catch (e) { /* alt */ }
+        ta.remove();
+        if (okk) done(); else L.modal({ title: 'Support-Info', body: '<textarea readonly style="min-height:220px;font-family:var(--mono);font-size:12px">' + L.esc(t) + '</textarea>' });
       }
-      .top-bar-brand { display: inline-flex; align-items: baseline; gap: 0.15rem; font-size: 1.15rem; font-weight: 800; letter-spacing: 0.04em; white-space: nowrap; flex-shrink: 0; }
-      .top-bar-title { font-size: 0.85rem; color: var(--text-dim); flex: 1; text-align: center; }
-      .top-bar-nav { display: none; gap: 0.5rem; align-items: center; flex-shrink: 0; }
-      .top-bar-nav a { font-size: 0.78rem; color: var(--text-dim); text-decoration: none; padding: 0.2rem 0.5rem; border-radius: var(--radius-pill); transition: color 0.15s, background 0.15s; }
-      .top-bar-nav a:hover { color: var(--text); background: var(--muted); }
-      .top-bar-nav a.active { color: var(--accent); }
-
-      /* ── INFO CARDS ──────────────────────────── */
-      .info-grid {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 1rem;
-      }
-      .summary-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.5rem;
-      }
-      .summary-card {
-        background: var(--muted);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-sm);
-        padding: 0.55rem 0.65rem;
-        display: grid;
-        gap: 0.2rem;
-        min-width: 0;
-      }
-      .summary-label {
-        color: var(--text-dim);
-        font-size: 0.66rem;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        line-height: 1.2;
-        text-transform: uppercase;
-      }
-      .summary-value {
-        color: var(--text);
-        font-size: 0.95rem;
-        font-weight: 700;
-        line-height: 1.25;
-        overflow-wrap: anywhere;
-      }
-      .summary-value.ok { color: var(--ok); }
-      .summary-value.warn { color: var(--warn); }
-      .summary-value.err { color: var(--err); }
-      .card-header {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        cursor: pointer;
-        justify-content: space-between;
-      }
-      .card-header-left {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-      }
-      .card-header h3 {
-        margin: 0;
-        font-size: 0.9rem;
-        font-weight: 700;
-      }
-      .collapse-icon { transition: transform 0.25s ease; }
-      .collapsed .collapse-icon { transform: rotate(-90deg); }
-      .collapsed .card-content { display: none !important; }
-
-      .tech-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 0.5rem;
-      }
-      .tech-card {
-        padding: 0.55rem 0.65rem;
-        background: var(--muted);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-sm);
-        display: grid;
-        gap: 0.2rem;
-      }
-      .tech-label { font-size: 0.68rem; color: var(--text-dim); line-height: 1.2; }
-      .tech-val { font-size: 0.95rem; font-weight: 600; color: var(--text); line-height: 1.3; }
-      .tech-val.ok   { color: var(--ok); }
-      .tech-val.warn { color: var(--warn); }
-      .tech-val.err  { color: var(--err); }
-
-      /* Health module row cards */
-      .health-module-card {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        padding: 0.45rem 0.65rem;
-        background: var(--muted);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-sm);
-        font-size: 0.82rem;
-      }
-      .health-module-card .health-module-name { font-weight: 600; }
-      .health-module-card .health-module-detail { color: var(--text-dim); font-size: 0.72rem; }
-
-      /* ── BOTTOM NAV ──────────────────────────── */
-      .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 200; display: flex; justify-content: space-around; align-items: stretch; background: var(--glass-strong); border-top: 1px solid var(--border); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); padding-bottom: env(safe-area-inset-bottom); }
-      .bottom-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; padding: 0.55rem 0.25rem; font-size: 0.62rem; color: var(--text-dim); text-decoration: none; }
-      .bottom-nav-item.active { color: var(--accent); }
-      .bottom-nav-item svg { width: 18px; height: 18px; }
-
-      @media (max-width: 1023px) {
-        body { padding-bottom: 96px; padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
-        header.hero.top-bar { border-radius: 0; margin: -1rem -1rem 0; width: calc(100% + 2rem); }
-      }
-      @media (min-width: 1024px) {
-        main.container { max-width: 98% !important; width: 98% !important; margin: 1rem auto !important; }
-        header.hero.top-bar { position: relative; border-radius: var(--radius); }
-        .top-bar-nav { display: flex; }
-        .bottom-nav { display: none; }
-        /* 2-column layout on desktop */
-        .info-grid { grid-template-columns: 1fr 1fr; }
-        .info-card-full { grid-column: 1 / -1; }
-        .summary-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-        .tech-grid { grid-template-columns: repeat(3, 1fr); }
-      }
-    </style>
-  </head>
-  <body>
-    <main class="container" style="margin-top: 1rem; flex: 1; display: flex; flex-direction: column; gap: 1rem;">
-      <header class="hero top-bar">
-        <div class="top-bar-brand">
-          <span class="brand-word">LISA</span><span class="brand-pro">PRO</span>
-        </div>
-        <span class="top-bar-title">System-Info</span>
-        <nav class="top-bar-nav">
-          <a href="/">Dashboard</a>
-          <a href="/info" class="active">Info</a>
-          <a href="/settings">Einstellungen</a>
-          <a href="/update">Update</a>
-        </nav>
-      </header>
-
-      <div class="info-grid">
-
-        <!-- Überblick -->
-        <article class="info-card-full" style="margin:0">
-          <header class="card-header" onclick="toggleCard(this)">
-            <div class="card-header-left">
-              <svg style="width:16px;height:16px;color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
-              <h3>Überblick</h3>
-            </div>
-            <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
-          </header>
-          <div class="card-content" style="padding:0.75rem;">
-            <div class="summary-grid">
-              <div class="summary-card">
-                <div class="summary-label">Grow</div>
-                <div class="summary-value" id="sumGrow">-</div>
-              </div>
-              <div class="summary-card">
-                <div class="summary-label">Phase</div>
-                <div class="summary-value" id="sumPhase">-</div>
-              </div>
-              <div class="summary-card">
-                <div class="summary-label">Fortschritt</div>
-                <div class="summary-value mono" id="sumGrowProgress">-</div>
-              </div>
-              <div class="summary-card">
-                <div class="summary-label">Sorte</div>
-                <div class="summary-value" id="sumSeed">-</div>
-              </div>
-              <div class="summary-card">
-                <div class="summary-label">Trocknung</div>
-                <div class="summary-value" id="sumDrying">-</div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        <!-- Klima -->
-        <article style="margin:0">
-          <header class="card-header" onclick="toggleCard(this)">
-            <div class="card-header-left">
-              <svg style="width:16px;height:16px;color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>
-              <h3>Klima</h3>
-            </div>
-            <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
-          </header>
-          <div class="card-content" style="padding:0.75rem; display:grid; gap:0.5rem;">
-            <div class="tech-grid">
-              <div class="tech-card">
-                <div class="tech-label">Temperatur innen</div>
-                <div class="tech-val mono" id="valTIn">- °C</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Luftfeuchte innen</div>
-                <div class="tech-val mono" id="valHIn">- %</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">VPD am Blatt</div>
-                <div class="tech-val mono"><span id="valVpd">-</span> kPa</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Temperatur außen</div>
-                <div class="tech-val mono" id="valTOut">- °C</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Luftfeuchte außen</div>
-                <div class="tech-val mono" id="valHOut">- %</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">VPD der Luft</div>
-                <div class="tech-val mono"><span id="valVpdAir">-</span> kPa</div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        <!-- Licht & Lüftung -->
-        <article style="margin:0">
-          <header class="card-header" onclick="toggleCard(this)">
-            <div class="card-header-left">
-              <svg style="width:16px;height:16px;color:#fb923c" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-              <h3>Licht &amp; Lüftung</h3>
-            </div>
-            <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
-          </header>
-          <div class="card-content" style="padding:0.75rem; display:grid; gap:0.5rem;">
-            <div class="tech-grid">
-              <div class="tech-card">
-                <div class="tech-label">LED</div>
-                <div class="tech-val mono" id="valLed">- %</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Abluft 1</div>
-                <div class="tech-val mono" id="valFan1">-</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Abluft 2</div>
-                <div class="tech-val mono" id="valFan2">-</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Umluft</div>
-                <div class="tech-val mono" id="valFan3">-</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Pumpe</div>
-                <div class="tech-val mono" id="valPump">-</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Vernebler</div>
-                <div class="tech-val" id="valNeb">-</div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        <!-- Pflanze & Abstand -->
-        <article style="margin:0">
-          <header class="card-header" onclick="toggleCard(this)">
-            <div class="card-header-left">
-              <svg style="width:16px;height:16px;color:#10b981" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 20h10"/><path d="M10 20c5.5-2.5 8-6.4 8-10"/><path d="M14 20c-5.5-2.5-8-6.4-8-10"/><path d="M12 20V4"/></svg>
-              <h3>Pflanze &amp; Abstand</h3>
-            </div>
-            <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
-          </header>
-          <div class="card-content" style="padding:0.75rem; display:grid; gap:0.5rem;">
-            <div class="tech-grid">
-              <div class="tech-card">
-                <div class="tech-label">Pflanzenhöhe</div>
-                <div class="tech-val mono" id="valPlantHeight">- mm</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">LED-Abstand</div>
-                <div class="tech-val mono" id="valLedDist">- mm</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Gehäuse-Höhe</div>
-                <div class="tech-val mono" id="valCabinet">- cm</div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        <!-- Netzwerk & System -->
-        <article style="margin:0">
-          <header class="card-header" onclick="toggleCard(this)">
-            <div class="card-header-left">
-              <svg style="width:16px;height:16px;color:#9ca3af" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/></svg>
-              <h3>Netzwerk &amp; System</h3>
-            </div>
-            <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
-          </header>
-          <div class="card-content" style="padding:0.75rem; display:grid; gap:0.5rem;">
-            <div class="tech-grid">
-              <div class="tech-card">
-                <div class="tech-label">IP-Adresse</div>
-                <div class="tech-val mono" id="valIp">-</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">WLAN</div>
-                <div class="tech-val mono" id="valSsid">-</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Signalstärke</div>
-                <div class="tech-val mono" id="valRssi">- dBm</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Tür</div>
-                <div class="tech-val" id="valDoor">-</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Firmware</div>
-                <div class="tech-val mono" id="valFw">-</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Laufzeit</div>
-                <div class="tech-val mono" id="valUptime">-</div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        <!-- Hardware-Diagnose (nur bei Fehler sichtbar) -->
-        <article id="healthSection" class="info-card-full" style="margin:0; display:none;">
-          <header class="card-header" onclick="toggleCard(this)">
-            <div class="card-header-left">
-              <svg style="width:16px;height:16px;color:var(--err)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
-              <h3>Hardware-Diagnose</h3>
-            </div>
-            <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
-          </header>
-          <div class="card-content" style="padding: 0.75rem; display: grid; gap: 0.5rem;">
-            <p style="margin:0; color:var(--text-dim); font-size:0.82rem;">Nur auffällige Komponenten werden angezeigt. Details helfen bei Support und Fehlersuche.</p>
-            <div id="healthList" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.4rem;"></div>
-          </div>
-        </article>
-
-        <!-- Erweiterte Diagnose -->
-        <article class="info-card-full collapsed" style="margin:0">
-          <header class="card-header" onclick="toggleCard(this)">
-            <div class="card-header-left">
-              <svg style="width:16px;height:16px;color:#9ca3af" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/><path d="M15 2v2"/><path d="M9 2v2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M15 20v2"/><path d="M9 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/></svg>
-              <h3>Erweiterte Diagnose</h3>
-            </div>
-            <span class="collapse-icon"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
-          </header>
-          <div class="card-content" style="padding:0.75rem; display:grid; gap:0.5rem;">
-            <div class="tech-grid">
-              <div class="tech-card">
-                <div class="tech-label">Blatt-Offset</div>
-                <div class="tech-val mono"><span id="valLeafOffset">-</span> °C</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Taupunkt</div>
-                <div class="tech-val mono"><span id="valDew">-</span> °C</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Abstandssensor Rohwert</div>
-                <div class="tech-val mono" id="valTof">- mm</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Abstandssensor Offset</div>
-                <div class="tech-val mono" id="valTofOff">- mm</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Motor Position</div>
-                <div class="tech-val mono" id="valStepPos">- mm</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Max. Fahrweg</div>
-                <div class="tech-val mono" id="valStepMax">- mm</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Motor Status</div>
-                <div class="tech-val" id="valStepStatus">-</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Vernebler Status</div>
-                <div class="tech-val mono" id="valNebState">-</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Chip-Temperatur</div>
-                <div class="tech-val mono" id="valEspTemp">- °C</div>
-              </div>
-              <div class="tech-card">
-                <div class="tech-label">Build Datum</div>
-                <div class="tech-val mono" id="valBuild">-</div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-      </div><!-- /info-grid -->
-
-      <footer class="site" style="margin-top: auto; margin-bottom: 1rem;">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
-          <div>
-            <small style="display:block">&copy; 2026 Martin Teske – Alle Rechte vorbehalten.</small>
-            <small style="display:block">
-              <strong>LuminaGrowX</strong> ist eine kostenlose Software von
-              <a href="https://martinteske-blog.de" target="_blank">MartinTeske-Blog.de</a>,
-              entwickelt für die <strong>LisaPro Growbox</strong>.
-            </small>
-          </div>
-          <div style="text-align: right;">
-            <small style="display:block"><a href="#" onclick="event.preventDefault(); $('dlgLegal').showModal();">Lizenzen & Rechtliches</a></small>
-            <small style="display:block"><span id="apInfo" class="mono"></span></small>
-          </div>
-        </div>
-      </footer>
-    </main>
-
-    <!-- Modal: Lizenzen & Rechtliches -->
-    <dialog id="dlgLegal">
-      <article style="max-width: 600px;">
-        <header>
-          <h3>Lizenzen & Rechtliches</h3>
-        </header>
-        <div style="max-height: 60vh; overflow-y: auto; padding: 1rem; font-size: 0.85rem;">
-          <section style="margin-bottom: 1.5rem;">
-            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">1. Software-Lizenz (LuminaGrowX)</h4>
-            <p>
-              Diese Software ist geistiges Eigentum von <strong>Martin Teske</strong>. Dem Nutzer wird ein nicht-exklusives Recht eingeräumt, die Software ausschließlich für den Betrieb der <strong>LisaPro Growbox</strong> im privaten Rahmen zu nutzen.
-            </p>
-            <p>
-              <strong>Wichtiger Hinweis:</strong> Die Software ist proprietär (Closed Source). Eine Offenlegung, Herausgabe oder Einsichtnahme in den Quellcode ist ausgeschlossen und erfolgt ausdrücklich auch nicht auf Anfrage. Jegliche Dekompilierung, Modifikation oder gewerbliche Weiterverbreitung ist untersagt.
-            </p>
-          </section>
-
-          <section style="margin-bottom: 1.5rem;">
-            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">2. Hinweis zum Produkt</h4>
-            <p>
-              Bei der Growbox "LisaPro" handelt es sich um einen technischen Bausatz. Die LisaPro Growbox ist ein Produkt von <strong>MutualGarden.de</strong>. Da der Zusammenbau, die Verkabelung und die Inbetriebnahme durch den Kunden (Endnutzer) erfolgt, liegt die Verantwortung für die elektrische Sicherheit und die bauliche Integrität vollständig beim ausführenden Nutzer.
-            </p>
-          </section>
-
-          <section style="margin-bottom: 1.5rem;">
-            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">3. Haftungsausschluss</h4>
-            <div style="background: rgba(0,0,0,0.2); padding: 0.75rem; border-radius: 12px; border-left: 3px solid var(--accent);">
-              <strong>WICHTIG:</strong> Die Nutzung dieser Software erfolgt auf eigene Gefahr ("as is"). Der Software-Entwickler (Martin Teske) sowie der Kooperationspartner (MutualGarden) übernehmen keinerlei Haftung für:
-              <ul style="margin-top: 0.5rem; margin-bottom: 0;">
-                <li>Schäden durch unsachgemäßen Zusammenbau des Bausatzes.</li>
-                <li>Sach- oder Folgeschäden (z. B. Brände, Wasserschäden, elektrische Defekte), die durch Fehlfunktionen der Hardware resultieren könnten.</li>
-                <li>Ernteausfälle oder das Absterben von Pflanzen.</li>
-              </ul>
-            </div>
-          </section>
-
-          <section style="margin-bottom: 1.5rem;">
-            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">4. Urheberrecht & Marken</h4>
-            <p>
-              Das Urheberrecht an der Steuerungs-Software liegt bei Martin Teske. Sämtliche Rechte am Gehäuse-Design sowie der Marke "LisaPro" liegen exklusiv bei <a href="https://mutualgarden.de" target="_blank">MutualGarden.de</a>.
-            </p>
-          </section>
-
-          <section>
-            <h4 style="font-size: 0.9rem; color: var(--accent); margin-bottom: 0.5rem; text-transform: uppercase;">Kontakt</h4>
-            <p>
-              Bei Fragen zur Software nutzen Sie bitte das Kontaktformular unter:<br>
-              <a href="https://martinteske-blog.de/kontakt/" target="_blank">martinteske-blog.de/kontakt/</a>
-            </p>
-          </section>
-        </div>
-        <footer style="display:flex; justify-content:flex-end; padding: .75rem 1rem;">
-          <button onclick="$('dlgLegal').close()">Schließen</button>
-        </footer>
-      </article>
-    </dialog>
-
-    <!-- Bottom Navigation (mobile only) -->
-    <nav class="bottom-nav">
-      <a href="/" class="bottom-nav-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-        <span>Dashboard</span>
-      </a>
-      <a href="/info" class="bottom-nav-item active">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
-        <span>Info</span>
-      </a>
-      <a href="/settings" class="bottom-nav-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-        <span>Einstellungen</span>
-      </a>
-      <a href="/update" class="bottom-nav-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        <span>Update</span>
-      </a>
-    </nav>
-
-    <script>
-      const $ = (id) => document.getElementById(id);
-
-      function toggleCard(headerEl) {
-        headerEl.closest('article').classList.toggle('collapsed');
-      }
-
-      function formatUptime(sec) {
-        if (sec == null || isNaN(sec)) return "-";
-        sec = Math.floor(+sec);
-        const d = Math.floor(sec / 86400); sec -= d*86400;
-        const h = Math.floor(sec / 3600);  sec -= h*3600;
-        const m = Math.floor(sec / 60);    const s = sec - m*60;
-        if (d > 0) return `${d}d ${h}h ${m}m`;
-        if (h > 0) return `${h}h ${m}m ${s}s`;
-        return `${m}m ${s}s`;
-      }
-
-      function setSummary(id, text, state, mono) {
-        const el = $(id);
-        if (!el) return;
-        el.textContent = text;
-        el.className = "summary-value" + (mono ? " mono" : "") + (state ? " " + state : "");
-      }
-
-      function updateUI(s) {
-        const grow = s.grow || {};
-        const drying = s.drying || {};
-        const growTotal = grow.total_days || 0;
-        const growDay = grow.day || 0;
-        setSummary("sumGrow", grow.started ? `Tag ${growDay}` : "Nicht aktiv", grow.started ? "ok" : "");
-        setSummary("sumPhase", grow.started ? (grow.phase || "-") : "-", grow.started ? "" : "");
-        setSummary("sumGrowProgress", grow.started && growTotal ? `${growDay}/${growTotal} Tage` : "-", "", true);
-        setSummary("sumSeed", grow.started && s.seed ? s.seed : "-", "");
-        setSummary("sumDrying",
-          drying.active ? `Tag ${drying.day || 0}/${drying.target_days || 10} · ${drying.stage_text || "-"}` : "Nicht aktiv",
-          drying.active ? (drying.ready ? "ok" : "warn") : "");
-
-        $("valTIn").textContent = (s.temp_c != null ? s.temp_c.toFixed(1) : "-") + " °C";
-        $("valHIn").textContent = (s.humi_rh != null ? s.humi_rh.toFixed(1) : "-") + " %";
-        $("valTOut").textContent = (s.temp_out_c != null ? s.temp_out_c.toFixed(1) : "-") + " °C";
-        $("valHOut").textContent = (s.humi_out_rh != null ? s.humi_out_rh.toFixed(1) : "-") + " %";
-        $("valVpd").textContent = (s.vpd_kpa != null ? s.vpd_kpa.toFixed(2) : "-");
-        $("valVpdAir").textContent = (s.vpd_air_kpa != null ? s.vpd_air_kpa.toFixed(2) : "-");
-        $("valLeafOffset").textContent = (s.vpd_leaf_offset_c != null ? (s.vpd_leaf_offset_c >= 0 ? "+" : "") + s.vpd_leaf_offset_c.toFixed(2) : "-");
-        $("valDew").textContent = (s.dew_c != null ? s.dew_c.toFixed(1) : "-");
-
-        $("valLed").textContent = (s.light_pct != null ? s.light_pct.toFixed(1) : "0.0") + " % (" + (s.light_on ? "AN" : "AUS") + ")";
-
-        $("valFan1").textContent = (s.fan_pct || 0).toFixed(0) + " % (" + (s.fan_rpm || 0) + " RPM)";
-        $("valFan2").textContent = (s.fan2_pct || 0).toFixed(0) + " % (" + (s.fan2_rpm || 0) + " RPM)";
-        $("valFan3").textContent = (s.fan3_pct || 0).toFixed(0) + " %" + (s.fan3_rpm != null ? " (" + s.fan3_rpm + " RPM)" : "");
-
-        $("valDoor").textContent = s.door_open ? "OFFEN" : "Geschlossen";
-        $("valDoor").className = "tech-val " + (s.door_open ? "warn" : "ok");
-        $("valPump").textContent = s.pump_on ? "AN" : "AUS";
-        $("valPump").className = "tech-val " + (s.pump_on ? "ok" : "");
-
-        if (typeof s.nebulizer_on !== 'undefined') {
-          $("valNeb").textContent = s.nebulizer_on ? "AN" : "AUS";
-          $("valNeb").className = "tech-val " + (s.nebulizer_on ? "ok" : "");
-          const stateNames = ["Bereit", "Wartet...", "Aktiv", "Abkühlt"];
-          let stateText = stateNames[s.nebulizer_state] || "-";
-          if (s.nebulizer_state === 1 && s.nebulizer_wait_remain_s > 0)
-            stateText += " (" + s.nebulizer_wait_remain_s + "s)";
-          if (s.nebulizer_state === 3 && s.nebulizer_cool_remain_s > 0)
-            stateText += " (" + s.nebulizer_cool_remain_s + "s)";
-          $("valNebState").textContent = stateText;
-        }
-
-        $("valIp").textContent = s.ip || "-";
-        $("valSsid").textContent = s.ssid || (s.wifi_connected ? "Verbunden" : (s.ap && s.ap.ssid ? "AP-Modus" : "Nicht verbunden"));
-        $("valSsid").className = "tech-val mono " + (s.wifi_connected ? "ok" : (s.ap && s.ap.ssid ? "warn" : "err"));
-        $("valRssi").textContent = (s.rssi != null && s.rssi > -127 ? s.rssi : "-") + " dBm";
-        $("valRssi").className = "tech-val mono " + (s.wifi_connected ? "ok" : (s.ap && s.ap.ssid ? "warn" : "err"));
-        $("valUptime").textContent = formatUptime(s.uptime_s || s.uptime);
-        $("valEspTemp").textContent = (s.esp_temp != null ? s.esp_temp.toFixed(1) : "-") + " °C";
-        $("valFw").textContent = s.fw || "-";
-        $("valBuild").textContent = s.build || "-";
-
-        if (s.led_dist_mm != null) $("valLedDist").textContent = s.led_dist_mm + " mm";
-        $("valPlantHeight").textContent = (s.plant_height_mm != null) ? s.plant_height_mm + " mm" : "- mm";
-        if (s.tof_mm != null) $("valTof").textContent = s.tof_mm + " mm";
-        if (s.tof_offset != null) $("valTofOff").textContent = s.tof_offset + " mm";
-        if (s.cabinet_height != null) $("valCabinet").textContent = s.cabinet_height + " cm";
-        if (s.ap && s.ap.ssid && s.ap.ip) { $("apInfo").textContent = "AP: " + s.ap.ssid + " @ " + s.ap.ip; }
-
-        if (s.stepper) {
-          $("valStepPos").textContent = s.stepper.pos_mm != null ? s.stepper.pos_mm.toFixed(1) + " mm" : "-";
-          $("valStepMax").textContent = s.stepper.max_travel_mm != null ? s.stepper.max_travel_mm.toFixed(1) + " mm" : "-";
-          let st = "Bereit", stClass = "ok";
-          if (s.stepper.homing) { st = "Homing..."; stClass = "warn"; }
-          else if (s.stepper.moving) { st = "Fährt..."; stClass = "warn"; }
-          if (!s.stepper.uart_ok) { st += " (Kommunikationsfehler)"; stClass = "err"; }
-          $("valStepStatus").textContent = st;
-          $("valStepStatus").className = "tech-val " + stClass;
-        }
-
-        if (s.health && s.health.modules) {
-          const m = s.health.modules;
-          const list = $("healthList");
-          list.innerHTML = "";
-          const names = {
-            sht_in: ["Innen-Sensor", "Temperatur und Luftfeuchte"],
-            sht_out: ["Außen-Sensor", "Temperatur und Luftfeuchte"],
-            dac: ["LED-Steuerung", "Dimmung / Treiber"],
-            fan: ["Lüfter-Steuerung", "Abluft und Umluft"],
-            rtc: ["Echtzeituhr", "Datum und Uhrzeit"],
-            tof: ["Abstandssensor", "LED-Abstand / Pflanzenhöhe"],
-            i2c0: ["Interner Datenbus 1", "Sensor-Kommunikation"],
-            i2c1: ["Interner Datenbus 2", "Sensor-Kommunikation"],
-            fs: ["Dateisystem", "Weboberfläche und Logs"]
-          };
-          let errorCount = 0;
-          Object.keys(m).forEach(key => {
-            const ok = m[key];
-            if (ok !== false) return;
-            errorCount++;
-            const label = names[key] || [key, "Komponente"];
-            const div = document.createElement("div");
-            div.className = "health-module-card";
-            div.innerHTML = `<span class="dot err"></span><span><span class="health-module-name">${label[0]}</span><br><span class="health-module-detail">${label[1]}</span></span>`;
-            list.appendChild(div);
-          });
-          $("healthSection").style.display = errorCount > 0 ? "block" : "none";
-        } else {
-          $("healthSection").style.display = "none";
-        }
-      }
-
-      async function refresh() {
-        try {
-          const r = await fetch("/api/status");
-          if (r.ok) updateUI(await r.json());
-        } catch(e) {}
-      }
-
-      setInterval(refresh, 2000);
-      refresh();
-    </script>
-  </body>
+    };
+  };
+})();
+</script>
+</body>
 </html>
