@@ -12,7 +12,7 @@ Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
 ### Fehlerbehebungen
 *   **Leaf-VPD nachts zu niedrig:** Der Höhen-Gradient im Blatt-Offset (`ΔH × 0.03`) wird jetzt mit der LED-Leistung skaliert (`ΔH × 0.03 × P_led`). Die Schichtung in der Box entsteht durch die LED-Abwärme; bei LED aus ist die Luft homogen. Bisher wurde der Leaf-VPD nachts um ca. 0,1 kPa zu niedrig ausgewiesen, wodurch die Abluft unnötig hochregelte.
-*   **Updates:** Nach einem fehlgeschlagenen Online-Update blieb die Regelung bis zum Neustart pausiert, und ein abgebrochener Datei-Upload blockierte weitere Updates. Beides ist behoben.
+*   **Updates:** Nach einem fehlgeschlagenen Online-Update blieb die Regelung bis zum Neustart pausiert, und ein abgebrochener Datei-Upload blockierte weitere Updates. Beides ist behoben. Online-Updates kommen jetzt ohne Zugangsschlüssel direkt aus dem öffentlichen GitHub-Repository, und ältere Versionen werden nicht mehr als Update angeboten.
 *   **Uhrzeit:** Das Setzen der Uhrzeit im Inbetriebnahme-Assistenten schlug fehl, und eine manuell gesetzte Uhrzeit wirkte erst nach einem Neustart.
 *   **WLAN:** Ein leeres Passwortfeld löschte das gespeicherte WLAN-Passwort.
 *   **Live-Anzeige:** Nach einem Verbindungsabbruch verbindet sich die Oberfläche jetzt automatisch neu.

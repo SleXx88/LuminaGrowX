@@ -10,7 +10,6 @@
 #include "../../include/version.h"
 #include "../../include/lumina_config.h"
 #include "../../include/setup_flag.h"
-#include "../../include/secrets.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "gp8211_ctrl.h"
@@ -176,11 +175,24 @@ static const char* NVS_SILENT = "cfg_silent";
 static const char* NVS_DOOR_ACT = "cfg_door_act";
 static const char* NVS_NEB      = "cfg_neb";
 
-// GitHub Releases (latest) defaults – fest im Code hinterlegt
+// GitHub Releases (latest) defaults – fest im Code hinterlegt.
+// Das Repo ist öffentlich: Abfrage und Download laufen ohne Zugangsschlüssel. Niemals einen
+// Schlüssel einkompilieren – er wäre aus den veröffentlichten Firmware-Dateien auslesbar.
 static const char* GH_OWNER = "SleXx88";
 static const char* GH_REPO  = "LuminaGrowX";
 static const char* GH_ASSET = "LuminaGrowX_Update.tar";
 static const char* UPDATE_MANIFEST_URL = ""; // leer -> aus NVS lesen
+
+// true, wenn "latest" (z.B. "V1.3.5") neuer als die laufende Firmware ist. Ein älteres
+// Release (Testgerät mit noch unveröffentlichter Version) zählt nicht als Update.
+static bool isNewerThanFw_(const String& latest) {
+  int l[3] = {0, 0, 0}, c[3] = {0, 0, 0};
+  const bool okL = sscanf(latest.c_str(), "%*[vV]%d.%d.%d", &l[0], &l[1], &l[2]) >= 2;
+  const bool okC = sscanf(FW_VERSION, "%*[vV]%d.%d.%d", &c[0], &c[1], &c[2]) >= 2;
+  if (!okL || !okC) return latest.length() && !latest.equalsIgnoreCase(FW_VERSION); // unbekanntes Format
+  for (int i = 0; i < 3; ++i) if (l[i] != c[i]) return l[i] > c[i];
+  return false;
+}
 
 WebCtrl::WebCtrl() : targetDacPct_(0.0f), currentDacPct_(0.0f), lastDacFadeMs_(0), latestKnownTag_(FW_VERSION), setupLedAutoOn_(false) {}
 
@@ -2986,11 +2998,12 @@ void WebCtrl::registerUpdateRoutes_() {
       resp["latest"] = latestTag;
       resp["tar_url"] = ghUrl;
       resp["changelog"] = changelog;
-      { String a = latestTag; String b = FW_VERSION; a.toLowerCase(); b.toLowerCase(); resp["hasUpdate"] = (a.length() && a != b); }
+      const bool newer = isNewerThanFw_(latestTag);
+      resp["hasUpdate"] = newer;
 
       // Globalen Status für UI und MQTT aktualisieren
-      this->latestKnownTag_ = latestTag;
-      this->latestKnownHasUpdate_ = resp["hasUpdate"];
+      this->latestKnownTag_ = newer ? latestTag : String(FW_VERSION);
+      this->latestKnownHasUpdate_ = newer;
       this->lastUpdateCheckMs_ = millis();
       this->firstUpdateCheckDone_ = true;
       
@@ -3009,11 +3022,12 @@ void WebCtrl::registerUpdateRoutes_() {
         String tar = String((const char*)man["tar_url"]);
         resp["latest"] = latest;
         resp["tar_url"] = tar;
-        { String a = latest; String b = FW_VERSION; a.toLowerCase(); b.toLowerCase(); resp["hasUpdate"] = (a.length() && a != b); }
+        const bool newer = isNewerThanFw_(latest);
+        resp["hasUpdate"] = newer;
 
         // Globalen Status für UI und MQTT aktualisieren
-        this->latestKnownTag_ = latest;
-        this->latestKnownHasUpdate_ = resp["hasUpdate"];
+        this->latestKnownTag_ = newer ? latest : String(FW_VERSION);
+        this->latestKnownHasUpdate_ = newer;
         this->lastUpdateCheckMs_ = millis();
         this->firstUpdateCheckDone_ = true;
       }
@@ -3239,8 +3253,8 @@ void WebCtrl::updateCheckTaskRun_() {
     }
   }
   if (ok) {
-    latestKnownTag_ = latestTag;
-    latestKnownHasUpdate_ = (latestTag.length() && latestTag != String(FW_VERSION));
+    latestKnownHasUpdate_ = isNewerThanFw_(latestTag);
+    latestKnownTag_ = latestKnownHasUpdate_ ? latestTag : String(FW_VERSION);
     Serial.printf("[WEB] Update check: Latest=%s, HasUpdate=%s\n", latestTag.c_str(), latestKnownHasUpdate_?"YES":"NO");
   } else {
     Serial.println("[WEB] Update check FAILED (Network or GitHub API issue)");
@@ -3288,17 +3302,8 @@ bool WebCtrl::downloadToFile_(const String& url, const char* path) {
   for (int hop = 0; hop < 5; ++hop) {
     if (!http.begin(client, current)) { updateErr_ = "http begin failed"; return false; }
     
-    // Auth und Accept nur mitschicken, wenn wir auf GitHub-Domain sind
-    if (current.indexOf("github.com") >= 0) {
-      if (strlen(lumina::secrets::GITHUB_TOKEN) > 10) {
-        http.addHeader("Authorization", "Bearer " + String(lumina::secrets::GITHUB_TOKEN));
-      }
-      // Für API-Asset-Downloads ist dieser Header zwingend für private Repos
-      if (current.indexOf("api.github.com") >= 0) {
-        http.addHeader("Accept", "application/octet-stream");
-      }
-    }
-    
+    // API-Asset-URLs (z.B. aus einem Manifest) liefern nur mit diesem Header die Datei statt JSON
+    if (current.indexOf("api.github.com") >= 0) http.addHeader("Accept", "application/octet-stream");
     http.setUserAgent("LuminaGrowX");
     int code = http.GET();
     // Redirects (301/302/303/307/308)
@@ -3506,13 +3511,8 @@ bool WebCtrl::ghLatestTarUrl_(String& outUrl, String& outLatestTag, String& outC
   HTTPClient http;
   String api = String("https://api.github.com/repos/") + owner + "/" + repo + "/releases/latest";
   if (!http.begin(client, api)) return false;
-  
-  // Auth für private Repos
-  if (strlen(lumina::secrets::GITHUB_TOKEN) > 10) {
-    http.addHeader("Authorization", "Bearer " + String(lumina::secrets::GITHUB_TOKEN));
-  }
-  
-  http.addHeader("User-Agent", "LuminaGrowX");
+  // Ohne Anmeldung erlaubt GitHub 60 API-Abfragen pro Stunde und IP (Prüfung läuft alle 6 h)
+  http.setUserAgent("LuminaGrowX");
   int code = http.GET();
   if (code == 200) {
     JsonDocument doc;
@@ -3526,12 +3526,12 @@ bool WebCtrl::ghLatestTarUrl_(String& outUrl, String& outLatestTag, String& outC
       for (JsonVariant v : assets) {
         String name = String((const char*)v["name"]);
         if (name == asset) {
-          outUrl = String((const char*)v["url"]); // Dies ist die API-URL (api.github.com/repos/.../assets/...)
+          outUrl = String((const char*)v["browser_download_url"]); // direkter Download, zählt nicht zum API-Limit
           break;
         }
       }
-      
-      // Fallback auf die statische URL, falls Asset nicht gefunden wurde (für öffentliche Repos oft ausreichend)
+
+      // Fallback auf die statische URL, falls Asset nicht gefunden wurde
       if (outUrl.length() == 0) {
         outUrl = String("https://github.com/") + owner + "/" + repo + "/releases/latest/download/" + asset;
       }

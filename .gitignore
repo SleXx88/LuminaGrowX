@@ -12,7 +12,7 @@ logging/
 # Ignore build files
 .BackUp*
 
-# Secrets
+# Secrets (wird nicht mehr verwendet, Eintrag schuetzt alte lokale Kopien vor dem Commit)
 include/secrets.h
 
 # Ignore duplicate assets in data folder

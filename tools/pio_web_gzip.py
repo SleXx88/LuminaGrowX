@@ -33,12 +33,20 @@ def _prepare_fs_data():
     os.makedirs(dst, exist_ok=True)
     raw_total = 0
     out_total = 0
+    # Versionshinweise immer aus dem Projektordner: data/CHANGELOG.md ist nur eine nicht
+    # eingecheckte Kopie, die veraltet sein oder (frischer Klon) fehlen kann.
+    changelog = os.path.join(env.subst("$PROJECT_DIR"), "CHANGELOG.md")  # noqa: F821
+    has_changelog = os.path.isfile(changelog)
     for root, _dirs, files in os.walk(src):
         rel_root = os.path.relpath(root, src)
         out_root = os.path.join(dst, rel_root) if rel_root != "." else dst
         os.makedirs(out_root, exist_ok=True)
+        if rel_root == "." and has_changelog and "CHANGELOG.md" not in files:
+            files.append("CHANGELOG.md")
         for name in files:
             s = os.path.join(root, name)
+            if rel_root == "." and has_changelog and name == "CHANGELOG.md":
+                s = changelog
             raw = os.path.getsize(s)
             raw_total += raw
             if name.lower().endswith(GZ_EXT):

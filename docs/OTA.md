@@ -18,7 +18,15 @@ cp path/to/custom.css www/
 tar -cvf package-V0.6.tar firmware.bin www/
 ```
 
-Manifest für Remote-Updates (z. B. GitHub Pages/raw):
+## Online-Update (GitHub-Release)
+
+Die Box fragt nach dem Start und danach alle 6 Stunden das neueste Release von `SleXx88/LuminaGrowX` ab und lädt bei einem Update die Datei `LuminaGrowX_Update.tar` direkt aus dem Release.
+
+- Das Repository ist öffentlich, ein Zugangsschlüssel ist nicht nötig. GitHub erlaubt ohne Anmeldung 60 API-Abfragen pro Stunde und IP-Adresse.
+- Angeboten werden nur Versionen, die neuer als die laufende Firmware sind (`Vx.y.z`).
+- Veröffentlicht wird mit `publish_release.bat`.
+
+Alternative, falls GitHub nicht erreichbar ist: ein Manifest auf einem eigenen Server:
 
 ```json
 {
@@ -27,10 +35,10 @@ Manifest für Remote-Updates (z. B. GitHub Pages/raw):
 }
 ```
 
-Die Manifest-URL kann über die Seite `/update` gesetzt werden und wird in `/cfg/update.json` gespeichert.
+Die Manifest-URL wird per `POST /api/update/config` (`manifest_url`) gesetzt und im NVS gespeichert.
 
-Web-UI
+## Web-UI
 
-- `/update` zeigt die aktuelle Version, erlaubt das Prüfen des Manifests, Remote-Update und manuelles Hochladen einer `.tar` Datei.
+- `/update` zeigt die aktuelle Version, prüft auf neue Releases, startet das Online-Update und erlaubt das manuelle Hochladen einer `.tar` Datei.
 - Bei Firmware-Update startet das Gerät automatisch neu. Nur Web-Assets ändern keinen Neustart erzwingen.
 
