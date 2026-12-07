@@ -15,5 +15,9 @@ logging/
 # Secrets (wird nicht mehr verwendet, Eintrag schuetzt alte lokale Kopien vor dem Commit)
 include/secrets.h
 
+# Persoenliche Claude-Code-Einstellungen dieses Rechners
+.claude/settings.local.json
+CLAUDE.local.md
+
 # Ignore duplicate assets in data folder
 data/CHANGELOG.md

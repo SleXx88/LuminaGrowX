@@ -1,34 +1,51 @@
-# LuminaGrowX – Hinweise für Claude Code
+# LuminaGrowX – Projektwissen für Claude Code
 
-Projektüberblick, Architektur und UI-Regeln: @GEMINI.md
+Firmware und Weboberfläche für eine automatische Growbox (LisaPro): ESP32-S3 (16 MB Flash, 8 MB PSRAM), PlatformIO mit Arduino-Framework. Regelt VPD, Licht, LED-Abstand und Abluft je Wachstumsphase und kann nach der Ernte trocknen.
 
 Antworten, Code-Kommentare und UI-Texte auf Deutsch.
 
-## Einrichtung auf einem neuen Rechner (ohne VS Code)
-1. Git, Python 3 und für Releases die GitHub CLI (`gh auth login`) installieren.
-2. PlatformIO Core über das offizielle Installationsskript einrichten:
-   `curl -fsSL -o get-platformio.py https://raw.githubusercontent.com/platformio/platformio-core-installer/master/get-platformio.py` und `python get-platformio.py`.
-   Es legt `pio` unter `~/.platformio/penv/Scripts/pio.exe` (Windows) bzw. `~/.platformio/penv/bin/pio` ab. `tools/make_factory_bin.ps1` erwartet genau diesen Windows-Pfad.
-3. `pio run` lädt Plattform, Toolchain und Bibliotheken beim ersten Mal selbst. Weitere lokale Dateien sind nicht nötig (`include/secrets.h` wird nicht mehr verwendet).
-
 ## Befehle
+Einrichtung eines neuen Rechners: `README.md`, Abschnitt „Entwicklung“. Ist `pio` nicht im PATH, liegt es unter `~/.platformio/penv/Scripts/pio.exe` (Windows) bzw. `~/.platformio/penv/bin/pio`.
+
 | Zweck | Befehl |
 |---|---|
 | Firmware bauen | `pio run` |
-| Dateisystem-Image bauen (gzip über `tools/pio_web_gzip.py`) | `pio run -t buildfs` |
+| Dateisystem-Image bauen | `pio run -t buildfs` |
 | Flashen per USB – immer beides | `pio run -t upload` und `pio run -t uploadfs` |
 | Serieller Monitor | `pio device monitor` |
-| OTA-Paket `release/LuminaGrowX_Update.tar` | `make_update.bat` |
-| GitHub-Release veröffentlichen | `publish_release.bat` (nur auf ausdrücklichen Wunsch) |
+| Update-Paket `release/LuminaGrowX_Update.tar` | `powershell -ExecutionPolicy Bypass -File tools/make_tar.ps1` |
+| Factory-Image `release/LuminaGrowX_Factory.bin` | `powershell -ExecutionPolicy Bypass -File tools/make_factory_bin.ps1` |
 
-`uploadfs` überschreibt das gesamte Dateisystem inklusive der Logs auf der Box. Um Logs zu behalten, das OTA-Paket über `/update` hochladen.
+- Die `.bat`-Dateien im Hauptordner rufen dieselben Skripte zum Doppelklicken auf und warten am Ende auf einen Tastendruck.
+- `uploadfs` und das Factory-Image überschreiben das gesamte Dateisystem samt Logs, das Factory-Image auch alle Einstellungen. Für eine Box im Betrieb das Update-Paket über `/update` hochladen.
+- Es gibt keine automatischen Tests. Nach Änderungen mindestens `pio run`, bei UI-Änderungen zusätzlich `pio run -t buildfs` ausführen und die Seiten im Browser prüfen.
 
-Es gibt keine automatischen Tests. Nach Änderungen mindestens `pio run` und bei UI-Änderungen `pio run -t buildfs` ausführen und die Seiten im Browser prüfen.
-
-## Arbeiten mit Git
+## Git, Issues und Releases
 - An diesem Repo wird von mehreren Rechnern gearbeitet: vor Änderungen `git fetch` und den Stand mit `origin/main` vergleichen.
-- **Das Repo ist öffentlich.** Keine Schlüssel, Passwörter oder persönlichen Daten committen – und keine Schlüssel in die Firmware einkompilieren, denn `firmware.bin` liegt in den Releases.
-- Version steht in `include/version.h`, die Release-Notizen kommen aus dem passenden Abschnitt in `CHANGELOG.md`.
+- **Das Repo ist öffentlich.** Keine Schlüssel, Passwörter oder persönlichen Daten committen und keine Schlüssel in die Firmware einkompilieren, denn die Firmware liegt in den Releases.
+- Issues über `gh issue` bearbeiten. Im Commit mit `Fixes #<Nummer>` verweisen, dann schließt GitHub das Issue beim Push auf `main`.
+- `CHANGELOG.md` wird erst beim Release ergänzt, nicht bei jeder Änderung. Grundlage ist `git log <letzter Tag>..HEAD`. Die Weboberfläche zeigt den Text an, daher für Nutzer verständlich schreiben.
+
+Release veröffentlichen, nur auf ausdrücklichen Wunsch (die Box bietet es danach als Update an):
+1. Neue Version in `include/version.h` (`Vx.y.z`), Abschnitt `## [Vx.y.z] - JJJJ-MM-TT` oben in `CHANGELOG.md`.
+2. Update-Paket bauen und vom Nutzer auf der Box testen lassen.
+3. Alles committen und pushen; der Tag entsteht auf dem Stand von `origin/main`.
+4. `powershell -ExecutionPolicy Bypass -File tools/publish_release.ps1` baut beide Dateien und legt das Release mit den Hinweisen aus `CHANGELOG.md` an.
+
+Einzelheiten zum Update-Ablauf: `docs/OTA.md`. Pinbelegung: `docs/GPIO_Belegung.md`.
+
+## Grow-Prozess
+- **Standard-Ablauf:** `data/grow_ablauf.json`. LED und Abstand werden linear über die Phasentage interpoliert.
+- **Profi-Modus:** ersetzt den Standard-Ablauf durch 16 eigene Parameter je Phase. Das UI hält die Phasentage lückenlos: `dayEnd` verschiebt die folgenden Phasen, `dayStart` korrigiert die vorherigen.
+- **VPD-Rampe (optional, beide Modi):** `vpdMinStart/vpdMaxStart` → `vpdMin/vpdMax` über `vpdRampDays` ab Phasenbeginn (`vpd_calc::rampVpdBand`), 0 Tage = aus. Im Profi-Modus endet sie spätestens mit der Phase (UI und API begrenzen).
+- `PhaseModeSettings` nur am Ende erweitern: Der NVS-Blob wird über das unveränderte Präfix migriert.
+- **Anfahrt der LED:** Grow-Start, Alterskorrektur, Wechsel des Profi-Modus und Schließen der Tür lösen sie sofort aus. Auslöser setzen nur `pendingApproach_`, damit Webserver und Hauptschleife sich nicht auf dem I2C-Bus stören.
+
+## Hardware
+- **ToF (VL53L0X):** wird über XSHUT (Pin 14) nur bei Bedarf eingeschaltet. `lastTofMm()` liefert den letzten Wert ohne Buszugriff, auch wenn der Sensor schläft.
+- **Sicherheit:** Der Abstand zwischen LED und Pflanze darf nie unter 50 mm fallen.
+- **Umluft-Lüfter (`fan3`):** gilt global für alle Phasen (Standard 50 %). Nur mit LC-Filter-Addon regelbar: 2 s Starthilfe mit 50 %, danach werden 1–100 % auf 20–100 % PWM abgebildet. Ohne Addon nur An/Aus (`applyCircFan_`).
+- **Internet-Prüfung:** gilt erst nach 3 Fehlversuchen in Folge als offline (Timeout 3 s).
 
 ## Vorgaben für die VPD-/Lüfter-Regelung (`lib/plant_ctrl`)
 Kleine Box (~160 l) mit passivem Einlass und hoher Totzeit. Abluft kann den VPD nur erhöhen, nie aktiv senken.
@@ -44,4 +61,11 @@ Kleine Box (~160 l) mit passivem Einlass und hoher Totzeit. Abluft kann den VPD 
 ## Vorgaben für die Trocknung
 - Mindestdrehzahl der Abluft 5 % wie im Grow.
 - Kein automatischer Stopp: Die Box hält die Bedingungen und meldet, dass die Ernte fertig ist. Maßgeblich ist der tägliche Feuchte-Check (ERH ≤ 62 %), nicht die Tageszahl.
-- Der Umluft-Lüfter ist nur mit LC-Filter-Addon regelbar, sonst nur An/Aus (`applyCircFan_`).
+
+## Weboberfläche (`data/`)
+- **Seiten:** `/` Übersicht (Live, Start/Stopp von Grow und Trocknung), `/grow` (Pflanze & Topf, Licht & Phasen, Tür-Aktionen, Silent, Trocknungs-Parameter), `/settings` (WLAN, MQTT, Benachrichtigung, Uhrzeit, Hardware, Logs, Wartung), `/info` (System), `/update`, `/setup` (Assistent).
+- **Gemeinsame Basis:** `app.css` (Design-System, hell/dunkel) und `app.js` (`window.LGX`: Navigation, Live-Status per WebSocket mit Polling-Rückfall, `api/post/run`, `toast`, `modal/confirm`, `validate`, `track`, `chart`). Jede Seite definiert nur `window.pageInit`. Keine externen Abhängigkeiten, die Oberfläche muss im Hotspot-Modus offline laufen.
+- **Eingaben:** Grenzen stehen als `min/max/step` im HTML (±-Tasten über `data-step`), Querprüfungen über `el._check`. Der Server prüft dieselben Grenzen noch einmal. `LGX.track(card, saveBtn)` aktiviert Speichern nur bei Änderungen und verhindert, dass Live-Updates Eingaben überschreiben. Unumkehrbare Aktionen immer über `LGX.confirm`.
+- **Licht-Zeitplan:** Gewählt wird nur die Startzeit. Ende = Start + `lightHours` (Profi-Modus) bzw. Lichtdauer aus dem Standard-Ablauf.
+- **Auslieferung:** Assets werden beim Bauen gzip-komprimiert (`tools/pio_web_gzip.py` für das Image, `tools/make_tar.ps1` für das Update-Paket), die Quellen in `data/` bleiben lesbar. Der Server liefert `<datei>.gz` mit ETag aus. Liegen `x` und `x.gz` nebeneinander, entfernt die Firmware die veraltete Variante.
+- Neue Seiten und Assets brauchen eine eigene Route in `WebCtrl::setupRoutes_()`. Kein `serveStatic`, damit Logs und Konfiguration nicht öffentlich abrufbar sind.

@@ -1594,7 +1594,7 @@ void WebCtrl::setupRoutes_() {
     // Wasser (CON1)
     int wPin = lumina::pins::WATER_LEVEL_STATE;
     bool wLow = false; // "Geschlossen" bedeutet Pegel OK oder AusgelÃ¶st? User sagt "wenn geschlossen auf false/0".
-    // Laut GEMINI.md: "TRUE wenn Wasserstand zu niedrig" (Schwimmer oben/unten?)
+    // Laut docs/GPIO_Belegung.md: "TRUE wenn Wasserstand zu niedrig" (Schwimmer oben/unten?)
     // Wir geben einfach den Zustand "Geschlossen/Offen" weiter.
     if (wPin >= 0) {
       pinMode(wPin, INPUT); // Externer Pullup
