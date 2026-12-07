@@ -871,13 +871,7 @@ bool PlantCtrl::update() {
   if (profiMode_ && growActive_) {
     const PhaseModeSettings& p = profiPhases_[idxStage(stage_)];
     float t = (p.dayEnd > p.dayStart) ? clamp01((float)(currentGrowDay_ - p.dayStart) / (p.dayEnd - p.dayStart)) : 0.0f;
-    curLedBase = lerp(p.ledStart, p.ledEnd, t);
-    // VPD-Rampe ab Phasenbeginn. currentGrowDay_ ist 0-basiert, dayStart 1-basiert
-    // (Phasenwahl in web_ctrl nutzt day+1) -> erster Phasentag = Rampentag 0.
-    const vpd_calc::VpdBand vb = vpd_calc::rampVpdBand(p.vpdMinStart, p.vpdMaxStart, p.vpdMin, p.vpdMax,
-                                                        (int)currentGrowDay_ + 1 - (int)p.dayStart,
-                                                        (int)p.vpdRampDays);
-    curVpdMin = vb.min; curVpdMax = vb.max;
+    curLedBase = lerp(p.ledStart, p.ledEnd, t); curVpdMin = p.vpdMin; curVpdMax = p.vpdMax;
     curFanExhMin = p.fanExhaustMin; curFanExhMax = p.fanExhaustMax;
     curLightHours = p.lightHours; curSunriseMin = p.sunriseMin; curSunsetMin = p.sunsetMin;
   } else {

@@ -4,7 +4,6 @@
 #include "grow_process.h"
 #include <LittleFS.h>
 #include <ArduinoJson.h>
-#include "vpd_calc.h"
 
 namespace grow_process {
 
@@ -54,9 +53,6 @@ bool GrowProcess::loadFromFile(const char* path) {
         
         step.vpdMin = obj["vpdMin"];
         step.vpdMax = obj["vpdMax"];
-        step.vpdMinStart = obj["vpdMinStart"].isNull() ? NAN : obj["vpdMinStart"].as<float>();
-        step.vpdMaxStart = obj["vpdMaxStart"].isNull() ? NAN : obj["vpdMaxStart"].as<float>();
-        step.vpdRampDays = obj["vpdRampDays"] | 0;
         
         step.fanExhaustMin = obj["fanExhaustMin"];
         step.fanExhaustMax = obj["fanExhaustMax"];
@@ -133,21 +129,6 @@ float GrowProcess::getFanExhaustMax(int day) const {
 float GrowProcess::getFanCirc(int day) const {
     const GrowStep* s = getStepForDay(day);
     return s ? s->fanCirc : NAN;
-}
-
-static vpd_calc::VpdBand vpdBandForDay_(const GrowStep& s, int day) {
-    return vpd_calc::rampVpdBand(s.vpdMinStart, s.vpdMaxStart, s.vpdMin, s.vpdMax,
-                                 day - s.dayStart, (int)s.vpdRampDays);
-}
-
-float GrowProcess::getVpdMin(int day) const {
-    const GrowStep* s = getStepForDay(day);
-    return s ? vpdBandForDay_(*s, day).min : NAN;
-}
-
-float GrowProcess::getVpdMax(int day) const {
-    const GrowStep* s = getStepForDay(day);
-    return s ? vpdBandForDay_(*s, day).max : NAN;
 }
 
 String GrowProcess::getMessage(int day) const {

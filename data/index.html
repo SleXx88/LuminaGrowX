@@ -794,9 +794,6 @@
                     <div class="mode-inputs-list">
                       <div class="input-row"><label>VPD Min</label><input type="text" id="phVpdMin" inputmode="decimal" pattern="[0-9]+([,.][0-9]+)?" data-min="0" data-max="5"><span class="unit">kPa</span></div>
                       <div class="input-row"><label>VPD Max</label><input type="text" id="phVpdMax" inputmode="decimal" pattern="[0-9]+([,.][0-9]+)?" data-min="0.1" data-max="5"><span class="unit">kPa</span></div>
-                      <div class="input-row" title="Tage ab Phasenbeginn, über die das VPD-Ziel vom Start-Band auf VPD Min/Max angehoben wird. 0 = keine Rampe."><label>VPD Rampe</label><input type="number" id="phVpdRampDays" min="0" max="365"><span class="unit">Tage</span></div>
-                      <div class="input-row" title="VPD-Untergrenze am ersten Tag der Phase (nur mit Rampe > 0)."><label>VPD Min Start</label><input type="text" id="phVpdMinStart" inputmode="decimal" pattern="[0-9]+([,.][0-9]+)?" data-min="0" data-max="5"><span class="unit">kPa</span></div>
-                      <div class="input-row" title="VPD-Obergrenze am ersten Tag der Phase (nur mit Rampe > 0)."><label>VPD Max Start</label><input type="text" id="phVpdMaxStart" inputmode="decimal" pattern="[0-9]+([,.][0-9]+)?" data-min="0.1" data-max="5"><span class="unit">kPa</span></div>
                       <div class="input-row"><label>Abluft Min</label><input type="number" id="phFanExhMin" min="0" max="100"><span class="unit">%</span></div>
                       <div class="input-row"><label>Abluft Max</label><input type="number" id="phFanExhMax" min="0" max="100"><span class="unit">%</span></div>
                     </div>
@@ -1743,32 +1740,6 @@
           p.settings.vpdMax = vpdMax;
         }
 
-        // VPD-Rampe: Start-Band (nur relevant bei Rampe > 0). Leer = Ziel-Band übernehmen.
-        const rampEl = $("phVpdRampDays");
-        let rampDays = clampNumberInput(rampEl);
-        if (rampDays == null) { rampDays = 0; rampEl.value = 0; }
-        rampDays = Math.round(rampDays);
-        p.settings.vpdRampDays = rampDays;
-        const vsMinEl = $("phVpdMinStart");
-        const vsMaxEl = $("phVpdMaxStart");
-        vsMinEl.disabled = vsMaxEl.disabled = rampDays <= 0;
-        let vsMin = clampNumberInput(vsMinEl);
-        let vsMax = clampNumberInput(vsMaxEl);
-        if (vsMin == null) vsMin = p.settings.vpdMin ?? 0;
-        if (vsMax == null) vsMax = p.settings.vpdMax ?? 0.1;
-        if (changedId === "phVpdMaxStart" && vsMax < vsMin + 0.1) {
-          vsMin = Math.max(0, +(vsMax - 0.1).toFixed(2));
-          if (vsMax < vsMin + 0.1) vsMax = +(vsMin + 0.1).toFixed(2);
-        } else if (vsMax < vsMin + 0.1) {
-          vsMax = +(vsMin + 0.1).toFixed(2);
-        }
-        vsMin = +vsMin.toFixed(2);
-        vsMax = +vsMax.toFixed(2);
-        vsMinEl.value = vsMin.toFixed(2);
-        vsMaxEl.value = vsMax.toFixed(2);
-        p.settings.vpdMinStart = vsMin;
-        p.settings.vpdMaxStart = vsMax;
-
         const fanMinEl = $("phFanExhMin");
         const fanMaxEl = $("phFanExhMax");
         let fanMin = clampNumberInput(fanMinEl);
@@ -1823,7 +1794,6 @@
             "phDistStart": "distStart", "phDistEnd": "distEnd",
             "phLightHours": "lightHours", "phSunriseMin": "sunriseMin", "phSunsetMin": "sunsetMin",
             "phVpdMin": "vpdMin", "phVpdMax": "vpdMax",
-            "phVpdMinStart": "vpdMinStart", "phVpdMaxStart": "vpdMaxStart", "phVpdRampDays": "vpdRampDays",
             "phFanExhMin": "fanExhaustMin", "phFanExhMax": "fanExhaustMax"
           };
           if (map[el.id]) p.settings[map[el.id]] = val;
@@ -1863,14 +1833,6 @@
         $("phSunsetMin").value = s.sunsetMin || 20;
         $("phVpdMin").value = s.vpdMin ?? 0.8;
         $("phVpdMax").value = s.vpdMax ?? 1.2;
-        {
-          const ramp = s.vpdRampDays ?? 0;
-          const hasStart = (+s.vpdMinStart > 0) && (+s.vpdMaxStart > +s.vpdMinStart);
-          $("phVpdRampDays").value = ramp;
-          $("phVpdMinStart").value = (+(hasStart ? s.vpdMinStart : (s.vpdMin ?? 0.8))).toFixed(2);
-          $("phVpdMaxStart").value = (+(hasStart ? s.vpdMaxStart : (s.vpdMax ?? 1.2))).toFixed(2);
-          $("phVpdMinStart").disabled = $("phVpdMaxStart").disabled = ramp <= 0;
-        }
         $("phFanExhMin").value = s.fanExhaustMin ?? 20;
         $("phFanExhMax").value = s.fanExhaustMax ?? 100;
         
@@ -1903,9 +1865,6 @@
         p.settings.sunsetMin = parseInt($("phSunsetMin").value) || 20;
         { const v = parseFloat($("phVpdMin").value.replace(",", ".")); p.settings.vpdMin = isNaN(v) ? 0.5 : v; }
         { const v = parseFloat($("phVpdMax").value.replace(",", ".")); p.settings.vpdMax = isNaN(v) ? 1.0 : v; }
-        { const v = parseInt($("phVpdRampDays").value); p.settings.vpdRampDays = isNaN(v) || v < 0 ? 0 : v; }
-        { const v = parseFloat($("phVpdMinStart").value.replace(",", ".")); p.settings.vpdMinStart = isNaN(v) ? p.settings.vpdMin : v; }
-        { const v = parseFloat($("phVpdMaxStart").value.replace(",", ".")); p.settings.vpdMaxStart = isNaN(v) ? p.settings.vpdMax : v; }
         { const v = parseFloat($("phFanExhMin").value); p.settings.fanExhaustMin = isNaN(v) ? 20 : v; }
         { const v = parseFloat($("phFanExhMax").value); p.settings.fanExhaustMax = isNaN(v) ? 100 : v; }
 
@@ -2283,7 +2242,7 @@
       $("phLightHours").addEventListener("input", updateLightOffDisplay);
 
 
-      ["phDayStart","phDayEnd","phDistStart","phDistEnd","phLedStart","phLedEnd","phVpdMin","phVpdMax","phVpdRampDays","phVpdMinStart","phVpdMaxStart","phFanExhMin","phFanExhMax","phLightHours","phSunriseMin","phSunsetMin"].forEach(id => {
+      ["phDayStart","phDayEnd","phDistStart","phDistEnd","phLedStart","phLedEnd","phVpdMin","phVpdMax","phFanExhMin","phFanExhMax","phLightHours","phSunriseMin","phSunsetMin"].forEach(id => {
         $(id).addEventListener("change", (e) => enforceLimits(e.target));
       });
 

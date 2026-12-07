@@ -56,13 +56,6 @@ struct PhaseModeSettings {
   float    vpdMax;
   float    fanExhaustMin;
   float    fanExhaustMax;
-  // Optionale VPD-Rampe ab Phasenbeginn: Start-Band -> vpdMin/vpdMax über vpdRampDays Tage.
-  // vpdRampDays = 0 -> keine Rampe (vpdMin/vpdMax gilt ab dem ersten Tag).
-  // Neue Felder nur ANHÄNGEN: Der NVS-Blob (web_ctrl PhaseBlob) liest ältere, kürzere
-  // Stände über das unveränderte Präfix ein.
-  float    vpdMinStart;
-  float    vpdMaxStart;
-  uint16_t vpdRampDays;
 };
 
 // Globaler Silent-Modus (Nachts leiser)

@@ -515,11 +515,7 @@ void WebCtrl::syncControllerStage_() {
         }
       }
 
-      // VPD-Zielband inkl. optionaler Rampe ab Phasenbeginn (vpdMinStart/vpdMaxStart/vpdRampDays)
-      const float vpdMin = grow_proc_.getVpdMin((int)currentDay);
-      const float vpdMax = grow_proc_.getVpdMax((int)currentDay);
-
-      ctrl_->setDynamicGrowSettings(led, vpdMin, vpdMax, distMm, activeStep->lightHours,
+      ctrl_->setDynamicGrowSettings(led, activeStep->vpdMin, activeStep->vpdMax, distMm, activeStep->lightHours,
                                     fExhMin, fExhMax, fCirc,
                                     activeStep->sunriseMin, activeStep->sunsetMin);
 
@@ -765,22 +761,6 @@ struct PhaseBlob {
 };
 #pragma pack(pop)
 
-// Layout vor Einführung der VPD-Rampe (Dez 2026). PhaseModeSettings wurde nur am Ende
-// erweitert, das Präfix ist identisch -> alte Blobs werden mit Rampe = 0 übernommen,
-// damit ein Firmware-Update gespeicherte Profi-Einstellungen nicht verwirft.
-struct PhaseModeSettingsV1 {
-  uint16_t dayStart; uint16_t dayEnd;
-  float ledStart; float ledEnd; float distStart; float distEnd;
-  uint8_t lightHours; uint16_t sunriseMin; uint16_t sunsetMin;
-  float vpdMin; float vpdMax; float fanExhaustMin; float fanExhaustMax;
-};
-#pragma pack(push, 1)
-struct PhaseBlobV1 {
-  plant_ctrl::LightSchedule schedule;
-  PhaseModeSettingsV1 settings;
-};
-#pragma pack(pop)
-
 bool WebCtrl::loadPhases(plant_ctrl::PlantCtrl* ctrl) {
   if (!ctrl) return false;
   Preferences prefs;
@@ -793,24 +773,8 @@ bool WebCtrl::loadPhases(plant_ctrl::PlantCtrl* ctrl) {
   for (int i=0; i<3; ++i) {
     char key[8]; snprintf(key, sizeof(key), "p%d", i);
     if (prefs.isKey(key)) {
-      PhaseBlob blob{};
-      const size_t len = prefs.getBytesLength(key);
-      size_t read = 0;
-      if (len == sizeof(PhaseBlobV1) && sizeof(PhaseBlobV1) != sizeof(PhaseBlob)) {
-        PhaseBlobV1 old{};
-        if (prefs.getBytes(key, &old, sizeof(old)) == sizeof(old)) {
-          blob.schedule = old.schedule;
-          const PhaseModeSettingsV1& o = old.settings;
-          blob.settings = plant_ctrl::PhaseModeSettings{
-            o.dayStart, o.dayEnd, o.ledStart, o.ledEnd, o.distStart, o.distEnd,
-            o.lightHours, o.sunriseMin, o.sunsetMin, o.vpdMin, o.vpdMax,
-            o.fanExhaustMin, o.fanExhaustMax, 0.0f, 0.0f, 0 };
-          read = sizeof(blob);
-          Serial.printf("[WEB] loadPhases: %s aus altem Format migriert (ohne VPD-Rampe)\n", key);
-        }
-      } else {
-        read = prefs.getBytes(key, &blob, sizeof(blob));
-      }
+      PhaseBlob blob;
+      size_t read = prefs.getBytes(key, &blob, sizeof(blob));
       if (read == sizeof(blob)) {
         auto stage = (vpd_calc::GrowthStage)(i + 1); 
         ctrl->setSchedule(stage, blob.schedule);
@@ -819,7 +783,7 @@ bool WebCtrl::loadPhases(plant_ctrl::PlantCtrl* ctrl) {
         Serial.printf("[WEB] loadPhases: %s loaded. LED %.1f-%.1f%%, Dist %.1f-%.1fmm\n", 
           key, blob.settings.ledStart, blob.settings.ledEnd, blob.settings.distStart, blob.settings.distEnd);
       } else {
-        Serial.printf("[WEB] loadPhases: size mismatch %s (exp %u, got %u)\n", key, (unsigned)sizeof(blob), (unsigned)len);
+        Serial.printf("[WEB] loadPhases: size mismatch %s (exp %u, got %u)\n", key, (unsigned)sizeof(blob), (unsigned)read);
       }
     }
   }
@@ -1347,9 +1311,6 @@ void WebCtrl::setupRoutes_() {
       st["sunsetMin"]  = ps.sunsetMin;
       st["vpdMin"]     = ps.vpdMin;
       st["vpdMax"]     = ps.vpdMax;
-      st["vpdMinStart"] = ps.vpdMinStart;
-      st["vpdMaxStart"] = ps.vpdMaxStart;
-      st["vpdRampDays"] = ps.vpdRampDays;
       st["fanExhaustMin"] = ps.fanExhaustMin;
       st["fanExhaustMax"] = ps.fanExhaustMax;
     }
@@ -1460,12 +1421,6 @@ void WebCtrl::setupRoutes_() {
                  if (!s["sunsetMin"].isNull()) ps.sunsetMin = s["sunsetMin"];
                  if (!s["vpdMin"].isNull()) ps.vpdMin = s["vpdMin"];
                  if (!s["vpdMax"].isNull()) ps.vpdMax = s["vpdMax"];
-                 if (!s["vpdMinStart"].isNull()) ps.vpdMinStart = s["vpdMinStart"];
-                 if (!s["vpdMaxStart"].isNull()) ps.vpdMaxStart = s["vpdMaxStart"];
-                 if (!s["vpdRampDays"].isNull()) {
-                   int rd = s["vpdRampDays"] | 0;
-                   ps.vpdRampDays = (uint16_t)(rd < 0 ? 0 : (rd > 365 ? 365 : rd));
-                 }
                  if (!s["fanExhaustMin"].isNull()) ps.fanExhaustMin = s["fanExhaustMin"];
                  if (!s["fanExhaustMax"].isNull()) ps.fanExhaustMax = s["fanExhaustMax"];
                  
