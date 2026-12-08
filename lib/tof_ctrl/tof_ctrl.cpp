@@ -536,7 +536,9 @@ int ToFCtrl::readRawMm() {
 
   // Prüfen, ob neue Daten bereitstehen (Bit 0-2)
   if (status & 0x07) {
-    // Wert lesen
+    // Wert lesen, dazu Messstatus und Signalstärke (für das Kalibrier-Log)
+    _lastStatus = (r8(RESULT_RANGE_STATUS) & 0x78) >> 3;
+    _lastSignal = r16(RESULT_RANGE_STATUS + 6);
     uint16_t range = r16(RESULT_RANGE_STATUS + 10);
     // Interrupt clearen, damit nächste Messung starten kann
     w8(SYSTEM_INTERRUPT_CLEAR, 0x01);
@@ -548,11 +550,10 @@ int ToFCtrl::readRawMm() {
     if (range > 8000) {
        _lastMm = (int)_maxCm * 10 + 100; // Als out of range markieren
     } else {
-      // Skalierungsfaktor anwenden (kompensiert abstandsabhängige Überschätzung bei Blattwerk)
-      if (_scaleFactor != 1.0f) mm = (int)((float)mm * _scaleFactor);
-      // Software-Offset anwenden
+      // Software-Offset, danach die abstandsabhängige Korrektur
       mm -= _offsetMm;
-      _lastMm = mm;
+      _lastBaseMm = mm;
+      _lastMm = (int)lroundf(tof_fit::apply((float)mm, _corrNear, _corrFar));
       _lastSuccessMs = millis(); // Erfolg markieren
       _sampleCount++;
     }
@@ -577,26 +578,23 @@ int ToFCtrl::readRawMm() {
 
 // Durchschnitt mehrerer Messungen (optimiert für Geschwindigkeit)
 int ToFCtrl::readAvgMm(uint8_t samples) {
-  lock();
-  if (samples == 0) {
-    int val = readRawMm();
-    unlock();
-    return val;
-  }
-  // Im High Accuracy Continuous Mode ist samples=1 empfohlen (via Config).
-  // Falls samples > 1, wird hier schnell der gleiche Wert gelesen, was okay ist.
-  // Robustere Mittelung: Trimmed Mean (schneidet Ausreißer ab)
+  if (samples == 0) return readRawMm();
+  // Robustere Mittelung: Trimmed Mean (schneidet Ausreißer ab). Nur neue Messungen zählen,
+  // sonst würde derselbe Wert mehrfach gemittelt. Der Bus bleibt zwischendurch frei.
   const uint8_t N = (samples > 32) ? 32 : samples;
   int vals[32];
   uint8_t n = 0;
-  for (uint8_t i = 0; i < N; ++i) {
-    int v = readRawMm();
-    if (v >= 0) {
-      vals[n++] = v;
+  const uint32_t tStart = millis();
+  uint32_t seen = _sampleCount;
+  while (n < N && millis() - tStart < (uint32_t)N * 120UL) {
+    const int v = readRawMm();
+    if (_sampleCount != seen) {
+      seen = _sampleCount;
+      if (v >= 0) vals[n++] = v;
     }
     delay(10);
   }
-  if (n == 0) { unlock(); return -1; }
+  if (n == 0) return -1;
   // Sortieren (kleines n)
   for (uint8_t i = 1; i < n; ++i) {
     int key = vals[i];
@@ -610,14 +608,8 @@ int ToFCtrl::readAvgMm(uint8_t samples) {
   if (end <= start) { start = 0; end = n; }
   long sum = 0; uint8_t cnt = 0;
   for (uint8_t i = start; i < end; ++i) { sum += vals[i]; cnt++; }
-  if (cnt == 0) {
-    int val = vals[n/2];
-    unlock();
-    return val;
-  }
-  int res = (int)((sum + (cnt/2)) / cnt);
-  unlock();
-  return res;
+  if (cnt == 0) return vals[n/2];
+  return (int)((sum + (cnt/2)) / cnt);
 }
 
 bool ToFCtrl::saveOffset() {

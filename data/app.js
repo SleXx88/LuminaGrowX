@@ -172,7 +172,18 @@
     'send failed': 'Senden fehlgeschlagen – Telefonnummer und API-Key prüfen.',
     'no tof': 'Abstandssensor nicht verfügbar.',
     'calibration running': 'Kalibrierung läuft bereits.',
-    'scale out of range': 'Faktor außerhalb des erlaubten Bereichs.',
+    'correction out of range': 'Korrektur außerhalb des erlaubten Bereichs.',
+    'height out of range': 'Die Pflanzenhöhe muss zwischen 10 und 800 mm liegen.',
+    'led adjust out of range': 'Das weicht mehr als 30 mm von den Maßen der Box ab. Bitte nachmessen und Topf- und Gehäusehöhe prüfen.',
+    'scan busy': 'Die LED ist gerade beschäftigt – bitte gleich noch einmal versuchen.',
+    'door open': 'Die Tür ist offen. Bitte schließen und neu starten.',
+    'motor error': 'Der Motor antwortet nicht.',
+    'plant too tall': 'Die Pflanze reicht zu nah an die LED, für eine Messfahrt fehlt der Platz.',
+    'plant too small': 'Die Pflanze ist noch zu klein: Die LED kommt nicht nah genug heran.',
+    'height mismatch': 'Die Pflanze ist deutlich näher als nach der eingegebenen Höhe möglich. Bitte Pflanzenhöhe, Topfhöhe und Erdstand prüfen.',
+    'scan timeout': 'Die Fahrt hat zu lange gedauert.',
+    'scan stopped': 'Auf deinen Wunsch beendet.',
+    'scan interrupted': 'Grow oder Trocknung wurde in der Zwischenzeit umgeschaltet.',
     'no ctrl': 'Regelung nicht verfügbar.',
     'unknown action': 'Unbekannte Aktion.',
     'invalid name': 'Ungültiger Name – nur Buchstaben, Ziffern und Bindestrich (max. 15 Zeichen).',
@@ -180,6 +191,7 @@
     'missing phases array': 'Phasendaten fehlen.',
     'temp not found': 'Upload unvollständig – bitte erneut versuchen.',
   };
+  L.err = (e) => ERR[e] || String(e || '');
   function errText(j, st) {
     const e = j && (j.error || j.err);
     if (e) return ERR[e] || String(e);

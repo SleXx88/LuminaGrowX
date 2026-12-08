@@ -340,7 +340,7 @@
       const H = s.cabinet_height === 100 ? 960 : 760, svg = $('gb');
       if (gb.H !== H) { gb.H = H; gb.plant = ''; svg.setAttribute('viewBox', '-255 -50 830 ' + (H + 100)); svg.innerHTML = boxBase(H); }
       const st = s.stepper || {}, mods = (s.health && s.health.modules) || {}, g = s.grow || {};
-      const pos = Math.min(st.max_travel_mm || 440, Math.max(0, +st.pos_mm || 0)), ledY = 35 + pos;
+      const pos = Math.min(st.max_travel_mm || 440, Math.max(0, +st.pos_mm || 0)), ledY = Math.max(0, 35 - (+s.led_adj_mm || 0)) + pos;
       $('gbLed').style.transform = 'translateY(' + ledY.toFixed(0) + 'px)';
       const lp = s.light_on ? Math.max(0, Math.min(100, +s.light_pct || 0)) : 0;
       $('gbLight').style.opacity = lp ? 0.25 + lp * 0.0075 : 0;
@@ -382,14 +382,14 @@
         { l: 'Innen', v: clim(mods.sht_in, s.temp_c, s.humi_rh), c: mods.sht_in === false ? 'err' : '', tx: 44, ty: 330 },
         { l: 'Zuluft', v: [], s: 'passiv', tx: 104, ty: H - 34 },
       ];
-      if (m === 'grow') left.push({ l: 'Pflanze', v: [hasH ? n(s.plant_height_mm / 10, 1, 'cm') : '–'], tx: ph < 60 ? 130 : 160, ty: Math.min(soil - ph * 0.5, H - 130) });
+      if (m === 'grow') left.push({ l: 'Pflanze', v: [hasH ? n(s.plant_height_mm / 10, 1, 'cm') : '–'], s: hasH && s.plant_height_ok === false ? 'letzter Wert' : '', tx: ph < 60 ? 130 : 160, ty: Math.min(soil - ph * 0.5, H - 130) });
       const right = [
         { l: 'Abluft 2', v: [pct(s.fan2_pct)], s: (s.fan2_rpm || 0) + ' U/min', tx: 250, ty: 80 },
         { l: 'LED', v: [lp ? n(lp, 0, '%') : 'Aus'], s: g.legal_led_cap_active ? 'max. 70 %' : '', tx: 296, ty: ledY - 4 },
         { l: 'Umluft', v: [s.fan3_on ? (s.fan3_lc_filter ? n(s.fan3_pct || 0, 0, '%') : 'An') : 'Aus'], tx: 180, ty: ledY + 8 },
         { l: 'Außen', v: clim(mods.sht_out, s.temp_out_c, s.humi_out_rh), c: mods.sht_out === false ? 'err' : '', tx: 346, ty: H - 70 },
       ];
-      const mot = st.uart_ok === false ? ['Motor', 'Fehler'] : st.homing ? ['Referenzfahrt', 'läuft…'] : st.moving ? ['Abstand', 'fährt…'] : null;
+      const mot = st.uart_ok === false ? ['Motor', 'Fehler'] : st.homing ? ['Referenzfahrt', 'läuft…'] : s.tof_scan ? ['Messfahrt', 'läuft…'] : st.moving ? ['Abstand', 'fährt…'] : null;
       if (m !== 'drying' || mot) right.push({ l: mot ? mot[0] : 'Abstand', v: [mot ? mot[1] : dist === null ? '–' : dist + ' mm'], c: st.uart_ok === false || near ? 'err' : '', tx: dim ? dx : 296, ty: dim ? Math.max(ledY + 14, (ledY + end) / 2) : ledY + 14 });
       L.html('gbTxt', callouts(left, -1, H) + callouts(right, 1, H));
     }

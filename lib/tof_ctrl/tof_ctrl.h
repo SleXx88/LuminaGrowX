@@ -24,6 +24,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include "../../include/health.h"
+#include "tof_fit.h"
 
 // ===== Konfiguration =====
 // Maximale sinnvolle Messreichweite in Zentimetern. Der Sensor kann zwar weiter messen,
@@ -96,9 +97,9 @@ public:
   // letzten Wert erneut; nur ein geänderter Zähler bedeutet einen frischen Messwert.
   uint32_t sampleCount() const { return _sampleCount; }
 
-  // Liest mehrere Messungen und bildet den Durchschnitt. Samples = 0 nutzt readRawMm()
-  // direkt. Wird ein Fehler oder Out-of-Range gemessen, werden diese Messungen
-  // bei der Mittelwertbildung ignoriert. Wenn alle Messungen ungültig sind, wird -1 zurückgegeben.
+  // Wartet auf mehrere neue Messungen und bildet den getrimmten Mittelwert (blockiert ca.
+  // 60 ms je Messung, nur aus einem eigenen Task aufrufen). Samples = 0 nutzt readRawMm()
+  // direkt. Fehler und Werte außerhalb des Bereichs zählen nicht; ohne gültige Messung -1.
   int readAvgMm(uint8_t samples = TOF_DEFAULT_AVG_SAMPLES);
 
   // Optional: liest Modell- und Revisions-ID des Sensors. Liefert false, wenn nicht initialisiert.
@@ -111,12 +112,20 @@ public:
   bool saveOffset();
   bool loadOffset();
 
-  // --- Skalierungsfaktor-Kalibrierung (multiplikativ) ---
-  // Kompensiert die abstandsabhängige Überschätzung durch Blattwerk (Öffnungswinkel des Sensors).
-  // K = tatsächlicher_Abstand / gemessener_Abstand  (typisch < 1,0 bei Pflanzenmessungen)
-  // Angewandt als: corrected = (int)(raw * _scaleFactor) - _offsetMm
-  void  setScaleFactor(float k) { _scaleFactor = (k > 0.1f && k <= 2.0f) ? k : 1.0f; }
-  float scaleFactor() const { return _scaleFactor; }
+  // --- Abstandsabhängige Korrektur (aus der Messfahrt, siehe tof_fit.h) ---
+  // Wird nach dem Offset addiert. Ungültige Werte schalten die Korrektur ab.
+  void  setCorrection(float nearMm, float farMm) {
+    const bool ok = tof_fit::valid(nearMm, farMm);
+    _corrNear = ok ? nearMm : 0.0f;
+    _corrFar  = ok ? farMm  : 0.0f;
+  }
+  float corrNear() const { return _corrNear; }
+  float corrFar()  const { return _corrFar; }
+
+  // Letzte Messung vor der Korrektur (nur mit Offset) und ihre Güte laut Sensor
+  int     lastBaseMm()     const { return _lastBaseMm; }
+  float   lastSignalMcps() const { return _lastSignal / 128.0f; } // Q9.7
+  uint8_t lastRangeStatus() const { return _lastStatus; }         // 11 = gültig
 
 private:
   // --- Helferfunktionen zum Lesen/Schreiben über I²C ---
@@ -194,7 +203,11 @@ private:
   uint8_t  _stopVar;   // interner Wert aus Sensor-Init
   uint32_t _timingBudgetUs; // gespeichertes Timing-Budget
   int16_t  _offsetMm = 0;    // optionaler Offset für Kalibrierung
-  float    _scaleFactor = 1.0f; // Skalierungsfaktor für abstandsabhängige Korrektur
+  volatile float _corrNear = 0.0f; // Korrektur bei 50 mm
+  volatile float _corrFar  = 0.0f; // Korrektur bei 250 mm
+  int      _lastBaseMm = -1;   // letzte Messung vor der Korrektur
+  uint16_t _lastSignal = 0;    // Signalstärke (Q9.7 MCPS)
+  uint8_t  _lastStatus = 0;    // Messstatus des Sensors
   int _lastMm = -1;  // Letzter gelesener Wert (für non-blocking)
   uint8_t  _errorCount = 0;    // Zähler für aufeinanderfolgende I2C-Fehler
   uint32_t _lastSuccessMs = 0; // Zeitstempel der letzten erfolgreichen Messung

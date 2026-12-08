@@ -95,6 +95,36 @@ static size_t diagLogSegMax_() {
 static std::atomic<int> s_diagLogReaders{0};
 // ────────────────────────────────────────────────────────────────────────────
 
+// ── Kalibrier-Log der Messfahrten (eine Zeile je Messpunkt) ─────────────────
+// Wird nie rotiert: Es soll über viele Grows wachsen, um daraus feste Korrekturwerte abzuleiten.
+static const char*  SCAN_LOG_PATH   = "/led_calib.csv";
+static const char*  SCAN_LOG_HEADER =
+  "Datum;Zeit;Fahrt;Ergebnis;Grow_Tag;Phase;Sorte;Pflanze_mm;Topf_mm;Substrat_mm;Box_cm;LED_Proz;"
+  "Stepper_mm;LED_Echt_mm;LED_Gemessen_mm;Abweichung_mm;Streuung_mm;Signal_MCPS;Status;Messungen;"
+  "Vorschlag_50_mm;Vorschlag_250_mm;Restfehler_mm;Aktiv_50_mm;Aktiv_250_mm;Offset_mm";
+static size_t scanLogMax_() {
+  return (LittleFS.totalBytes() >= 8UL * 1024UL * 1024UL) ? 1024UL * 1024UL : 128UL * 1024UL;
+}
+static const char* scanErrorKey_(plant_ctrl::ScanError e) {
+  using plant_ctrl::ScanError;
+  switch (e) {
+    case ScanError::Busy:        return "scan busy";
+    case ScanError::Door:        return "door open";
+    case ScanError::Drying:      return "Drying mode active";
+    case ScanError::Motor:       return "motor error";
+    case ScanError::NoTof:       return "no tof";
+    case ScanError::Cabinet:     return "cabinet must be 80 or 100";
+    case ScanError::TooTall:     return "plant too tall";
+    case ScanError::TooSmall:    return "plant too small";
+    case ScanError::Mismatch:    return "height mismatch";
+    case ScanError::Timeout:     return "scan timeout";
+    case ScanError::Stopped:     return "scan stopped";
+    case ScanError::Interrupted: return "scan interrupted";
+    default:                     return "";
+  }
+}
+// ────────────────────────────────────────────────────────────────────────────
+
 // ── Trocknung: Zustands-/Reife-Texte ────────────────────────────────────────
 static const char* dryStateKey_(plant_ctrl::DryState s) {
   using plant_ctrl::DryState;
@@ -363,10 +393,6 @@ bool WebCtrl::saveNotify(const NotifyCfg& n) {
   notify_ = n; return true;
 }
 
-// Forward-Deklaration (Definition weiter unten in makeStatusJson_-Nähe)
-static int calcPlantHeight_(uint16_t cabinetCm, float stepperPosMm, int ledDistMm,
-                             uint16_t potHeightMm, int16_t substrateOffsetMm);
-
 void WebCtrl::syncControllerStage_() {
   if (!ctrl_ || !grow_.started || !grow_.start_epoch) return;
   time_t now = time(nullptr);
@@ -433,13 +459,11 @@ void WebCtrl::syncControllerStage_() {
       if (initialApproachCheckPending_ && app_.plantType == 1
           && grow_.flower_epoch == 0 && grow_.flower_pending_epoch == 0) {
         bool stepperIdle = (step_ == nullptr) || (!step_->status().isMoving && !step_->status().isHoming);
+        if (ctrl_ && ctrl_->isScanning()) stepperIdle = false; // Messfahrt abwarten
         if (stepperIdle) {
           initialApproachCheckPending_ = false; // nur einmal versuchen
           if (step_ != nullptr && ctrl_ != nullptr && !health::state().control_paused) {
-            int tofRaw = ctrl_->lastTofMm();
-            int ledDist = (tofRaw > 0) ? (tofRaw + lumina::plant::TOF_LED_OFFSET_MM) : -1;
-            int ph = calcPlantHeight_(app_.cabinetHeight, step_->status().position_mm, ledDist,
-                                      app_.potHeight_mm, app_.substrateOffset_mm);
+            int ph = measuredPlantHeight_(true);
             int threshold = (app_.cannabisType == 1)
               ? lumina::cannabis::HEIGHT_SATIVA_MM
               : lumina::cannabis::HEIGHT_INDICA_MM;
@@ -472,10 +496,7 @@ void WebCtrl::syncControllerStage_() {
         bool canCalc = step_ != nullptr && ctrl_ != nullptr && !health::state().control_paused;
         if (canCalc) { auto st = step_->status(); canCalc = !st.isMoving && !st.isHoming; }
         if (canCalc) {
-          int tofRaw = ctrl_->lastTofMm();
-          int ledDist = (tofRaw > 0) ? (tofRaw + lumina::plant::TOF_LED_OFFSET_MM) : -1;
-          int ph = calcPlantHeight_(app_.cabinetHeight, step_->status().position_mm, ledDist,
-                                    app_.potHeight_mm, app_.substrateOffset_mm);
+          int ph = measuredPlantHeight_(true);
           int threshold = (app_.cannabisType == 1)
             ? lumina::cannabis::HEIGHT_SATIVA_MM
             : lumina::cannabis::HEIGHT_INDICA_MM;
@@ -583,7 +604,20 @@ bool WebCtrl::loadTofCfg(ToFCfg& out) {
     Preferences prefs;
     if (!prefs.begin(NVS_TOF, true)) return false;
     out.offset_mm   = (int16_t)prefs.getShort("offset_mm", 0);
-    out.scale_factor = prefs.getFloat("scale_f", 1.0f);
+    if (prefs.isKey("corr50")) {
+      out.corr_near_mm = prefs.getShort("corr50", 0);
+      out.corr_far_mm  = prefs.getShort("corr250", 0);
+    } else {
+      // Bis V1.3.5 gab es einen Faktor (raw * K - offset). Gleichwertig übernehmen, damit sich der
+      // Abstand der LED nach dem Update nicht ändert. Die nächste Messfahrt ersetzt ihn.
+      const float f = prefs.getFloat("scale_f", 1.0f);
+      const float k = (f > 0.1f && f <= 2.0f) ? (f - 1.0f) / f : 0.0f; // Fehler je mm echtem Abstand
+      namespace cal = lumina::calib;
+      out.corr_near_mm = (int16_t)lroundf(constrain((cal::RANGE_MIN_MM + out.offset_mm) * k, cal::CORR_NEAR_MIN_MM, 0.0f));
+      out.corr_far_mm  = (int16_t)lroundf(constrain((cal::RANGE_MAX_MM + out.offset_mm) * k, cal::CORR_FAR_MIN_MM, cal::CORR_FAR_MAX_MM));
+    }
+    out.led_adj_mm = (int16_t)constrain((int)prefs.getShort("led_adj", 0), -lumina::calib::LED_ADJ_MAX_MM, lumina::calib::LED_ADJ_MAX_MM);
+    scanLogNo_ = prefs.getUInt("scan_no", 0);
     prefs.end();
     tof_cfg_ = out;
     return true;
@@ -592,7 +626,9 @@ bool WebCtrl::saveTofCfg(const ToFCfg& c) {
     Preferences prefs;
     if (!prefs.begin(NVS_TOF, false)) return false;
     prefs.putShort("offset_mm", (int16_t)c.offset_mm);
-    prefs.putFloat("scale_f", c.scale_factor);
+    prefs.putShort("corr50", c.corr_near_mm);
+    prefs.putShort("corr250", c.corr_far_mm);
+    prefs.putShort("led_adj", c.led_adj_mm);
     prefs.end();
     return true;
 }
@@ -1009,7 +1045,7 @@ void WebCtrl::setHardware(GP8211Ctrl* dac, FanCtrl* fan, FanCtrl* fan2, FanCtrl*
   if (tof_) {
       // Apply loaded config (NVS)
       tof_->setOffsetMm(tof_cfg_.offset_mm);
-      tof_->setScaleFactor(tof_cfg_.scale_factor);
+      tof_->setCorrection(tof_cfg_.corr_near_mm, tof_cfg_.corr_far_mm);
   }
 }
 
@@ -1017,6 +1053,7 @@ void WebCtrl::loop() {
   uint32_t now = millis();
 
   checkStepperCalibration_();
+  scanTickWeb_();
 
   // Tür-Flanke: Tür wurde gerade geschlossen + approachOnClose aktiv?
   if (ctrl_ && grow_.started && app_.plantType == 1 && !grow_.profi_mode
@@ -1229,7 +1266,7 @@ void WebCtrl::setupRoutes_() {
   http_.on("/api/tof/calibrate", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
            [this](AsyncWebServerRequest* req, uint8_t*, size_t, size_t, size_t){
              if (!tof_) { req->send(503, "application/json", "{\"error\":\"no tof\"}"); return; }
-             if (tofCalibState_ == TofCalibState::running) {
+             if (tofCalibState_ == TofCalibState::running || (ctrl_ && ctrl_->isScanning())) {
                req->send(409, "application/json", "{\"error\":\"calibration running\"}"); return;
              }
              tofCalibState_ = TofCalibState::running;
@@ -1255,20 +1292,82 @@ void WebCtrl::setupRoutes_() {
     String out; serializeJson(resp, out);
     req->send(200, "application/json", out);
   });
-  // Skalierungsfaktor setzen (kompensiert abstandsabhängige Überschätzung bei Blattwerk)
-  http_.on("/api/tof/scale", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
+  // Messfahrt: LED fährt den Messbereich ab. Eingabe ist die echte Pflanzenhöhe ab Erde.
+  http_.on("/api/tof/scan", HTTP_GET, [this](AsyncWebServerRequest* req) {
+    if (!ctrl_) { req->send(503, "application/json", "{\"error\":\"no ctrl\"}"); return; }
+    req->send(200, "application/json", makeScanJson_());
+  });
+  http_.on("/api/tof/scan", HTTP_DELETE, [this](AsyncWebServerRequest* req) {
+    if (ctrl_) ctrl_->stopScan();
+    req->send(200, "application/json", "{\"ok\":true}");
+  });
+  http_.on("/api/tof/scan", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
+    [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t) {
+      if (!ctrl_) { req->send(503, "application/json", "{\"error\":\"no ctrl\"}"); return; }
+      JsonDocument doc;
+      if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
+      const int h = doc["height_mm"] | 0;
+      if (h < 10 || h > 800) { req->send(400, "application/json", "{\"error\":\"height out of range\"}"); return; }
+      if (updateJobRunning_) { req->send(409, "application/json", "{\"error\":\"update running\"}"); return; }
+      // Vorige Fahrt muss ausgewertet sein, ihre Punkte werden gleich überschrieben
+      if (tofCalibState_ == TofCalibState::running || ctrl_->scanRun() != scanSeenRun_) {
+        req->send(409, "application/json", "{\"error\":\"calibration running\"}"); return;
+      }
+      const int soil = std::max(0, (int)app_.potHeight_mm - (int)app_.substrateOffset_mm);
+      const plant_ctrl::ScanError e = ctrl_->startScan((float)(soil + h - tof_cfg_.led_adj_mm)); // sitzt die LED höher, liegt die Spitze relativ tiefer
+      if (e != plant_ctrl::ScanError::None) {
+        req->send(409, "application/json", String("{\"error\":\"") + scanErrorKey_(e) + "\"}"); return;
+      }
+      scanHeightMm_ = h;
+      req->send(202, "application/json", "{\"ok\":true}");
+    });
+  // LED-Position abgleichen: rim_mm = mit dem Zollstock gemessen von der LED-Fläche bis zum Topfrand,
+  // reset = Abgleich löschen. Gleicht Toleranzen beim Zusammenbau aus.
+  http_.on("/api/tof/ledpos", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
+    [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t) {
+      if (!ctrl_ || !step_) { req->send(503, "application/json", "{\"error\":\"no ctrl\"}"); return; }
+      JsonDocument doc;
+      if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
+      int adj = 0;
+      if (!(doc["reset"] | false)) {
+        const StepperStatus st = step_->status();
+        if (st.isMoving || st.isHoming || ctrl_->isScanning()) { req->send(409, "application/json", "{\"error\":\"scan busy\"}"); return; }
+        const int inner = lumina::plant::cabinetInnerMm(app_.cabinetHeight);
+        if (inner == 0) { req->send(409, "application/json", "{\"error\":\"cabinet must be 80 or 100\"}"); return; }
+        const float expected = (float)(inner - lumina::plant::LED_TOP_GAP_MM - (int)app_.potHeight_mm) - st.position_mm;
+        adj = (int)lroundf((doc["rim_mm"] | 0.0f) - expected);
+        if (abs(adj) > lumina::calib::LED_ADJ_MAX_MM) { req->send(400, "application/json", "{\"error\":\"led adjust out of range\"}"); return; }
+      } else if (ctrl_->isScanning()) { req->send(409, "application/json", "{\"error\":\"scan busy\"}"); return; }
+      ToFCfg c = tof_cfg_;
+      c.led_adj_mm = (int16_t)adj;
+      const bool ok = saveTofCfg(c);
+      if (ok) {
+        tof_cfg_ = c;
+        diag::event("KALIB", "LED-Position abgeglichen: %+d mm", adj);
+      }
+      req->send(ok ? 200 : 500, "application/json", ok ? String("{\"ok\":true,\"adj\":") + adj + "}" : String("{\"ok\":false}"));
+    });
+  // Abstandskorrektur setzen (Ergebnis der Messfahrt oder von Hand)
+  http_.on("/api/tof/corr", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
     [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t) {
       if (!tof_) { req->send(503, "application/json", "{\"error\":\"no tof\"}"); return; }
       JsonDocument doc;
       if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
-      float k = doc["scale"] | 0.0f;
-      if (k < 0.1f || k > 2.0f) { req->send(400, "application/json", "{\"error\":\"scale out of range\"}"); return; }
-      tof_->setScaleFactor(k);
-      tof_cfg_.scale_factor = k;
-      bool ok = saveTofCfg(tof_cfg_);
-      Serial.printf("[WEB] ToF Skalierungsfaktor gesetzt: %.4f\n", k);
-      JsonDocument resp; resp["ok"] = ok; resp["scale"] = k;
-      String out; serializeJson(resp, out); req->send(ok ? 200 : 500, "application/json", out);
+      if (!doc["near"].is<int>() || !doc["far"].is<int>() ||
+          !tof_fit::valid((float)doc["near"].as<int>(), (float)doc["far"].as<int>())) {
+        req->send(400, "application/json", "{\"error\":\"correction out of range\"}"); return;
+      }
+      ToFCfg c = tof_cfg_;
+      c.corr_near_mm = (int16_t)doc["near"].as<int>();
+      c.corr_far_mm  = (int16_t)doc["far"].as<int>();
+      const bool ok = saveTofCfg(c);
+      if (ok) {
+        tof_cfg_ = c;
+        tof_->setCorrection(c.corr_near_mm, c.corr_far_mm);
+        diag::event("KALIB", "Abstandskorrektur %d / %d mm (bei 50 / 250 mm)", c.corr_near_mm, c.corr_far_mm);
+        if (ctrl_ && !ctrl_->isScanning()) ctrl_->triggerApproach(); // Sollabstand mit neuer Korrektur anfahren
+      }
+      req->send(ok ? 200 : 500, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
     });
   http_.on("/api/dac", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
            [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
@@ -1354,10 +1453,12 @@ void WebCtrl::setupRoutes_() {
              // Handfahrt nur im Assistenten bzw. ohne laufenden Grow: Sie misst den Abstand zur Pflanze nicht
              if (grow_.started && setup_flag::is_done()) { req->send(409, "application/json", "{\"error\":\"Grow mode active\"}"); return; }
              if (!(mm > 0.0f && mm <= 100.0f)) { req->send(400, "application/json", "{\"error\":\"mm out of range\"}"); return; }
+             if (ctrl_ && ctrl_->isScanning()) { req->send(409, "application/json", "{\"error\":\"calibration running\"}"); return; }
              if (step_) { if (dir=="up") { step_->moveUp(mm, lumina::plant::SPEED_LEVEL); ok=true; } else if (dir=="down") { step_->moveDown(mm, lumina::plant::SPEED_LEVEL); ok=true; } }
              JsonDocument resp; resp["ok"]=ok; String out; serializeJson(resp, out); req->send(ok?200:500, "application/json", out);
            });
   http_.on("/api/stepper/home", HTTP_POST, [this](AsyncWebServerRequest* req){
+    if (ctrl_ && ctrl_->isScanning()) { req->send(409, "application/json", "{\"error\":\"calibration running\"}"); return; }
     bool ok=false; if (step_) { step_->resetHoming(); ok = step_->startHoming(); }
     JsonDocument resp; resp["ok"]=ok; String out; serializeJson(resp, out); req->send(ok?200:500, "application/json", out);
   });
@@ -2173,6 +2274,28 @@ void WebCtrl::setupRoutes_() {
   // OPTIONS
   http_.on("/api/logs/grow_data", HTTP_OPTIONS, [](AsyncWebServerRequest* req) { req->send(200); });
 
+  // Kalibrier-Log der Messfahrten
+  http_.on("/api/logs/tof", HTTP_GET, [](AsyncWebServerRequest* req) {
+    if (!LittleFS.exists(SCAN_LOG_PATH)) {
+      req->send(200, "text/csv; charset=utf-8", String("\xEF\xBB\xBF") + SCAN_LOG_HEADER + "\r\n");
+      return;
+    }
+    req->send(LittleFS, SCAN_LOG_PATH, "text/csv; charset=utf-8", true);
+  });
+  http_.on("/api/logs/tof_info", HTTP_GET, [this](AsyncWebServerRequest* req) {
+    JsonDocument doc;
+    doc["runs"]        = scanLogNo_;
+    doc["entries"]     = growLogCountLines_(SCAN_LOG_PATH);
+    doc["size_kb"]     = (uint32_t)((growLogFileSize_(SCAN_LOG_PATH) + 1023) / 1024);
+    doc["size_max_kb"] = (uint32_t)(scanLogMax_() / 1024);
+    String out; serializeJson(doc, out);
+    req->send(200, "application/json", out);
+  });
+  http_.on("/api/logs/tof", HTTP_DELETE, [](AsyncWebServerRequest* req) {
+    if (LittleFS.exists(SCAN_LOG_PATH)) LittleFS.remove(SCAN_LOG_PATH);
+    req->send(200, "application/json", "{\"ok\":true}");
+  });
+
   // GET /api/logs/diag – Diagnose-Log (beide Segmente, max. ~256 KB) als CSV
   http_.on("/api/logs/diag", HTTP_GET, [this](AsyncWebServerRequest* req) {
     s_diagLogReaders++;
@@ -2363,7 +2486,10 @@ void WebCtrl::addModulesStatusToJson_(JsonVariant doc) {
 
 void WebCtrl::addTofDataToJson_(JsonVariant doc) {
   doc["tof_offset"] = tof_cfg_.offset_mm;
-  doc["tof_scale"]  = tof_cfg_.scale_factor;
+  doc["tof_corr_near"] = tof_cfg_.corr_near_mm;
+  doc["tof_corr_far"]  = tof_cfg_.corr_far_mm;
+  doc["led_adj_mm"]    = tof_cfg_.led_adj_mm;
+  doc["tof_scan"]      = ctrl_ && ctrl_->isScanning();
   doc["tof_led_offset"] = lumina::plant::TOF_LED_OFFSET_MM;
   if (ctrl_) {
     int raw = ctrl_->lastTofMm();
@@ -2382,14 +2508,24 @@ void WebCtrl::addTofDataToJson_(JsonVariant doc) {
 // stepperPosMm = 0 → LED ist 35mm unter Decke
 static int calcPlantHeight_(uint16_t cabinetCm, float stepperPosMm, int ledDistMm,
                              uint16_t potHeightMm, int16_t substrateOffsetMm) {
-  int cabinetInnerMm = (cabinetCm == 80) ? 760 : (cabinetCm == 100 ? 960 : 0);
+  int cabinetInnerMm = lumina::plant::cabinetInnerMm(cabinetCm);
   if (cabinetInnerMm == 0 || ledDistMm <= 0) return -1;
-  int plantTop = cabinetInnerMm - (int)stepperPosMm - 35 - ledDistMm;
+  int plantTop = cabinetInnerMm - (int)lroundf(stepperPosMm) - lumina::plant::LED_TOP_GAP_MM - ledDistMm;
   if (plantTop <= 0) return -1;
   int soilSurface = (int)potHeightMm - (int)substrateOffsetMm;
   if (soilSurface < 0) soilSurface = 0;
   int ph = plantTop - soilSurface;
   return (ph > 0) ? ph : -1;
+}
+
+int WebCtrl::measuredPlantHeight_(bool reliableOnly) const {
+  if (!ctrl_ || !step_) return -1;
+  const int tof = ctrl_->lastTofMm();
+  if (tof <= 0) return -1;
+  // Weiter weg trifft der Messkegel Erde und Topf statt der Pflanzenspitze
+  if (reliableOnly && (tof > (int)lumina::calib::RANGE_MAX_MM || ctrl_->isScanning())) return -1;
+  return calcPlantHeight_(app_.cabinetHeight, step_->status().position_mm - (float)tof_cfg_.led_adj_mm, tof + lumina::plant::TOF_LED_OFFSET_MM,
+                          app_.potHeight_mm, app_.substrateOffset_mm);
 }
 
 void WebCtrl::addStepperStatusToJson_(JsonVariant doc) {
@@ -2642,13 +2778,11 @@ String WebCtrl::makeStatusJson_() {
                 && step_ != nullptr && ctrl_ != nullptr;
     if (canCalc) { auto st = step_->status(); canCalc = !st.isMoving && !st.isHoming; }
 
-    int rawPh = -1;
-    if (canCalc) {
-      int tofRaw = ctrl_->lastTofMm();
-      int ledDist = (tofRaw > 0) ? (tofRaw + lumina::plant::TOF_LED_OFFSET_MM) : -1;
-      rawPh = calcPlantHeight_(app_.cabinetHeight, step_->status().position_mm, ledDist,
-                               app_.potHeight_mm, app_.substrateOffset_mm);
-    }
+    // rawPh: nur Messungen im verlässlichen Bereich, sie bestimmen Höhe, Verlauf und Beschnitt
+    const int anyPh = canCalc ? measuredPlantHeight_(false) : -1;
+    const int rawPh = canCalc ? measuredPlantHeight_(true)  : -1;
+    if (!grow_.started) plantHeightOk_ = false;
+    else if (canCalc && ctrl_->lastTofMm() > 0 && !ctrl_->isScanning()) plantHeightOk_ = rawPh > 0;
 
     // Aktuellen Grow-Tag berechnen (für Tages-Trend)
     uint16_t curDay = 0;
@@ -2714,7 +2848,8 @@ String WebCtrl::makeStatusJson_() {
     int smoothed = (plantEma_ > 0) ? (int)roundf(plantEma_) : -1;
     if (smoothed > 0) doc["plant_height_mm"]     = smoothed;
     else              doc["plant_height_mm"]     = nullptr;
-    if (rawPh > 0)    doc["plant_height_raw_mm"] = rawPh;
+    doc["plant_height_ok"] = plantHeightOk_; // false = plant_height_mm ist der letzte verlässliche Wert
+    if (anyPh > 0)    doc["plant_height_raw_mm"] = anyPh;
     else              doc["plant_height_raw_mm"] = nullptr;
   }
 
@@ -3118,12 +3253,105 @@ void WebCtrl::wifiConnectTask_(void* arg) {
   vTaskDelete(nullptr);
 }
 
+// ── Messfahrt: Auswertung und Langzeit-Log ──────────────────────────────────
+
+static tof_fit::Fit scanFit_(const plant_ctrl::PlantCtrl& c) {
+  float meas[lumina::calib::SCAN_MAX_POINTS], real[lumina::calib::SCAN_MAX_POINTS];
+  const int n = c.scanCount();
+  for (int i = 0; i < n; i++) { const auto p = c.scanPoint(i); meas[i] = p.measMm; real[i] = p.trueMm; }
+  return tof_fit::compute(meas, real, n);
+}
+
+// Hauptschleife: jede beendete Messfahrt einmal ins Log schreiben
+void WebCtrl::scanTickWeb_() {
+  if (!ctrl_ || ctrl_->scanRun() == scanSeenRun_) return;
+  scanLogFailed_ = ctrl_->scanCount() > 0 && !writeScanLog_();
+  scanSeenRun_ = ctrl_->scanRun(); // gibt das Ergebnis für den Webserver frei
+}
+
+bool WebCtrl::writeScanLog_() {
+  if (growLogFileSize_(SCAN_LOG_PATH) >= scanLogMax_() || growLogFsFree_() < GROW_LOG_MIN_FREE) {
+    Serial.println(F("[KALIB] Log voll oder Speicher knapp - Messfahrt nicht gespeichert"));
+    return false;
+  }
+  char dt[24] = "--.--.----;--:--";
+  uint16_t growDay = 0;
+  const time_t nowT = time(nullptr);
+  if (nowT >= 1700000000) {
+    struct tm tmL; localtime_r(&nowT, &tmL);
+    strftime(dt, sizeof(dt), "%d.%m.%Y;%H:%M", &tmL);
+    if (grow_.started && grow_.start_epoch && nowT >= (time_t)grow_.start_epoch)
+      growDay = (uint16_t)((nowT - grow_.start_epoch) / 86400UL + 1);
+  }
+  scanLogNo_++;
+  Preferences prefs;
+  if (prefs.begin(NVS_TOF, false)) { prefs.putUInt("scan_no", scanLogNo_); prefs.end(); }
+
+  const tof_fit::Fit fit = scanFit_(*ctrl_);
+  const bool hasFit = fit.state == tof_fit::FIT_OK;
+  const char* res = ctrl_->scanState() != plant_ctrl::ScanState::Done ? "abgebrochen"
+                  : hasFit ? "ok" : (fit.state == tof_fit::FIT_TOO_FEW ? "zu_wenig_punkte" : "unplausibel");
+  String seed = app_.seed;
+  seed.replace(";", ","); seed.replace("\n", " "); seed.replace("\r", " ");
+  auto num = [](float v, int dec) { String s(v, (unsigned)dec); s.replace('.', ','); return s; };
+
+  const String head = String(dt) + ";" + String(scanLogNo_) + ";" + res + ";" + String(growDay) + ";" + phaseText_(growDay) + ";" +
+                      seed + ";" + String(scanHeightMm_) + ";" + String(app_.potHeight_mm) + ";" + String(app_.substrateOffset_mm) + ";" +
+                      String(app_.cabinetHeight) + ";" + num(ctrl_->currentLedPercentEffective(), 0) + ";";
+  const String tail = ";" + (hasFit ? num(fit.nearMm, 0) : String("")) + ";" + (hasFit ? num(fit.farMm, 0) : String("")) + ";" +
+                      (hasFit ? num(fit.rmsMm, 1) : String("")) + ";" + String(tof_cfg_.corr_near_mm) + ";" +
+                      String(tof_cfg_.corr_far_mm) + ";" + String(tof_cfg_.offset_mm);
+
+  const bool exists = LittleFS.exists(SCAN_LOG_PATH);
+  File f = LittleFS.open(SCAN_LOG_PATH, exists ? "a" : "w");
+  if (!f) return false;
+  if (!exists) { f.print("\xEF\xBB\xBF"); f.println(SCAN_LOG_HEADER); } // BOM für Excel
+  bool ok = true;
+  const float led = (float)lumina::plant::TOF_LED_OFFSET_MM; // Abstände ab LED-Fläche
+  for (int i = 0; i < ctrl_->scanCount(); i++) {
+    const auto p = ctrl_->scanPoint(i);
+    const String line = head + num(p.posMm, 1) + ";" + num(p.trueMm + led, 1) + ";" + num(p.measMm + led, 1) + ";" + num(p.trueMm - p.measMm, 1) + ";" +
+                        num(p.spreadMm, 1) + ";" + num(p.signal, 2) + ";" + String(p.status) + ";" + String(p.samples) + tail;
+    ok = f.println(line) >= line.length() && ok;
+  }
+  f.close();
+  return ok;
+}
+
+String WebCtrl::makeScanJson_() {
+  using plant_ctrl::ScanState;
+  JsonDocument doc;
+  const ScanState st = ctrl_->scanState();
+  const bool finished = (st == ScanState::Done || st == ScanState::Failed) && !ctrl_->isScanning();
+  doc["state"] = ctrl_->isScanning() || (finished && ctrl_->scanRun() != scanSeenRun_) ? "running"
+               : st == ScanState::Done ? "done" : st == ScanState::Failed ? "failed" : "idle";
+  if (st == ScanState::Failed) doc["reason"] = scanErrorKey_(ctrl_->scanError());
+  doc["height_mm"] = scanHeightMm_;
+  doc["total"]     = ctrl_->scanTotal();
+  const int n = ctrl_->scanCount();
+  JsonArray pts = doc["points"].to<JsonArray>();
+  for (int i = 0; i < n; i++) {
+    const auto p = ctrl_->scanPoint(i);
+    JsonArray a = pts.add<JsonArray>(); // [echt, gemessen, Streuung], Abstände ab LED-Fläche
+    a.add(roundf(p.trueMm * 10.0f) / 10.0f + lumina::plant::TOF_LED_OFFSET_MM); a.add(p.measMm + lumina::plant::TOF_LED_OFFSET_MM); a.add(roundf(p.spreadMm * 10.0f) / 10.0f);
+  }
+  if (finished && st == ScanState::Done) {
+    const tof_fit::Fit fit = scanFit_(*ctrl_);
+    doc["fit"]    = fit.state == tof_fit::FIT_OK ? "ok" : fit.state == tof_fit::FIT_TOO_FEW ? "few" : "implausible";
+    doc["near"]   = (int)fit.nearMm;
+    doc["far"]    = (int)fit.farMm;
+    doc["rms"]    = roundf(fit.rmsMm * 10.0f) / 10.0f;
+  }
+  doc["log_failed"] = scanLogFailed_;
+  String out; serializeJson(doc, out);
+  return out;
+}
+
 void WebCtrl::tofCalibTaskRun_() {
   int measured = -1;
   int16_t prevOff   = tof_->getOffsetMm();
-  float   prevScale = tof_->scaleFactor();
   tof_->setOffsetMm(0);
-  tof_->setScaleFactor(1.0f); // Flat-Target hat keinen Blattwerk-Fehler → Scale deaktivieren
+  tof_->setCorrection(0.0f, 0.0f); // das Werkzeug ist ein ebenes Ziel ohne Blattwerk-Fehler
   tof_->reinit();
   vTaskDelay(pdMS_TO_TICKS(150));
   for (int attempt = 0; attempt < 5 && measured < 0; ++attempt) {
@@ -3137,7 +3365,7 @@ void WebCtrl::tofCalibTaskRun_() {
   if (measured >= 0) {
     int off = measured - lumina::calib::TOF_CAL_TARGET_MM;
     tof_->setOffsetMm((int16_t)off);
-    tof_->setScaleFactor(prevScale); // Scale nach Kalibrierung wiederherstellen
+    tof_->setCorrection(tof_cfg_.corr_near_mm, tof_cfg_.corr_far_mm);
     tof_cfg_.offset_mm = (int16_t)off;
     bool saved = saveTofCfg(tof_cfg_);
     if (saved) Serial.printf("[WEB] ToF Offset kalibriert und in NVS gespeichert: %d mm\n", off);
@@ -3146,7 +3374,7 @@ void WebCtrl::tofCalibTaskRun_() {
     tofCalibState_ = saved ? TofCalibState::done : TofCalibState::error;
   } else {
     tof_->setOffsetMm(prevOff);
-    tof_->setScaleFactor(prevScale); // Scale auch im Fehlerfall wiederherstellen
+    tof_->setCorrection(tof_cfg_.corr_near_mm, tof_cfg_.corr_far_mm);
     tofCalibMeasured_ = -1;
     tofCalibState_ = TofCalibState::error;
   }
@@ -3612,24 +3840,8 @@ bool WebCtrl::ensureGrowLogSpace_() {
 void WebCtrl::logGrowData_()  { writeLogLine_(""); }
 void WebCtrl::logEvent_(const char* event) { writeLogLine_(event); }
 
-void WebCtrl::writeLogLine_(const char* event) {
-  // Systemzeit muss gesetzt sein
-  time_t nowT = time(nullptr);
-  if (nowT < 1700000000) return;
-
-  struct tm tmL; localtime_r(&nowT, &tmL);
-  char dateBuf[11], timeBuf[6];
-  strftime(dateBuf, sizeof(dateBuf), "%d.%m.%Y", &tmL);
-  strftime(timeBuf, sizeof(timeBuf), "%H:%M", &tmL);
-
-  // Grow-Tag
-  uint16_t growDay = 0;
-  if (grow_.started && grow_.start_epoch && nowT >= (time_t)grow_.start_epoch) {
-    uint32_t d = (uint32_t)((nowT - grow_.start_epoch) / 86400UL) + 1;
-    growDay = (uint16_t)d;
-  }
-
-  // Phase (gleiche Logik wie makeStatusJson_)
+// Phase (gleiche Logik wie makeStatusJson_), leer ohne laufenden Grow
+String WebCtrl::phaseText_(uint16_t growDay) {
   String phase = "";
   if (growDay > 0) {
     if (grow_.profi_mode && ctrl_) {
@@ -3648,6 +3860,27 @@ void WebCtrl::writeLogLine_(const char* event) {
       else                                               phase = "Bluetephase";
     }
   }
+  return phase;
+}
+
+void WebCtrl::writeLogLine_(const char* event) {
+  // Systemzeit muss gesetzt sein
+  time_t nowT = time(nullptr);
+  if (nowT < 1700000000) return;
+
+  struct tm tmL; localtime_r(&nowT, &tmL);
+  char dateBuf[11], timeBuf[6];
+  strftime(dateBuf, sizeof(dateBuf), "%d.%m.%Y", &tmL);
+  strftime(timeBuf, sizeof(timeBuf), "%H:%M", &tmL);
+
+  // Grow-Tag
+  uint16_t growDay = 0;
+  if (grow_.started && grow_.start_epoch && nowT >= (time_t)grow_.start_epoch) {
+    uint32_t d = (uint32_t)((nowT - grow_.start_epoch) / 86400UL) + 1;
+    growDay = (uint16_t)d;
+  }
+
+  const String phase = phaseText_(growDay);
 
   // Sensoren
   float tIn = NAN, rhIn = NAN, tOut = NAN, rhOut = NAN;
@@ -3682,9 +3915,7 @@ void WebCtrl::writeLogLine_(const char* event) {
   int rawPh    = -1;
   if (step_) {
     stepMm = step_->status().position_mm;
-    if (ledDist > 0)
-      rawPh = calcPlantHeight_(app_.cabinetHeight, stepMm, ledDist,
-                               app_.potHeight_mm, app_.substrateOffset_mm);
+    rawPh  = measuredPlantHeight_(false);
   }
   int smoothedPh = (plantEma_ > 0) ? (int)roundf(plantEma_) : -1;
   bool doorOpen  = ctrl_ ? ctrl_->isDoorOpen() : false;

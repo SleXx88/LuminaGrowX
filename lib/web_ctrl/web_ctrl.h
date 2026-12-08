@@ -52,7 +52,7 @@ struct DryingState {
 };
 struct NotifyCfg { bool enabled=false; String phone; String apikey; };
 struct StepperCfg { float max_travel_mm = 440.0f; };
-struct ToFCfg { int16_t offset_mm = 0; float scale_factor = 1.0f; };
+struct ToFCfg { int16_t offset_mm = 0; int16_t corr_near_mm = 0; int16_t corr_far_mm = 0; int16_t led_adj_mm = 0; }; // Korrektur bei 50 / 250 mm, siehe tof_fit.h
 struct GlobalSilentCfg {
   bool enabled = false;
   uint8_t startH = 22, startM = 0;
@@ -316,6 +316,21 @@ private:
   int tofCalibOffset_ = 0;
   static void tofCalibTaskTrampoline_(void* arg);
   void tofCalibTaskRun_();
+
+  // Messfahrt des Abstandssensors: Auswertung und Langzeit-Log (/tof_calib.csv)
+  int      scanHeightMm_  = 0;        // eingegebene Pflanzenhöhe
+  uint32_t scanSeenRun_   = 0;        // zuletzt ausgewertete Fahrt
+  uint32_t scanLogNo_     = 0;        // fortlaufende Nummer im Log (NVS)
+  bool     scanLogFailed_ = false;    // Log voll oder nicht beschreibbar
+  void     scanTickWeb_();
+  bool     writeScanLog_();
+  String   makeScanJson_();
+
+  // Pflanzenhöhe aus Motorposition und Sensor, -1 = nicht bestimmbar.
+  // reliableOnly: nur Messungen im Messbereich (LED-Abstand bis 250 mm) zulassen.
+  int      measuredPlantHeight_(bool reliableOnly) const;
+  bool     plantHeightOk_ = false;    // aktuelle Messung liegt im Messbereich
+  String   phaseText_(uint16_t growDay);
 
   // Background: daily auto-check for updates (03:00)
   volatile bool updateCheckJobRunning_ = false;

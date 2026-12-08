@@ -123,16 +123,41 @@
     </section>
 
     <section class="card" id="cTof">
-      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-target"/></svg></span><h2>Abstandskorrektur (ToF)</h2><span class="sp"></span><span class="pill">Faktor <b id="kCur" style="margin-left:4px">–</b></span></div>
-      <p class="card-sub"><b>Optional.</b> Der ~25°-Öffnungswinkel des Sensors kann bei größeren Abständen zu Überschätzungen führen, weil Blätter auf verschiedenen Tiefen reflektieren. Ein Faktor K = tatsächlich ÷ gemessen gleicht das grob aus.</p>
-      <div class="alert warn hide" id="kGrow"><svg class="ic"><use href="#i-lock"/></svg><div>Nur bei <b>pausiertem Grow</b> möglich (z. B. Tür öffnen mit Tür-Aktion „Regelung pausieren“).</div></div>
-      <div class="alert err hide" id="kLift"><svg class="ic"><use href="#i-alert"/></svg><div><b>Panel angehoben!</b> Der Sensor steht 10 cm über der Betriebsposition – so wäre die Kalibrierung ungenau. Vorgehen: <b>1.</b> Tür schließen (LED fährt zurück). <b>2.</b> Tür-Aktion „LED-Panel anheben“ unter <a href="/grow#door">Grow › Tür-Aktionen</a> deaktivieren. <b>3.</b> Tür öffnen, messen und hier kalibrieren.</div></div>
-      <div class="row">
-        <div class="field"><label for="kMeas">Angezeigter Abstand</label><div class="ig num"><input type="number" id="kMeas" min="50" max="1000" step="1" required data-unit="mm"></div><div class="hint">Live: <b id="kLive">–</b> <button type="button" class="btn btn-g btn-sm" id="kTake">übernehmen</button></div></div>
-        <div class="field"><label for="kAct">Tatsächlich gemessen</label><div class="ig num"><input type="number" id="kAct" min="50" max="1000" step="1" required data-unit="mm"></div><div class="hint">Mit Zollstock: Sensor bis Pflanzenspitze.</div></div>
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-target"/></svg></span><h2>Abstandsmessung kalibrieren</h2><span class="sp"></span><span class="pill" id="tPill">–</span></div>
+      <p class="card-sub">Der Sensor blickt zwischen den Blättern hindurch und misst deshalb oft zu weit. Bei der Messfahrt fährt die LED von 250 bis 60 mm an die Pflanze heran und vergleicht jede Messung mit der Motorposition. Daraus entsteht eine Korrektur, und jede Fahrt wird für später gespeichert.</p>
+      <details class="acc" id="tPos" style="margin:0 0 14px"><summary><span style="flex:1">LED-Position abgleichen</span><span class="pill" id="aPill">–</span></summary><div class="acc-b">
+        <div class="field"><label for="aRim">LED-Fläche bis Topfrand</label><div class="ig num"><input type="number" id="aRim" min="30" max="800" step="1" required data-unit="mm"></div><div class="hint">Einmalig nötig, weil jede Box etwas anders zusammengebaut ist. Tür öffnen, warten bis die LED steht, dann senkrecht mit dem Zollstock messen. Die Box rechnet gerade mit <b id="aExp">–</b>.</div></div>
+        <div class="btns"><button type="button" class="btn btn-g" id="bAdj0">Zurücksetzen</button><span class="sp"></span><button type="button" class="btn btn-p" id="bAdj">Abgleichen</button></div>
+      </div></details>
+      <div id="tScan">
+        <div class="field"><label for="tH">Höhe der Pflanze</label><div class="ig num"><input type="number" id="tH" min="10" max="800" step="1" data-step="5" required data-unit="mm"></div><div class="hint">Mit dem Zollstock senkrecht messen: von der Erde bis zur höchsten Spitze. <span id="tRange"></span></div></div>
+        <div class="alert hide" id="tChk"><svg class="ic"><use href="#i-target"/></svg><div>Kontrolle: Die LED-Fläche müsste jetzt <b id="tChkV">–</b> über der Pflanzenspitze stehen. Weicht der Zollstock davon ab, zuerst oben die LED-Position abgleichen.</div></div>
+        <div class="tip"><svg class="ic"><use href="#i-info"/></svg><span>Topf <b id="tPot">–</b>, Erde <b id="tSub">–</b> unter dem Topfrand. Beides muss stimmen, sonst wird die Korrektur falsch (<a href="/grow#plant">ändern</a>).</span></div>
+        <div class="alert warn hide" id="tLock"><svg class="ic"><use href="#i-lock"/></svg><div id="tLockT"></div></div>
+        <div class="btns mt"><span class="sp"></span><button type="button" class="btn btn-p" id="bDrive"><svg class="ic"><use href="#i-play"/></svg>Messfahrt starten</button></div>
       </div>
-      <div class="tip"><svg class="ic"><use href="#i-info"/></svg><span>Nur in der <b>Sollposition</b> kalibrieren (ToF ≈ 260 mm zur Pflanze). Die Korrektur ist eine Näherung – ein in der Blüte ermittelter Faktor gilt nicht zwingend für den Keimling. Neuer Faktor: <b id="kNew">–</b></span></div>
-      <div class="btns"><button type="button" class="btn btn-g" id="bKReset">Auf 1,000 zurücksetzen</button><span class="sp"></span><button type="button" class="btn btn-p" id="bK">Berechnen &amp; speichern</button></div>
+      <div class="hide" id="tRun">
+        <div class="meter-l" style="margin-bottom:6px"><span id="tRunT">Messfahrt läuft…</span><span id="tRunN"></span></div>
+        <div class="prog"><span id="tBar"></span></div>
+        <div class="btns mt"><span class="small muted">Tür geschlossen lassen.</span><span class="sp"></span><button type="button" class="btn btn-d" id="bScanStop"><svg class="ic"><use href="#i-stop"/></svg>Abbrechen</button></div>
+      </div>
+      <div class="sect hide" id="tRes">
+        <div class="sect-t" id="tResT">Ergebnis</div>
+        <div class="alert hide" id="tMsg"></div>
+        <svg class="chart mt" id="tChart" role="img" aria-label="Messfehler des Sensors je Abstand"></svg>
+        <div class="legend" id="tLeg"></div>
+        <details class="acc"><summary>Messwerte anzeigen</summary><div class="acc-b"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Echt</th><th>Gemessen</th><th>Fehler</th><th>Streuung</th></tr></thead><tbody id="tTab"></tbody></table></div></div></details>
+        <div class="btns mt hide" id="tTake"><span class="sp"></span><button type="button" class="btn btn-p" id="bTake"><svg class="ic"><use href="#i-check"/></svg>Korrektur übernehmen</button></div>
+      </div>
+      <div class="sect" id="tCorr">
+        <div class="sect-t">Aktive Korrektur</div>
+        <div class="row">
+          <div class="field"><label for="tNear">Bei 50 mm Abstand</label><div class="ig num"><input type="number" id="tNear" min="-80" max="0" step="1" required data-unit="mm"></div></div>
+          <div class="field"><label for="tFar">Bei 250 mm Abstand</label><div class="ig num"><input type="number" id="tFar" min="-150" max="50" step="1" required data-unit="mm"></div></div>
+        </div>
+        <div class="hint">Alle Abstände zählen ab der LED-Fläche. −30 bedeutet: Der Sensor misst an dieser Stelle 30 mm zu weit. Dazwischen gleitend. Mit genug Messfahrten im <a href="#logs">Log</a> lassen sich hier auch feste Werte von Hand eintragen.</div>
+        <div class="btns mt"><button type="button" class="btn btn-g" id="bCorr0">Korrektur ausschalten</button><span class="sp"></span><button type="button" class="btn btn-p" id="bCorr" disabled>Speichern</button></div>
+      </div>
     </section>
 
     <section class="card" id="cNeb">
@@ -159,6 +184,12 @@
       <p class="card-sub">Alle 10 Minuten sowie bei Ereignissen (Grow-Start/-Stopp, Tür, Beschnitt) werden Klima-, Geräte- und Pflanzendaten gespeichert. Die CSV öffnet sich direkt in Excel (Trennzeichen Semikolon).</p>
       <div class="prog"><span id="lgBar"></span></div><div class="meter-l" style="margin-top:6px"><span id="lgSize">–</span><span id="lgMax">–</span></div>
       <div class="btns mt"><a class="btn" href="/api/logs/grow_data" download="grow_data.csv"><svg class="ic"><use href="#i-download"/></svg>CSV herunterladen</a><span class="sp"></span><button type="button" class="btn btn-g" id="bLgDel"><svg class="ic"><use href="#i-trash"/></svg>Löschen</button></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-target"/></svg></span><h2>Kalibrier-Log</h2><span class="sp"></span><span class="small muted" id="lkMeta">–</span></div>
+      <p class="card-sub">Alle Messpunkte aller <a href="#hw">Messfahrten</a> mit Pflanzenhöhe, Grow-Tag, Phase und Sorte. Das Log bleibt über mehrere Grows erhalten und wird nie automatisch gelöscht.</p>
+      <div class="prog"><span id="lkBar"></span></div><div class="meter-l" style="margin-top:6px"><span id="lkSize">–</span><span id="lkMax">–</span></div>
+      <div class="btns mt"><a class="btn" href="/api/logs/tof" download="led_calib.csv"><svg class="ic"><use href="#i-download"/></svg>CSV herunterladen</a><span class="sp"></span><button type="button" class="btn btn-g" id="bLkDel"><svg class="ic"><use href="#i-trash"/></svg>Löschen</button></div>
     </section>
     <section class="card">
       <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-pulse"/></svg></span><h2>Diagnose-Log</h2><span class="sp"></span><span class="small muted" id="ldMeta">–</span></div>
@@ -211,7 +242,7 @@
 
   window.pageInit = function () {
     const L = LGX, $ = L.id, $$ = L.$$, n = L.n, esc = L.esc, p2 = L.p2;
-    let S = null, info = null, savedSsid = '', scanNets = {}, doorLift = false;
+    let S = null, info = null, savedSsid = '', scanNets = {}, scanT = null, scanJ = null, scanBusy = false;
 
     /* ── Tabs ─────────────────────────────────────────────── */
     function showTab(t) {
@@ -220,7 +251,7 @@
       $$('#tabs .chip').forEach((c) => { const on = c.dataset.t === t; c.classList.toggle('on', on); c.setAttribute('aria-selected', on); });
       if (t === 'logs') loadLogs();
       if (t === 'time') loadRtc();
-      if (t === 'hw') L.get('/api/settings/door_actions').then((j) => { doorLift = !!j.liftPanel; if (S) tofUi(S); }).catch(() => {});
+      if (t === 'hw') loadScan();
     }
     window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
     showTab(location.hash.slice(1));
@@ -367,29 +398,96 @@
       if (cab !== 80 && cab !== 100) { L.toast('Bitte die Gehäusehöhe wählen.', 'warn'); return; }
       L.run($('bHw'), async () => { await L.post('/api/app', { cabinet: cab, lc_filter: $('hLc').checked, water_monitor: $('hWater').checked }); hwT.snap(); }, 'Hardware gespeichert.');
     };
-    const tofK = () => { const s = S || {}; return L.has(s.tof_scale) ? +s.tof_scale : 1; };
-    const kNew = () => { const m = +$('kMeas').value, a = +$('kAct').value; return m > 0 && a > 0 ? (a / m) * tofK() : NaN; };
-    const kUi = () => { const k = kNew(); L.set('kNew', isFinite(k) ? k.toFixed(3).replace('.', ',') + (k <= 0.1 || k > 2 ? ' – außerhalb 0,1–2,0!' : '') : '–'); };
-    ['kMeas', 'kAct'].forEach((id) => $(id).addEventListener('input', kUi));
-    $('kTake').onclick = () => { const s = S || {}; if (L.has(s.tof_mm) && s.tof_mm > 0) { $('kMeas').value = s.tof_mm; kUi(); } else L.toast('Kein aktueller Messwert.', 'warn'); };
+
+    /* Messfahrt: gleiche Geometrie wie PlantCtrl::startScan */
+    const corrT = L.track($('tCorr'), $('bCorr'));
+    const sgn = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v)) + ' mm';
+    const corrd = (mm, a, b) => (mm <= 50 - a ? mm + a : mm >= 250 - b ? mm + b : 50 + ((mm - 50 + a) * 200) / (200 - b + a)); // wie tof_fit::apply
+    function scanRange(h) {
+      const s = S || {}, inner = s.cabinet_height === 100 ? 960 : 760, max = (s.stepper && s.stepper.max_travel_mm) || 440;
+      const zero = inner - 35 + (+s.led_adj_mm || 0) - Math.max(0, (+s.pot_height_mm || 0) - (+s.substrate_offset_mm || 0)) - h;
+      if (zero - 60 < 20) return { err: 'Die Pflanze reicht zu nah an die LED, für eine Messfahrt fehlt der Platz.' };
+      if (zero - max > 250) return { err: 'Die Pflanze ist noch zu klein: Die LED kommt nicht nah genug heran.' };
+      const from = Math.min(max, Math.max(0, zero - 250)), to = Math.min(max, Math.max(from, zero - 60));
+      return { near: Math.round(zero - to), far: Math.round(zero - from), zero };
+    }
+    $('tH')._check = (el) => { const r = S && +el.value > 0 ? scanRange(+el.value) : {}; return r.err || ''; };
+    function rangeUi() {
+      const h = +$('tH').value, r = S && h >= 10 ? scanRange(h) : null;
+      L.set('tRange', r && !r.err ? 'Gemessen wird von ' + r.far + ' bis ' + r.near + ' mm LED-Abstand.' + (r.far - r.near < 40 ? ' Das ist zu wenig für eine Korrektur.' : '') : '');
+      const pos = S && S.stepper ? S.stepper.pos_mm : null, ck = !!r && !r.err && L.has(pos) && !S.stepper.moving && !S.stepper.homing;
+      L.show('tChk', ck); if (ck) L.set('tChkV', Math.round(r.zero - pos) + ' mm');
+    }
+    $('tH').addEventListener('input', rangeUi);
     function tofUi(s) {
-      L.set('kCur', n(s.tof_scale, 3)); L.set('kLive', L.has(s.tof_mm) ? s.tof_mm + ' mm' : '–');
-      const growBlocked = !!(s.grow && s.grow.started) && !s.door_open && !(s.health && s.health.control_paused);
-      const lifted = !!s.door_open && doorLift;
-      L.show('kGrow', growBlocked); L.show('kLift', lifted);
-      $('bK').disabled = growBlocked || lifted; $('bKReset').disabled = growBlocked;
+      if (!corrT.dirty && L.has(s.tof_corr_near)) { $('tNear').value = s.tof_corr_near; $('tFar').value = s.tof_corr_far; corrT.snap(); }
+      const off = !s.tof_corr_near && !s.tof_corr_far;
+      L.set('tPill', off ? 'keine Korrektur' : 'Korrektur aktiv', off ? '' : 'ok'); $('bCorr0').disabled = off;
+      L.set('tPot', L.has(s.pot_height_mm) ? s.pot_height_mm + ' mm hoch' : '–'); L.set('tSub', L.has(s.substrate_offset_mm) ? s.substrate_offset_mm + ' mm' : '–');
+      const adj = +s.led_adj_mm || 0, sp = s.stepper || {}, still = !sp.moving && !sp.homing && !s.tof_scan;
+      L.set('aPill', adj ? sgn(adj) : 'Standardmaß', adj ? 'ok' : ''); $('bAdj0').disabled = !adj; $('bAdj').disabled = !still;
+      L.set('aExp', !still ? 'LED fährt…' : L.has(sp.pos_mm) ? Math.round((s.cabinet_height === 100 ? 960 : 760) - 35 + adj - sp.pos_mm - (+s.pot_height_mm || 0)) + ' mm' : '–');
+      const lock = s.drying && s.drying.active ? 'Während der Trocknung ist keine Messfahrt möglich.' : s.door_open ? 'Bitte zuerst die Tür schließen.' : s.stepper && s.stepper.homing ? 'Die Referenzfahrt läuft noch.' : '';
+      L.show('tLock', !!lock); L.set('tLockT', lock); $('bDrive').disabled = !!lock;
+      if (s.tof_scan && !scanT) loadScan();
+      rangeUi();
     }
-    async function saveK(k, btn) {
-      const r = await L.run(btn, () => L.post('/api/tof/scale', { scale: +k.toFixed(4) }));
-      if (r) { L.toast('Faktor ' + k.toFixed(3).replace('.', ',') + ' gespeichert.'); $('kMeas').value = ''; $('kAct').value = ''; kUi(); L.refresh(); }
+    function loadScan() {
+      clearTimeout(scanT); scanT = null;
+      if (scanBusy) return;
+      scanBusy = true;
+      L.get('/api/tof/scan').then((j) => { scanUi(j); return j.state === 'running'; }).catch(() => !!scanJ && scanJ.state === 'running')
+        .then((again) => { scanBusy = false; if (again) scanT = setTimeout(loadScan, 1000); });
     }
-    $('bK').onclick = () => {
-      if (!L.validate($('cTof'))) return;
-      const k = kNew();
-      if (!(k > 0.1 && k <= 2)) { L.toast('Der Faktor muss zwischen 0,1 und 2,0 liegen – Messwerte prüfen.', 'warn'); return; }
-      saveK(k, $('bK'));
+    function scanUi(j) {
+      const was = scanJ && scanJ.state; scanJ = j;
+      const run = j.state === 'running', p = j.points || [], fit = j.state === 'done' && j.fit === 'ok';
+      L.show('tScan', !run); L.show('tRun', run); L.show('tRes', j.state === 'done' || j.state === 'failed' || p.length > 0);
+      L.set('tRunN', j.total ? p.length + ' von ' + j.total + ' Punkten' : ''); $('tBar').style.width = (j.total ? (p.length / j.total) * 100 : 0) + '%';
+      L.set('tResT', run ? 'Messwerte' : 'Letzte Messfahrt (Pflanze ' + j.height_mm + ' mm)');
+      let m = null;
+      if (j.state === 'failed') m = ['err', 'alert', '<b>Messfahrt abgebrochen.</b> ' + esc(L.err(j.reason))];
+      else if (fit) m = ['ok', 'check', '<b>Vorschlag:</b> ' + sgn(j.near) + ' bei 50 mm, ' + sgn(j.far) + ' bei 250 mm. Danach weicht die Messung im Mittel noch ' + n(j.rms, 1) + ' mm ab.' + (j.rms > 15 ? ' Das ist viel, am besten die Fahrt wiederholen.' : '') + (j.near < -20 ? ' Der Sensor misst schon aus der Nähe deutlich zu weit. Das passiert bei schmalen Spitzen oder wenn die Spitze nicht unter dem Sensor steht. Bitte vor dem Übernehmen die Höhen mit dem Zollstock kontrollieren.' : '')];
+      else if (j.fit === 'few') m = ['warn', 'info', 'Der Messbereich war zu klein für eine Korrektur. Die Werte sind im Log gespeichert.'];
+      else if (j.fit) m = ['warn', 'alert', '<b>Die Werte passen nicht zusammen.</b> Die Abweichung ist größer, als der Sensor sie verursachen kann. Bitte Pflanzenhöhe, Topfhöhe und Erdstand prüfen und die Fahrt wiederholen.'];
+      if (m && j.log_failed) m[2] += ' <b>Nicht gespeichert:</b> Das Kalibrier-Log ist voll, bitte herunterladen und löschen.';
+      L.show('tMsg', !!m); if (m) { $('tMsg').className = 'alert ' + m[0]; L.html('tMsg', L.icon(m[1]) + '<div>' + m[2] + '</div>'); }
+      L.show('tTake', fit);
+      // Fehler = gemessen − echt, nach echtem Abstand sortiert
+      const d = p.slice().sort((a, b) => a[0] - b[0]);
+      const ser = [{ data: d.map((x) => [x[0], x[1] - x[0]]), color: 'var(--warn)' }];
+      if (fit) ser.push({ data: d.map((x) => [x[0], corrd(x[1], j.near, j.far) - x[0]]), color: 'var(--acc)' });
+      const ys = ser.flatMap((q) => q.data.map((x) => x[1])), lo = Math.min(-5, ...ys), hi = Math.max(10, ...ys);
+      const st = [5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 200, 400].find((v) => Math.floor(lo / v) * v + 3 * v >= hi) || 800, y0 = Math.floor(lo / st) * st; // glatte Achsenwerte
+      L.show('tChart', !$('p-hw').classList.contains('hide') && d.length > 1); L.show('tLeg', d.length > 1);
+      if (d.length > 1) L.chart($('tChart'), [{ data: [[50, 0], [250, 0]], color: 'var(--dim)', dash: true }].concat(ser), { xMin: 50, xMax: 250, yMin: y0, yMax: y0 + 3 * st, xFmt: (v) => Math.round(v) + ' mm', yFmt: (v) => Math.round(v) });
+      L.html('tLeg', '<span><i style="background:var(--warn)"></i>Messfehler in mm (über 0 = zu weit)</span>' + (fit ? '<span><i style="background:var(--acc)"></i>mit Vorschlag</span>' : ''));
+      L.html('tTab', d.map((x) => '<tr><td>' + n(x[0], 0) + ' mm</td><td>' + n(x[1], 0) + ' mm</td><td>' + sgn(x[1] - x[0]) + '</td><td>± ' + n(x[2], 1) + ' mm</td></tr>').join(''));
+      if (was === 'running' && !run) L.toast(j.state === 'done' ? 'Messfahrt abgeschlossen.' : 'Messfahrt abgebrochen.', j.state === 'done' ? 'ok' : 'warn');
+    }
+    window.addEventListener('resize', () => { if (scanJ) scanUi(scanJ); });
+    $('bDrive').onclick = async () => {
+      if (!L.validate($('tScan'))) return;
+      const h = +$('tH').value, r = scanRange(h), s = S || {};
+      if (!(await L.confirm({
+        title: 'Messfahrt starten?', icon: 'target', ok: 'Starten',
+        text: '<p>Die LED fährt bis auf etwa <b>' + r.near + ' mm</b> an die Pflanze heran, misst dabei an mehreren Stellen und fährt danach zurück. Das dauert bis zu 2 Minuten.</p><p>Pflanzenhöhe: <b>' + h + ' mm</b>, gemessen ab der Erde. Der Platz unter der LED muss frei sein.</p>' + (s.grow && s.grow.started ? '<p>Der Grow läuft weiter.</p>' : ''),
+      }))) return;
+      if (await L.run($('bDrive'), () => L.post('/api/tof/scan', { height_mm: h }))) loadScan();
     };
-    $('bKReset').onclick = async () => { if (await L.confirm({ title: 'Faktor zurücksetzen?', text: '<p>Die Abstandskorrektur wird auf 1,000 (keine Korrektur) gesetzt.</p>', ok: 'Zurücksetzen' })) saveK(1, $('bKReset')); };
+    $('bScanStop').onclick = () => L.run($('bScanStop'), async () => { await L.del('/api/tof/scan'); loadScan(); });
+    $('bAdj').onclick = async () => {
+      if (!L.validate($('tPos'))) return;
+      const r = await L.run($('bAdj'), () => L.post('/api/tof/ledpos', { rim_mm: +$('aRim').value }));
+      if (r) { L.toast('LED-Position abgeglichen (' + sgn(r.adj) + '). Jetzt die Messfahrt wiederholen.', 'ok', 6000); L.refresh(); }
+    };
+    $('bAdj0').onclick = async () => { if (await L.confirm({ title: 'Abgleich zurücksetzen?', text: '<p>Die Box rechnet wieder mit den Standardmaßen.</p>', ok: 'Zurücksetzen' }) && await L.run($('bAdj0'), () => L.post('/api/tof/ledpos', { reset: true }), 'Abgleich zurückgesetzt.')) L.refresh(); };
+    async function saveCorr(btn, near, far, msg) {
+      if (await L.run(btn, () => L.post('/api/tof/corr', { near, far }), msg)) { $('tNear').value = near; $('tFar').value = far; corrT.snap(); L.refresh(); }
+    }
+    $('bTake').onclick = () => saveCorr($('bTake'), scanJ.near, scanJ.far, 'Korrektur übernommen.');
+    $('bCorr').onclick = () => { if (L.validate($('tCorr'))) saveCorr($('bCorr'), +$('tNear').value, +$('tFar').value, 'Korrektur gespeichert.'); };
+    $('bCorr0').onclick = async () => { if (await L.confirm({ title: 'Korrektur ausschalten?', text: '<p>Beide Werte werden auf 0 gesetzt. Die Messfahrten im Log bleiben erhalten.</p>', ok: 'Ausschalten' })) saveCorr($('bCorr0'), 0, 0, 'Korrektur ausgeschaltet.'); };
 
     const nebT = L.track($('cNeb'), $('bNeb'));
     const nebUi = () => L.show('vBody', $('vEn').checked);
@@ -436,6 +534,11 @@
         L.set('lgSize', (j.size_kb || 0) + ' KB belegt'); L.set('lgMax', 'max. ' + (j.size_max_kb || 0) + ' KB (älteste Daten werden rotiert)');
         $('lgBar').style.width = j.size_max_kb ? Math.min(100, (j.size_kb / j.size_max_kb) * 100) + '%' : '0';
       }).catch(() => L.set('lgMeta', 'nicht verfügbar'));
+      L.get('/api/logs/tof_info').then((j) => {
+        L.set('lkMeta', (j.entries || 0) + ' Messpunkte');
+        L.set('lkSize', (j.size_kb || 0) + ' KB belegt'); L.set('lkMax', 'max. ' + (j.size_max_kb || 0) + ' KB');
+        $('lkBar').style.width = j.size_max_kb ? Math.min(100, (j.size_kb / j.size_max_kb) * 100) + '%' : '0';
+      }).catch(() => L.set('lkMeta', 'nicht verfügbar'));
       L.get('/api/logs/diag_info').then((j) => {
         L.set('ldMeta', (j.entries || 0) + ' Einträge · ' + (j.size_kb || 0) + ' / ' + (j.size_max_kb || 0) + ' KB');
         L.set('ldReset', j.reset_reason || '–'); L.set('ldMotor', j.motor_on ?? '0');
@@ -451,6 +554,7 @@
       if (await L.run(btn, () => L.del(url), 'Gelöscht.')) loadLogs();
     };
     $('bLgDel').onclick = () => delLog('/api/logs/grow_data', 'Grow-Daten löschen?', $('bLgDel'));
+    $('bLkDel').onclick = () => delLog('/api/logs/tof', 'Kalibrier-Log löschen?', $('bLkDel'));
     $('bLdDel').onclick = () => delLog('/api/logs/diag', 'Diagnose-Log löschen?', $('bLdDel'));
     $('bTrDel').onclick = () => delLog('/api/logs/plant_trend', 'Höhenverlauf löschen?', $('bTrDel'));
 
@@ -498,7 +602,7 @@
       if (firstSt) { firstSt = false; L.setVal($('hCab'), s.cabinet_height); $('hLc').checked = !!s.fan3_lc_filter; $('hWater').checked = !!(s.water && s.water.monitor); hwT.snap(); $('mTele').checked = s.telemetry !== false; teleT.snap(); }
       const wa = s.water || {};
       L.set('hWaterS', !wa.monitor ? '' : !wa.present ? 'Noch kein Schwimmerschalter erkannt. Die Überwachung beginnt, sobald er einmal genug Wasser gemeldet hat.' : wa.low ? 'Aktuell: Wasserstand niedrig' : 'Aktuell: Wasserstand in Ordnung', wa.low ? 'c-warn' : '');
-      tofUi(s); kUi(); timeUi(s);
+      tofUi(s); timeUi(s);
       const busy = !!(s.grow && s.grow.started) || !!(s.drying && s.drying.active);
       $('bSetup').disabled = busy; L.show('suLock', busy);
     });

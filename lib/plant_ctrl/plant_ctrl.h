@@ -21,6 +21,7 @@
 #include "stepper_ctrl.h"
 #include "tof_ctrl.h"
 #include "rtc_ctrl.h"
+#include "../../include/calib_config.h"
 
 namespace plant_ctrl {
 
@@ -158,6 +159,22 @@ struct DryingStatus {
   bool     warnTempHigh   = false;
 };
 
+// Messfahrt zur Kalibrierung des Abstandssensors: Die LED fährt den Messbereich über der Pflanze
+// ab. Der echte Abstand ergibt sich aus Motorposition und eingegebener Pflanzenhöhe.
+enum class ScanState : uint8_t { Idle, Moving, Measuring, Done, Failed };
+enum class ScanError : uint8_t {
+  None, Busy, Door, Drying, Motor, NoTof, Cabinet, TooTall, TooSmall, Mismatch, Timeout, Stopped, Interrupted
+};
+struct ScanPoint {
+  float   posMm;      // Motorposition
+  float   trueMm;     // echter Abstand Sensor -> Pflanzenspitze
+  float   measMm;     // Median der Messungen (mit Werkzeug-Offset, ohne Korrektur)
+  float   spreadMm;   // Streuung der Messungen (Standardabweichung)
+  float   signal;     // Signalstärke [MCPS]
+  uint8_t status;     // Messstatus des Sensors, 11 = gültig
+  uint8_t samples;
+};
+
 class PlantCtrl {
 public:
   PlantCtrl();
@@ -286,6 +303,18 @@ public:
   // Manuelle/Event-gesteuerte Annäherung triggern
   void triggerApproach();
 
+  // Messfahrt. plantTopMm = Höhe der Pflanzenspitze über dem Boxboden. Start und Abbruch werden
+  // nur vorgemerkt und in der Hauptschleife ausgeführt, damit sich der I2C-Bus nicht überschneidet.
+  ScanError startScan(float plantTopMm);
+  void      stopScan() { scanStopReq_ = true; }
+  bool      isScanning() const { return scanStartReq_ || scanState_ == ScanState::Moving || scanState_ == ScanState::Measuring; }
+  ScanState scanState() const { return scanState_; }
+  ScanError scanError() const { return scanError_; }
+  uint32_t  scanRun()   const { return scanRun_; }      // zählt jede beendete Fahrt
+  int       scanCount() const { return scanCount_; }    // Punkte werden nur angehängt: 0..scanCount()-1 sind lesbar
+  int       scanTotal() const { return scanTotal_; }
+  ScanPoint scanPoint(int i) const { return scanPts_[i]; }
+
   // Zustand
   double currentVpd()           const { return vpdIn_; }
   double currentVpdAir()         const { return vpd_calc::computeVpd(tIn_, rhIn_); }
@@ -368,6 +397,38 @@ private:
   // Abstand/ToF/Stepper
   void distanceTick_(uint32_t now);
   bool readTofForApproach_(uint32_t now); // true = frischer, verwertbarer Messwert in lastTofMm_
+
+  // Messfahrt
+  bool  scanTick_(uint32_t now);           // true = Messfahrt läuft, Abstandsregelung ruht
+  void  scanBegin_(uint32_t now);
+  void  scanGoTo_(float posMm, uint32_t now);
+  void  scanStorePoint_(float posMm);
+  void  scanFinish_(ScanState st, ScanError err);
+  float scanTrueMm_(float posMm) const { return scanZeroMm_ - posMm; }
+  volatile ScanState scanState_ = ScanState::Idle;
+  volatile ScanError scanError_ = ScanError::None;
+  volatile bool      scanStartReq_ = false;
+  volatile bool      scanStopReq_  = false;
+  volatile int       scanCount_ = 0;
+  volatile int       scanTotal_ = 0;
+  volatile uint32_t  scanRun_   = 0;
+  float     scanReqZeroMm_ = 0.0f;
+  float     scanZeroMm_    = 0.0f;         // echter Sensorabstand bei Motorposition 0
+  float     scanFromMm_    = 0.0f;         // Motorposition des ersten Messpunkts
+  float     scanStepMm_    = 0.0f;
+  float     scanTargetMm_  = 0.0f;
+  float     scanHomeMm_    = 0.0f;         // Position vor der Messfahrt
+  bool      scanGrow_      = false;
+  bool      scanLast_      = false;        // Pflanze ist so nah, dass dies der letzte Punkt ist
+  uint8_t   scanMismatch_  = 0;            // Messungen in Folge, bei denen die Pflanze zu nah ist
+  uint32_t  scanStartMs_   = 0;
+  uint32_t  scanPhaseMs_   = 0;
+  uint32_t  scanSample_    = 0;
+  int       scanN_         = 0;
+  float     scanVals_[lumina::calib::SCAN_SAMPLES];
+  float     scanSignalSum_ = 0.0f;
+  uint8_t   scanStatus_    = 0;
+  ScanPoint scanPts_[lumina::calib::SCAN_MAX_POINTS];
   bool isDoorClosed_();
   bool allowDownAdjustNow_(uint32_t now);
   float targetDistanceMm_() const;

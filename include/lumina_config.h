@@ -9,6 +9,7 @@
 #include <Arduino.h>
 #include "vpd_calc.h"
 #include "plant_ctrl.h"
+#include "calib_config.h"
 #include "debug_config.h"
 // #include "env_ctrl.h" // war: nur für DayMode/PhaseModeSettings; ersetzt durch plant_ctrl
 
@@ -223,6 +224,10 @@ namespace lumina
 
     // ToF-Sensor sitzt 10 mm unter der LED -> diesen Offset zur ToF-Messung hinzurechnen um den Abstand zwischen LED und Pflanze zu erhalten
     constexpr int TOF_LED_OFFSET_MM = 10;
+
+    // Geometrie der Box: LED-Unterkante in Referenzposition unter der Decke, lichte Innenhöhe
+    constexpr int LED_TOP_GAP_MM = 35;
+    constexpr int cabinetInnerMm(int cabinetCm) { return cabinetCm == 80 ? 760 : (cabinetCm == 100 ? 960 : 0); }
 
     // ToF-Leseintervall und Mittelung
     constexpr uint32_t TOF_READ_INTERVAL_MS = 50;   // Sicherheitsabstand für Sensor-Timing
@@ -488,13 +493,6 @@ namespace lumina
       1.10f, 1.40f,
       7.0f
     };
-  }
-
-  // --- Sensor-/Kalibrier-Defaults ---
-  namespace calib
-  {
-    constexpr int TOF_CAL_TARGET_MM = 50;
-    constexpr uint8_t TOF_CAL_SAMPLES = 10;
   }
 
 } // namespace lumina

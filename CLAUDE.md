@@ -43,6 +43,11 @@ Einzelheiten zum Update-Ablauf: `docs/OTA.md`. Pinbelegung: `docs/GPIO_Belegung.
 
 ## Hardware
 - **ToF (VL53L0X):** wird über XSHUT (Pin 14) nur bei Bedarf eingeschaltet. `lastTofMm()` liefert den letzten Wert ohne Buszugriff, auch wenn der Sensor schläft.
+- **Messbereich des ToF:** 50–250 mm ab LED-Fläche. Anzeige, API und Log nennen immer den Abstand ab LED-Fläche, intern wird mit dem Sensorabstand gerechnet (10 mm weniger). Weiter weg trifft der 25°-Kegel Erde und Topf. Pflanzenhöhe, Höhenverlauf und Blüte-Automatik nutzen nur Werte aus diesem Bereich (`measuredPlantHeight_(true)`), der Rohwert im Grow-Log ist ungefiltert.
+- **LED-Position je Box (`led_adj_mm`, ±30 mm):** gleicht Toleranzen beim Zusammenbau aus, ermittelt aus dem gemessenen Abstand LED-Fläche → Topfrand. Gilt für Messfahrt, Pflanzenhöhe und Growbox-Ansicht. `LED_TOP_GAP_MM` nicht wegen einer einzelnen Box ändern.
+- **Messfahrt (`PlantCtrl::scanTick_`):** Der Nutzer gibt die Pflanzenhöhe ein, die LED fährt 250 → 60 mm ab, der echte Abstand kommt aus der Motorposition. Abwärts nur per Jog mit Totmann-Schaltung, `moveTo` nur nach oben.
+- **Abstandskorrektur (`tof_fit.h`):** zwei mm-Werte bei 50 und 250 mm echtem Abstand, linear dazwischen, nach dem Offset angewandt. Schmale Spitzen brauchen auch bei 50 mm eine Korrektur (gemessen: rund 35 mm zu weit). Der Wert bei 50 mm darf nie positiv sein, sonst käme die LED zu nah an die Pflanze.
+- **Kalibrier-Log (`/led_calib.csv`):** sammelt alle Messfahrten über viele Grows, um daraus feste Korrekturwerte abzuleiten. Nie automatisch löschen oder rotieren.
 - **Sicherheit:** Der Abstand zwischen LED und Pflanze darf nie unter 50 mm fallen (`plant::SAFE_DIST_MM`).
 - **Dauerfahrt der LED (Jog):** Totmann-Schaltung. Der Schritt-Timer stoppt den Motor selbst, wenn 500 ms lang keine neue Abstandsmessung kommt (`jogKeepAlive()`), auch bei blockierter Hauptschleife.
 - **Fristen mit `millis()`:** `msPending()` bzw. Differenzen verwenden, nie `now < until`. Der Zähler läuft nach 49,7 Tagen über, ein Grow dauert länger.

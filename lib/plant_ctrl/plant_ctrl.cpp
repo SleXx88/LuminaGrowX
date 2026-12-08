@@ -1288,9 +1288,205 @@ bool PlantCtrl::readTofForApproach_(uint32_t now) {
   return true;
 }
 
+// ── Messfahrt (Kalibrierung des Abstandssensors) ─────────────────────────────
+
+ScanError PlantCtrl::startScan(float plantTopMm) {
+  namespace cal = lumina::calib;
+  if (isScanning() || setupMode_) return ScanError::Busy;
+  if (!tof_) return ScanError::NoTof;
+  if (!step_ || !step_->status().uart_ok) return ScanError::Motor;
+  if (step_->status().isHoming) return ScanError::Busy;
+  if (dryingMode_) return ScanError::Drying;
+  if (!lastDoorClosed_) return ScanError::Door;
+  const int innerMm = lumina::plant::cabinetInnerMm(cabinetHeight_);
+  if (innerMm == 0) return ScanError::Cabinet;
+
+  const float zero = (float)(innerMm - lumina::plant::LED_TOP_GAP_MM - lumina::plant::TOF_LED_OFFSET_MM) - plantTopMm;
+  if (zero - cal::SCAN_NEAR_MM < cal::SCAN_STEP_MM) return ScanError::TooTall;
+  if (zero - step_->getMaxTravelMm() > cal::RANGE_MAX_MM) return ScanError::TooSmall;
+  scanReqZeroMm_ = zero;
+  scanStopReq_   = false;
+  scanCount_     = 0;    // Punkte der vorigen Fahrt nicht mehr anzeigen
+  scanTotal_     = 0;
+  scanStartReq_  = true;
+  return ScanError::None;
+}
+
+void PlantCtrl::scanBegin_(uint32_t now) {
+  namespace cal = lumina::calib;
+  scanCount_  = 0;
+  scanError_  = ScanError::None;
+  scanZeroMm_ = scanReqZeroMm_;
+  scanGrow_   = growActive_;
+  scanHomeMm_ = step_->status().position_mm;
+
+  // Von 250 mm LED-Abstand schrittweise bis 60 mm, soweit der Fahrweg reicht
+  const float maxPos = step_->getMaxTravelMm();
+  const float from   = clamp(scanZeroMm_ - cal::RANGE_MAX_MM, 0.0f, maxPos);
+  const float to     = clamp(scanZeroMm_ - cal::SCAN_NEAR_MM, from, maxPos);
+  int steps = (int)ceilf((to - from) / cal::SCAN_STEP_MM);
+  if (steps > cal::SCAN_MAX_POINTS - 1) steps = cal::SCAN_MAX_POINTS - 1;
+  scanFromMm_ = from;
+  scanStepMm_ = (steps > 0) ? (to - from) / (float)steps : 0.0f;
+  scanTotal_  = steps + 1;
+  scanLast_   = false;
+  scanMismatch_ = 0;
+
+  adjustActive_ = false;
+  adjustFirstMeasure_ = true;
+  adjustWaitForStop_  = false;
+  step_->stop();
+  tof_->enable();
+  tofTooNearCount_ = 0;
+  scanStartMs_    = now;
+  diag::event("KALIB", "Messfahrt gestartet (%d Punkte)", scanTotal_);
+  scanState_ = ScanState::Moving;
+  scanStartReq_ = false;
+  scanGoTo_(scanFromMm_, now);
+}
+
+void PlantCtrl::scanGoTo_(float posMm, uint32_t now) {
+  scanTargetMm_   = posMm;
+  scanPhaseMs_    = now;
+  lastValidTofMs_ = now;
+  scanState_      = ScanState::Moving;
+}
+
+void PlantCtrl::scanFinish_(ScanState st, ScanError err) {
+  const float pos = step_->status().position_mm;
+  if (step_->status().isMoving && lastDoorClosed_ && err != ScanError::Interrupted) step_->stop();
+  tof_->disable();
+  if (growActive_) {
+    pendingApproach_ = true; // zurück auf den Sollabstand, bei offener Tür nach dem Schließen
+  } else if (lastDoorClosed_ && err != ScanError::Interrupted && scanHomeMm_ < pos) {
+    step_->moveTo(scanHomeMm_, lumina::plant::SPEED_LEVEL); // nur nach oben, also ohne Messung sicher
+  }
+  scanError_ = err;
+  scanState_ = st;
+  scanRun_   = scanRun_ + 1;
+  if (st == ScanState::Done) diag::event("KALIB", "Messfahrt fertig (%d Punkte)", scanCount_);
+  else                       diag::event("KALIB", "Messfahrt abgebrochen (Grund %d, %d Punkte)", (int)err, scanCount_);
+}
+
+void PlantCtrl::scanStorePoint_(float posMm) {
+  // Median (sortiert einfügen) und Streuung
+  float sum = 0.0f;
+  for (int i = 0; i < scanN_; i++) {
+    const float v = scanVals_[i];
+    sum += v;
+    int j = i - 1;
+    while (j >= 0 && scanVals_[j] > v) { scanVals_[j + 1] = scanVals_[j]; j--; }
+    scanVals_[j + 1] = v;
+  }
+  const float mean = sum / (float)scanN_;
+  float sq = 0.0f;
+  for (int i = 0; i < scanN_; i++) { const float d = scanVals_[i] - mean; sq += d * d; }
+
+  const int m = scanN_ / 2;
+  ScanPoint& p = scanPts_[scanCount_];
+  p.posMm    = posMm;
+  p.trueMm   = scanTrueMm_(posMm);
+  p.measMm   = (scanN_ % 2) ? scanVals_[m] : 0.5f * (scanVals_[m - 1] + scanVals_[m]);
+  p.spreadMm = sqrtf(sq / (float)scanN_);
+  p.signal   = scanSignalSum_ / (float)scanN_;
+  p.status   = scanStatus_;
+  p.samples  = (uint8_t)scanN_;
+  scanCount_ = scanCount_ + 1; // erst jetzt für den Webserver sichtbar
+}
+
+bool PlantCtrl::scanTick_(uint32_t now) {
+  namespace cal = lumina::calib;
+  if (scanStartReq_) {
+    // Seit der Anfrage kann sich etwas geändert haben
+    if (!lastDoorClosed_ || dryingMode_ || setupMode_) {
+      scanStartReq_ = false;
+      scanCount_ = 0;
+      scanError_ = lastDoorClosed_ ? ScanError::Interrupted : ScanError::Door;
+      scanState_ = ScanState::Failed;
+      return false;
+    }
+    scanBegin_(now);
+    return true;
+  }
+  if (scanState_ != ScanState::Moving && scanState_ != ScanState::Measuring) return false;
+
+  if (!lastDoorClosed_)                          { scanFinish_(ScanState::Failed, ScanError::Door); return false; }
+  if (growActive_ != scanGrow_ || dryingMode_ || setupMode_) { scanFinish_(ScanState::Failed, ScanError::Interrupted); return false; }
+  if (scanStopReq_)                              { scanFinish_(ScanState::Failed, ScanError::Stopped); return false; }
+  if (now - scanStartMs_ > cal::SCAN_TIMEOUT_MS) { scanFinish_(ScanState::Failed, ScanError::Timeout); return false; }
+
+  const StepperStatus st = step_->status();
+
+  if (scanState_ == ScanState::Moving) {
+    // Jede Fahrt wird vom Sensor überwacht; nur eine frische Messung hält die Fahrt nach unten am Leben
+    if (readTofForApproach_(now)) {
+      const float ledMm = (float)(tof_->lastBaseMm() + lumina::plant::TOF_LED_OFFSET_MM);
+      const bool  near  = tofTooNearCount_ > 0 || ledMm <= cal::SCAN_STOP_LED_MM;
+      // Pflanze deutlich näher als eingegeben? Einzelne Ausreißer zählen nicht.
+      const bool mismatch = scanTrueMm_(st.position_mm) - (float)tof_->lastBaseMm() > cal::SCAN_MISMATCH_MM &&
+                            (float)tof_->lastBaseMm() < cal::RANGE_MAX_MM;
+      scanMismatch_ = mismatch ? scanMismatch_ + 1 : 0;
+      if (scanMismatch_ >= 3) { scanFinish_(ScanState::Failed, ScanError::Mismatch); return false; }
+      if (near && scanTargetMm_ > st.position_mm) {
+        scanLast_     = true;
+        scanTargetMm_ = st.position_mm;
+      }
+    } else if (now - lastValidTofMs_ > 3000) {
+      scanFinish_(ScanState::Failed, ScanError::NoTof);
+      return false;
+    }
+
+    const float rest = scanTargetMm_ - st.position_mm;
+    if (rest > 1.0f && tofTooNearCount_ == 0 && now - lastValidTofMs_ <= lumina::plant::TOF_STALE_MS) {
+      if (st.isMoving && st.isMovingUp) { step_->stop(); return true; }
+      if (!st.isMoving) {
+        if (now == lastValidTofMs_) step_->jogDown(lumina::plant::SPEED_LEVEL); // nur direkt nach einer Messung anfahren
+        else return true;
+      }
+      step_->setTargetSpeedHz(rest > 8.0f ? cal::SCAN_FAST_HZ : cal::SCAN_SLOW_HZ);
+    } else if (rest < -1.0f) {
+      if (!st.isMoving) step_->moveTo(scanTargetMm_, lumina::plant::SPEED_LEVEL);
+    } else if (st.isMoving) {
+      step_->stop();
+    } else if (rest <= 1.0f) {
+      scanState_     = ScanState::Measuring;
+      scanPhaseMs_   = now;
+      scanN_         = 0;
+      scanSignalSum_ = 0.0f;
+      scanStatus_    = 0;
+      scanSample_    = tof_->sampleCount();
+    }
+    return true;
+  }
+
+  // Messen: LED steht
+  const int v = tof_->readRawMm();
+  const uint32_t sample = tof_->sampleCount();
+  if (sample != scanSample_) {
+    scanSample_ = sample;
+    if (v >= 0) { lastTofMm_ = v; lastValidTofMs_ = now; }
+    if (now - scanPhaseMs_ >= cal::SCAN_SETTLE_MS) {
+      scanVals_[scanN_] = (float)tof_->lastBaseMm();
+      scanN_ = scanN_ + 1;
+      scanSignalSum_ += tof_->lastSignalMcps();
+      scanStatus_ = tof_->lastRangeStatus();
+    }
+  }
+  if (scanN_ < cal::SCAN_SAMPLES) {
+    if (now - scanPhaseMs_ > 6000) scanFinish_(ScanState::Failed, ScanError::NoTof);
+    return true;
+  }
+  scanStorePoint_(st.position_mm);
+
+  if (scanLast_ || scanCount_ >= scanTotal_) scanFinish_(ScanState::Done, ScanError::None);
+  else scanGoTo_(scanFromMm_ + scanStepMm_ * (float)scanCount_, now);
+  return true;
+}
+
 void PlantCtrl::distanceTick_(uint32_t now) {
   if (!step_ || !tof_) return;
-  
+  if (scanTick_(now)) return;
+
   // Im Setup-Modus ToF auch bei offener Tür aktiv lassen für Live-Werte
   if (!isDoorClosed_() && !setupMode_) return;
 
