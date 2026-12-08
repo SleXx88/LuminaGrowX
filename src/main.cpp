@@ -95,7 +95,15 @@ static String getTelemetryId() {
   return id;
 }
 
+// Läuft als eigener Task: Der HTTPS-Abruf kann mehrere Sekunden dauern und darf die
+// Regelung nicht aufhalten. Abschaltbar unter Einstellungen > Wartung.
 static void sendTelemetryPing() {
+  {
+    Preferences prefs;
+    bool on = true;
+    if (prefs.begin("telemetry", true)) { on = prefs.getBool("enabled", true); prefs.end(); }
+    if (!on) { Serial.println(F("[Telemetrie] abgeschaltet")); return; }
+  }
   Serial.println(F("[Telemetrie] Starte Ping-Routine..."));
   String id = getTelemetryId();
   
@@ -131,6 +139,11 @@ static void sendTelemetryPing() {
     Serial.printf("[Telemetrie] Ping fehlgeschlagen: %s\n", http.errorToString(httpCode).c_str());
   }
   http.end();
+}
+
+static void startTelemetryTask() {
+  xTaskCreatePinnedToCore([](void*) { sendTelemetryPing(); vTaskDelete(nullptr); },
+                          "telemetry", 8192, nullptr, 1, nullptr, 0);
 }
 
 static void recoverI2C(int sdaPin, int sclPin) {
@@ -494,35 +507,26 @@ void loop()
     if (!telemetrySentThisBoot) {
       // Boot-Ping: sobald WiFi steht (mind. 10s Uptime, damit Stack stabil)
       if (now > 10000) {
-        sendTelemetryPing();
+        startTelemetryTask();
         telemetrySentThisBoot = true;
         lastTelemetryMs = now;
       }
     } else if (now - lastTelemetryMs >= 86400000UL) { // Alle 24 Stunden
-      sendTelemetryPing();
+      startTelemetryTask();
       lastTelemetryMs = now;
     }
   }
 
-  // Regelung nur laufen lassen, wenn kritische Sensoren OK
-  if (health::critical_ok()) {
-    // Regelung auf ~10 Hz drosseln für stabile Zeit-Deltas (dt_s)
-    static uint32_t lastCtrlMs = 0;
-    if (now - lastCtrlMs >= 100) {
-      lastCtrlMs = now;
-      
-      // Vor dem Update gehen wir davon aus, dass wir laufen (oder der Controller setzt es selbst)
-      health::state().control_paused = false;
-      
-      bool okUpdate = controller.update();
-      if (!okUpdate) {
-        // Sensor-Lesefehler -> pausieren und markieren
-        health::state().control_paused = true;
-      }
-    }
-  } else {
-    health::state().control_paused = true;
-    // Keine Regelung wenn SHT fehlt; Stepper tickt weiter, Web läuft
+  // Regelung auf ~10 Hz drosseln für stabile Zeit-Deltas (dt_s). Sie läuft auch bei
+  // ausgefallenen Sensoren weiter: update() kennt dafür eigene Notbetriebsarten und
+  // erkennt, wenn ein Sensor wieder Werte liefert.
+  static uint32_t lastCtrlMs = 0;
+  if (now - lastCtrlMs >= 100) {
+    lastCtrlMs = now;
+    // Vor dem Update gehen wir davon aus, dass wir laufen (update() setzt das Flag bei
+    // Tür-Pause oder Ausfall beider Sensoren)
+    health::state().control_paused = false;
+    if (!controller.update()) health::state().control_paused = true;
   }
 
   // Debug print every ~3s; nur wenn Regelung aktiv

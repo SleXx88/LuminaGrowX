@@ -58,31 +58,6 @@
       </dl>
     </section>
 
-    <section class="card">
-      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-temp"/></svg></span><h2>Messwerte</h2></div>
-      <dl class="kv">
-        <dt>Innen</dt><dd id="mIn">–</dd>
-        <dt>Außen</dt><dd id="mOut">–</dd>
-        <dt>VPD Blatt / Luft</dt><dd id="mVpd">–</dd>
-        <dt>Blatttemperatur (Offset)</dt><dd id="mLeaf">–</dd>
-        <dt>Taupunkt</dt><dd id="mDew">–</dd>
-        <dt>VPD-Ziel</dt><dd id="mTgt">–</dd>
-      </dl>
-    </section>
-
-    <section class="card">
-      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-zap"/></svg></span><h2>Geräte</h2></div>
-      <dl class="kv">
-        <dt>LED</dt><dd id="gLed">–</dd>
-        <dt>Abluft 1</dt><dd id="gF1">–</dd>
-        <dt>Abluft 2</dt><dd id="gF2">–</dd>
-        <dt>Umluft</dt><dd id="gF3">–</dd>
-        <dt>Luftpumpe</dt><dd id="gPump">–</dd>
-        <dt>Vernebler</dt><dd id="gNeb">–</dd>
-        <dt>Tür</dt><dd id="gDoor">–</dd>
-      </dl>
-    </section>
-
     <section class="card span2">
       <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-pulse"/></svg></span><h2>Diagnose</h2><span class="sp"></span>
         <a class="btn btn-sm" href="/api/logs/diag" download="diag_log.csv"><svg class="ic ic-sm"><use href="#i-download"/></svg>Diagnose-Log</a></div>
@@ -91,6 +66,7 @@
         <dt>Motor-Einschaltungen seit Start</dt><dd id="dMotor">–</dd>
         <dt>Diagnose-Ereignisse seit Start</dt><dd id="dEv">–</dd>
         <dt>Regelung</dt><dd id="dCtrl">–</dd>
+        <dt>Blatt-Offset (Blatt zu Luft)</dt><dd id="mLeaf">–</dd>
         <dt>Web-Dateien</dt><dd id="dFiles">–</dd>
       </dl>
     </section>
@@ -102,7 +78,6 @@
   'use strict';
   const MOD = [['sht_in', 'Innen-Sensor', 'Temperatur & Luftfeuchte'], ['sht_out', 'Außen-Sensor', 'Temperatur & Luftfeuchte'], ['dac', 'LED-Treiber', 'Dimmung'], ['fan', 'Lüfter-Steuerung', 'Abluft & Umluft'],
     ['rtc', 'Echtzeituhr', 'Datum & Uhrzeit'], ['tof', 'Abstandssensor', 'LED-Abstand / Pflanzenhöhe'], ['i2c0', 'Datenbus 1', 'Sensor-Kommunikation'], ['i2c1', 'Datenbus 2', 'Sensor-Kommunikation'], ['fs', 'Dateisystem', 'Weboberfläche & Logs']];
-  const NEB = ['Bereit', 'Wartet', 'Aktiv', 'Abkühlen'];
 
   window.pageInit = function () {
     const L = LGX, $ = L.id, n = L.n;
@@ -169,25 +144,8 @@
       ms += st.enabled ? ' · bestromt' : ' · stromlos';
       L.set('sMot', ms, mc);
       L.set('sCab', s.cabinet_height ? s.cabinet_height + ' cm' : 'nicht gesetzt');
-      // Messwerte
-      L.set('mIn', n(s.temp_c, 1, '°C') + ' · ' + n(s.humi_rh, 1, '%'));
-      L.set('mOut', n(s.temp_out_c, 1, '°C') + ' · ' + n(s.humi_out_rh, 1, '%'));
-      L.set('mVpd', n(s.vpd_kpa, 2) + ' / ' + n(s.vpd_air_kpa, 2) + ' kPa');
-      L.set('mLeaf', n(s.leaf_temp_c, 1, '°C') + ' (' + (s.vpd_leaf_offset_c >= 0 ? '+' : '') + n(s.vpd_leaf_offset_c, 2) + ')');
-      L.set('mDew', n(s.dew_c, 1, '°C'));
-      L.set('mTgt', L.has(s.vpd_target_min) ? n(s.vpd_target_min, 2) + '–' + n(s.vpd_target_max, 2) + ' kPa' + (s.vpd_target_night ? ' (Nacht)' : '') : '–');
-      // Geräte
-      L.set('gLed', s.light_on ? 'an · ' + n(s.light_pct, 1, '%') : 'aus');
-      L.set('gF1', n(s.fan_pct || 0, 0, '%') + ' · ' + (s.fan_rpm || 0) + ' U/min');
-      L.set('gF2', n(s.fan2_pct || 0, 0, '%') + ' · ' + (s.fan2_rpm || 0) + ' U/min');
-      L.set('gF3', (s.fan3_on ? 'an' : 'aus') + (s.fan3_lc_filter ? ' · ' + n(s.fan3_pct || 0, 0, '%') : '') + (s.fan3_lc_filter ? ' (LC-Filter)' : ''));
-      L.set('gPump', s.pump_on ? 'an' : 'aus');
-      let nt = NEB[s.nebulizer_state | 0] || '–';
-      if (s.nebulizer_state === 1 && s.nebulizer_wait_remain_s > 0) nt += ' (' + L.dur(s.nebulizer_wait_remain_s) + ')';
-      if (s.nebulizer_state === 3 && s.nebulizer_cool_remain_s > 0) nt += ' (' + L.dur(s.nebulizer_cool_remain_s) + ')';
-      L.set('gNeb', nt);
-      L.set('gDoor', s.door_open ? 'offen' : 'geschlossen', s.door_open ? 'c-warn' : '');
       // Diagnose
+      L.set('mLeaf', L.has(s.vpd_leaf_offset_c) ? (s.vpd_leaf_offset_c >= 0 ? '+' : '') + n(s.vpd_leaf_offset_c, 2, '°C') : '–');
       const dg = s.diag || {};
       L.set('dReset', dg.reset_reason || '–'); L.set('dMotor', dg.motor_on ?? '–'); L.set('dEv', dg.events ?? '–');
       L.set('dCtrl', h.control_paused ? 'pausiert' : s.grow && s.grow.started ? 'aktiv (Grow)' : s.drying && s.drying.active ? 'aktiv (Trocknung)' : 'bereit', h.control_paused ? 'c-warn' : '');

@@ -37,12 +37,6 @@ inline HealthState& state() {
   static HealthState s; return s;
 }
 
-// Kritisch für die Regelung: Innen- und Außen-SHT müssen verfügbar sein.
-inline bool critical_ok() {
-  const auto& m = state().mod;
-  return m.sht_in_ok && m.sht_out_ok;
-}
-
 // Mindestens ein Modul fehlerhaft?
 inline bool any_error() {
   const auto& m = state().mod;

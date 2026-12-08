@@ -40,5 +40,7 @@ Die Manifest-URL wird per `POST /api/update/config` (`manifest_url`) gesetzt und
 ## Web-UI
 
 - `/update` zeigt die aktuelle Version, prüft auf neue Releases, startet das Online-Update und erlaubt das manuelle Hochladen einer `.tar` Datei.
-- Bei Firmware-Update startet das Gerät automatisch neu. Nur Web-Assets ändern keinen Neustart erzwingen.
+- Die Suche läuft auf der Box im Hintergrund: `POST /api/update/check` startet sie, `GET /api/update/check` liefert `running` und danach das Ergebnis.
+- Die Regelung läuft während Download und Installation weiter.
+- Bei einem Firmware-Update startet das Gerät automatisch neu. Werden nur Web-Dateien aktualisiert, ist kein Neustart nötig.
 

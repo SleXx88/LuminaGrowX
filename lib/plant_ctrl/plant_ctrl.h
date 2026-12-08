@@ -27,6 +27,12 @@ namespace plant_ctrl {
 // Tagesmodi
 enum class DayMode : uint8_t { Day=0, Night=1, NightSilent=2 };
 
+// Läuft die Frist "until" noch? Übersteht den Überlauf von millis() nach 49,7 Tagen, denn ein
+// Grow dauert länger. Alle Fristen sind kürzer als 1 h, ein größerer Abstand heißt abgelaufen.
+inline bool msPending(uint32_t until, uint32_t now) {
+  return until != 0 && until != now && (uint32_t)(until - now) <= 3600000UL;
+}
+
 struct TimeHM {
   uint8_t hour;
   uint8_t minute;
@@ -314,7 +320,7 @@ public:
   
     int8_t fanVpdSign()  const { return fanSign_; }
 
-  bool   isHoldActive() const { return millis() < holdUntilMs_; }
+  bool   isHoldActive() const { return msPending(holdUntilMs_, millis()); }
 
 private:
   static int idxStage(vpd_calc::GrowthStage s) {
@@ -350,10 +356,18 @@ private:
   void detectDoorOrTransient(float t_now, float rh_now, uint32_t now_ms);
   void updateFanSignFromDewpoints();
   void updateDoorState_(uint32_t now);
+  // Klimasensor lesen; kurze Aussetzer mit dem letzten Wert überbrücken
+  struct SensorTrack { uint32_t lastTryMs = 0; uint32_t lastOkMs = 0; bool everOk = false; bool failed = false; };
+  bool readClimate_(SHT41Ctrl* s, SensorTrack& tr, double& t, double& rh, uint32_t now, bool inside);
+  // VPD-PI-Regelung inkl. Feuchte-/Temperaturschutz -> Abluft
+  void regulateExhaust_(uint32_t now, float dt_s, float baseFan, float fanMaxEff,
+                        float curVpdMin, float vpdTarget, int si);
+  void nebulizerOff_(uint32_t now);
   void setMode(DayMode mode);
 
   // Abstand/ToF/Stepper
   void distanceTick_(uint32_t now);
+  bool readTofForApproach_(uint32_t now); // true = frischer, verwertbarer Messwert in lastTofMm_
   bool isDoorClosed_();
   bool allowDownAdjustNow_(uint32_t now);
   float targetDistanceMm_() const;
@@ -431,6 +445,7 @@ private:
 
   double tIn_ = NAN, rhIn_ = NAN, vpdIn_ = NAN, dpIn_ = NAN;
   double tOut_ = NAN, rhOut_ = NAN, dpOut_ = NAN;
+  SensorTrack trackIn_, trackOut_;
   double vpdFilt_ = NAN, prevTIn_ = NAN, prevRhIn_ = NAN;
 
   // --- Leaf-VPD ---
@@ -485,6 +500,10 @@ private:
   bool     adjustWaitForStop_ = false; // Warten bis Motor nach initialem stop() steht
   bool     adjustFirstMeasure_ = true;  // EMA-Filter beim nächsten Messwert neu initialisieren
   float    adjustSmoothedErr_ = 0.0f;   // Geglätteter Fehler (EMA)
+  bool     adjustHasSample_ = false;    // seit Beginn der Anpassung frisch gemessen?
+  uint32_t lastTofSample_ = 0;          // zuletzt ausgewertete Messung (ToFCtrl::sampleCount)
+  uint8_t  tofTooNearCount_ = 0;        // "zu nah"-Messungen in Folge
+  uint32_t lastAdjustReinitMs_ = 0;
 
   // Schimmelprävention / Per-Phase-Grenzen
   float rhCap_[3]         = {80.0f, 65.0f, 50.0f};

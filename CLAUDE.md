@@ -43,8 +43,14 @@ Einzelheiten zum Update-Ablauf: `docs/OTA.md`. Pinbelegung: `docs/GPIO_Belegung.
 
 ## Hardware
 - **ToF (VL53L0X):** wird über XSHUT (Pin 14) nur bei Bedarf eingeschaltet. `lastTofMm()` liefert den letzten Wert ohne Buszugriff, auch wenn der Sensor schläft.
-- **Sicherheit:** Der Abstand zwischen LED und Pflanze darf nie unter 50 mm fallen.
+- **Sicherheit:** Der Abstand zwischen LED und Pflanze darf nie unter 50 mm fallen (`plant::SAFE_DIST_MM`).
+- **Dauerfahrt der LED (Jog):** Totmann-Schaltung. Der Schritt-Timer stoppt den Motor selbst, wenn 500 ms lang keine neue Abstandsmessung kommt (`jogKeepAlive()`), auch bei blockierter Hauptschleife.
+- **Fristen mit `millis()`:** `msPending()` bzw. Differenzen verwenden, nie `now < until`. Der Zähler läuft nach 49,7 Tagen über, ein Grow dauert länger.
+- **Ausfall der Klimasensoren im Grow:** 30 s werden überbrückt. Fehlt nur der Innensensor, läuft die Abluft mit 100 % und der Vernebler bleibt aus, Licht, Tür und LED-Abstand laufen weiter. Fehlen beide, gehen LED und Lüfter aus.
+- **Wasserstand (Pin 40):** Gewarnt wird erst, wenn der Schwimmerschalter einmal „OK“ gemeldet hat. Ohne Schalter zieht der Pullup den Eingang dauerhaft auf „zu niedrig“.
 - **Umluft-Lüfter (`fan3`):** gilt global für alle Phasen (Standard 50 %). Nur mit LC-Filter-Addon regelbar: 2 s Starthilfe mit 50 %, danach werden 1–100 % auf 20–100 % PWM abgebildet. Ohne Addon nur An/Aus (`applyCircFan_`).
+- **Hotspot:** nur für die Ersteinrichtung und als Notzugang. Er schließt sich 10 s nach der WLAN-Verbindung, im Assistenten erst beim Neustart nach „Abschließen“. Die Box braucht keinen Passwortschutz, sie soll im eigenen WLAN frei erreichbar sein.
+- **Nichts Blockierendes in der Hauptschleife und in HTTP-Handlern:** MQTT, Update-Suche, Benachrichtigung und Telemetrie laufen in eigenen Tasks. MQTT-Befehle werden nur in der Hauptschleife ausgeführt.
 - **Internet-Prüfung:** gilt erst nach 3 Fehlversuchen in Folge als offline (Timeout 3 s).
 
 ## Vorgaben für die VPD-/Lüfter-Regelung (`lib/plant_ctrl`)
@@ -67,5 +73,6 @@ Kleine Box (~160 l) mit passivem Einlass und hoher Totzeit. Abluft kann den VPD 
 - **Gemeinsame Basis:** `app.css` (Design-System, hell/dunkel) und `app.js` (`window.LGX`: Navigation, Live-Status per WebSocket mit Polling-Rückfall, `api/post/run`, `toast`, `modal/confirm`, `validate`, `track`, `chart`). Jede Seite definiert nur `window.pageInit`. Keine externen Abhängigkeiten, die Oberfläche muss im Hotspot-Modus offline laufen.
 - **Eingaben:** Grenzen stehen als `min/max/step` im HTML (±-Tasten über `data-step`), Querprüfungen über `el._check`. Der Server prüft dieselben Grenzen noch einmal. `LGX.track(card, saveBtn)` aktiviert Speichern nur bei Änderungen und verhindert, dass Live-Updates Eingaben überschreiben. Unumkehrbare Aktionen immer über `LGX.confirm`.
 - **Licht-Zeitplan:** Gewählt wird nur die Startzeit. Ende = Start + `lightHours` (Profi-Modus) bzw. Lichtdauer aus dem Standard-Ablauf.
+- **Klimaverlauf (Übersicht):** kommt aus dem Grow-Log im Dateisystem (`/api/logs/grow_data?tail=<Bytes>`) und übersteht Neustarts. Werden die Spalten in `writeLogLine_` geändert, `loadHist()` in `index.html` anpassen.
 - **Auslieferung:** Assets werden beim Bauen gzip-komprimiert (`tools/pio_web_gzip.py` für das Image, `tools/make_tar.ps1` für das Update-Paket), die Quellen in `data/` bleiben lesbar. Der Server liefert `<datei>.gz` mit ETag aus. Liegen `x` und `x.gz` nebeneinander, entfernt die Firmware die veraltete Variante.
 - Neue Seiten und Assets brauchen eine eigene Route in `WebCtrl::setupRoutes_()`. Kein `serveStatic`, damit Logs und Konfiguration nicht öffentlich abrufbar sind.

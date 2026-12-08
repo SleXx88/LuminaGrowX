@@ -34,6 +34,8 @@ struct AppCfg {
   uint8_t  plantType = 0;           // 0=Benutzerdefiniert, 1=Cannabis
   uint8_t  cannabisType = 0;        // 0=Indica, 1=Sativa
   bool     legalMode = true;        // Legal-Mode (50g) default AN
+  bool     waterMonitor = true;     // Wasserstand überwachen
+  bool     waterSeen = false;       // Schwimmerschalter hat schon einmal "OK" gemeldet -> ist angeschlossen
 };
 struct GrowState { bool started=false; uint32_t start_epoch=0; uint16_t total_days=90; bool profi_mode=false;
   uint32_t flower_epoch=0; uint8_t flower_trigger=0; // 0=tagebasiert, 1=höhebasiert
@@ -71,6 +73,27 @@ struct NebulizerCfg {
   uint16_t delayMin   = 5;
   uint16_t minOnS     = 30;
   uint16_t cooldownS  = 120;
+};
+
+// Kurzer Statustext, den der Update-Task schreibt und der Webserver-Task liest
+class SharedText {
+public:
+  SharedText(const char* s = "") { set_(s); }
+  SharedText& operator=(const char* s)   { set_(s); return *this; }
+  SharedText& operator=(const String& s) { set_(s.c_str()); return *this; }
+  String str() const {
+    char tmp[sizeof(buf_)];
+    portENTER_CRITICAL(&mux_); memcpy(tmp, buf_, sizeof(tmp)); portEXIT_CRITICAL(&mux_);
+    return String(tmp);
+  }
+private:
+  void set_(const char* s) {
+    char tmp[sizeof(buf_)] = {0};
+    strlcpy(tmp, s ? s : "", sizeof(tmp));
+    portENTER_CRITICAL(&mux_); memcpy(buf_, tmp, sizeof(tmp)); portEXIT_CRITICAL(&mux_);
+  }
+  char buf_[128];
+  mutable portMUX_TYPE mux_ = portMUX_INITIALIZER_UNLOCKED;
 };
 
 class WebCtrl {
@@ -158,7 +181,14 @@ private:
   String updateProgressJson_();
 
   // WhatsApp
+  // Blockiert (HTTPS) -> nur aus notifyTask_. startNotifyJob_() kehrt sofort zurück.
   bool whatsappSend_(const String& phone, const String& apikey, const String& message);
+  struct NotifyJob { WebCtrl* self; String phone; String apikey; String msg; bool isTest; };
+  enum class NotifyTest : uint8_t { idle, running, ok, failed };
+  volatile NotifyTest notifyTest_ = NotifyTest::idle;
+  bool startNotifyJob_(const String& phone, const String& apikey, const String& msg, bool isTest);
+  static void notifyTask_(void* arg);
+  String notifyStatusText_();
 
   void checkStepperCalibration_();
 
@@ -217,6 +247,22 @@ private:
   uint16_t plantTrendLastDay_ = 0;
 
   void savePlantTrendDay_(uint16_t day, int avgMm);
+  // Messungen des laufenden Tages überstehen so einen Neustart (NVS)
+  void savePlantTrendToday_();
+  void loadPlantTrendToday_();
+  void resetPlantTrend_();
+
+  // Wasserstand (Schwimmerschalter, LOW = OK, HIGH = zu niedrig)
+  void     waterTick_(uint32_t now);
+  bool     waterKnown_     = false;  // entprellter Zustand liegt vor
+  bool     waterLow_       = false;
+  bool     waterRaw_       = false;
+  uint32_t waterRawSince_  = 0;
+  bool     waterRawInit_   = false;
+
+  // Telemetrie (anonymer Ping in main.cpp), abschaltbar
+  bool telemetryOn_ = true;
+  void saveTelemetry_(bool on);
 
   // Trocknung: Tageszähler, Verlauf (NDJSON) und Hinweise
   uint16_t dryingDay_() const;
@@ -245,15 +291,18 @@ private:
   // Temporary file for package upload/download
   String pkgTempPath_ = "/.update_pkg.tar";
   File uploadFile_; // kept open across chunks during manual upload
+  AsyncWebServerRequest* uploadReq_ = nullptr; // Anfrage, der der laufende Upload gehört
+  String uploadErr_;                           // erster Fehler beim Schreiben des Pakets
+  void abortUpload_(const String& err);
 
   // Update job state
   bool updateJobRunning_ = false;
-  String updatePhase_ = "idle"; // idle|checking|downloading|applying|done|error
-  String updateMsg_;
+  SharedText updatePhase_{"idle"}; // idle|checking|downloading|applying|done|error
+  SharedText updateMsg_;
   bool updateOk_ = false;
   bool updateFwUpdated_ = false;
   int updateFilesUpdated_ = 0;
-  String updateErr_;
+  SharedText updateErr_;
   // Progress counters
   int32_t updateDLTotal_ = -1;
   int32_t updateDLSoFar_ = 0;
@@ -269,16 +318,21 @@ private:
   void tofCalibTaskRun_();
 
   // Background: daily auto-check for updates (03:00)
-  bool updateCheckJobRunning_ = false;
+  volatile bool updateCheckJobRunning_ = false;
   bool latestKnownHasUpdate_ = false;
   String latestKnownTag_;
   uint32_t lastUpdateCheckMs_ = 0;  // Millis of last check
     bool firstUpdateCheckDone_ = false;
   static void updateCheckTaskTrampoline_(void* arg);
   void updateCheckTaskRun_();
+  bool startUpdateCheck_();
+  // Ergebnis der letzten Suche; nur lesen, wenn updateCheckJobRunning_ false ist
+  bool   checkOk_ = false;
+  String checkLatest_;
+  String checkChangelog_;
 
   // Background WiFi connect (avoids blocking AsyncTCP task → WDT)
-  struct WifiConnectArgs { net_ctrl::NetCtrl* net; bool closeAPOnSuccess; WebCtrl* self; };
+  struct WifiConnectArgs { net_ctrl::NetCtrl* net; WebCtrl* self; };
   static void wifiConnectTask_(void* arg);
   volatile bool wifiConnectRunning_ = false;
 

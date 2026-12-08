@@ -36,8 +36,10 @@ public:
   // Update hostname and mDNS name live
   void setHostname(const char* name);
 
-  // Try reconnecting STA immediately with stored cfg (non-blocking of main loop, but waits up to timeoutMs here)
-  bool reconnectSTA(bool closeAPOnSuccess = true, uint32_t timeoutMs = 12000);
+  // Verbindet mit den gespeicherten Daten neu und wartet bis zu timeoutMs auf das Ergebnis.
+  // Blockiert den Aufrufer -> nur aus einem eigenen Task. mDNS, Zeitabgleich und das
+  // Schließen des Hotspots erledigt danach tick() in der Hauptschleife.
+  bool reconnectSTA(uint32_t timeoutMs = 12000);
 
   enum class ResetEvent {
     NONE,
@@ -45,8 +47,12 @@ public:
     FACTORY_RESET
   };
 
-  // Non-blocking loop task to check reset pin for long-press
+  // Nicht blockierend: WLAN-Überwachung, Hotspot-Zeitlimit, Reset-Taste
   ResetEvent tick();
+
+  // Vor einer WLAN-Suche aufrufen: hält laufende Verbindungsversuche an, weil der Treiber
+  // währenddessen nicht suchen kann. Eine bestehende Verbindung bleibt unberührt.
+  void prepareScan();
 
   // AP control
   void stopAP() { WiFi.softAPdisconnect(true); apActive_ = false; }
@@ -102,8 +108,13 @@ private:
   bool     apTriggeredThisPress_ = false;
   bool     factoryTriggeredThisPress_ = false;
   uint32_t apAutoCloseAt_ = 0;
+  bool     keepAP_ = false;             // Ersteinrichtung: Hotspot trotz WLAN-Verbindung offen lassen
+  bool     staHold_ = false;            // Hotspot beim Start per Taste erzwungen: kein WLAN-Versuch
   bool     lastStaConnected_ = false;
-  uint32_t wifiDisconnectAt_ = 0;
+  uint32_t staRetryAt_ = 0;             // nächster eigener Verbindungsversuch
+  volatile bool staConnecting_ = false; // reconnectSTA() läuft in einem anderen Task
+
+  void startSTA_();                     // Verbindungsaufbau anstoßen, ohne zu warten
 
   void restartMdns_();
 };

@@ -164,7 +164,10 @@
     'Grow mode active': 'Ein Grow läuft – bitte zuerst beenden.',
     'grow not started': 'Es läuft kein Grow.',
     'update running': 'Es läuft bereits ein Update.',
-    'wifi not connected': 'Kein WLAN – Online-Update nicht möglich.',
+    'wifi not connected': 'Kein WLAN verbunden – dafür braucht die Box Internet.',
+    'phone or key missing': 'Bitte Telefonnummer und API-Key eintragen.',
+    busy: 'Es läuft bereits ein Versand – bitte kurz warten.',
+    'no memory': 'Das Gerät ist gerade ausgelastet – bitte gleich noch einmal versuchen.',
     'notifications disabled': 'Benachrichtigungen sind deaktiviert.',
     'send failed': 'Senden fehlgeschlagen – Telefonnummer und API-Key prüfen.',
     'no tof': 'Abstandssensor nicht verfügbar.',
@@ -288,7 +291,7 @@
 
   const LEGAL = '<div class="md" style="font-size:13.5px">' +
     '<h3>1. Software-Lizenz (LuminaGrowX)</h3><p>Diese Software ist geistiges Eigentum von <strong>Martin Teske</strong>. Dem Nutzer wird ein nicht-exklusives Recht eingeräumt, die Software ausschließlich für den Betrieb der <strong>LisaPro Growbox</strong> im privaten Rahmen zu nutzen.</p>' +
-    '<p><strong>Wichtiger Hinweis:</strong> Die Software ist proprietär (Closed Source). Eine Offenlegung, Herausgabe oder Einsichtnahme in den Quellcode ist ausgeschlossen und erfolgt ausdrücklich auch nicht auf Anfrage. Jegliche Dekompilierung, Modifikation oder gewerbliche Weiterverbreitung ist untersagt.</p>' +
+    '<p>LuminaGrowX ist kostenlose Software (Freeware). Der Quellcode ist öffentlich einsehbar, steht aber unter keiner Open-Source-Lizenz: Eine kommerzielle Verwertung, Dekompilierung oder die Verbreitung veränderter Versionen ist ohne vorherige Zustimmung nicht gestattet.</p>' +
     '<h3>2. Hinweis zum Produkt</h3><p>Bei der Growbox "LisaPro" handelt es sich um einen technischen Bausatz. Die LisaPro Growbox ist ein Produkt von <strong>MutualGarden.de</strong>. Da der Zusammenbau, die Verkabelung und die Inbetriebnahme durch den Kunden (Endnutzer) erfolgt, liegt die Verantwortung für die elektrische Sicherheit und die bauliche Integrität vollständig beim ausführenden Nutzer.</p>' +
     '<h3>3. Haftungsausschluss</h3><div class="tip" style="display:block;color:var(--text)"><strong>WICHTIG:</strong> Die Nutzung dieser Software erfolgt auf eigene Gefahr ("as is"). Der Software-Entwickler (Martin Teske) sowie der Kooperationspartner (MutualGarden) übernehmen keinerlei Haftung für:<ul><li>Schäden durch unsachgemäßen Zusammenbau des Bausatzes.</li><li>Sach- oder Folgeschäden (z. B. Brände, Wasserschäden, elektrische Defekte), die durch Fehlfunktionen der Hardware resultieren könnten.</li><li>Ernteausfälle oder das Absterben von Pflanzen.</li></ul></div>' +
     '<h3>4. Urheberrecht &amp; Marken</h3><p>Das Urheberrecht an der Steuerungs-Software liegt bei Martin Teske. Sämtliche Rechte am Gehäuse-Design sowie der Marke "LisaPro" liegen exklusiv bei <a href="https://mutualgarden.de" target="_blank" rel="noopener">MutualGarden.de</a>.</p>' +
@@ -480,14 +483,15 @@
   W.addEventListener('beforeunload', (e) => { if (L.anyDirty()) { e.preventDefault(); e.returnValue = ''; } });
 
   /* ── Mini-Liniendiagramm (SVG) ──────────────────────────────────── */
-  /** series: [{data:[[x,y]...], color, label, dash}], opt: {yMin,yMax,xFmt,yFmt,band:[y1,y2]} */
+  /** series: [{data:[[x,y]...], color, label, dash}], opt: {xMin,xMax,yMin,yMax,xFmt,yFmt,band:[y1,y2]}.
+      Rückgabe: Achsen-Umrechnung {X,Y,x0,x1,pl,pr,w} für ein Fadenkreuz, ohne Daten undefined. */
   L.chart = function (svg, series, opt) {
     opt = opt || {};
     const w = svg.clientWidth || 600, h = svg.clientHeight || 180, pl = 34, pr = 8, pt = 8, pb = 20;
     let xs = [], ys = [];
     series.forEach((s) => s.data.forEach((p) => { if (ok(p[1])) { xs.push(p[0]); ys.push(p[1]); } }));
     if (!xs.length) { svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" class="ax">Noch keine Daten</text>'; return; }
-    let x0 = Math.min.apply(0, xs), x1 = Math.max.apply(0, xs);
+    let x0 = opt.xMin != null ? opt.xMin : Math.min.apply(0, xs), x1 = opt.xMax != null ? opt.xMax : Math.max.apply(0, xs);
     let y0 = opt.yMin != null ? opt.yMin : Math.min.apply(0, ys), y1 = opt.yMax != null ? opt.yMax : Math.max.apply(0, ys);
     if (opt.band) { y0 = Math.min(y0, opt.band[0]); y1 = Math.max(y1, opt.band[1]); }
     if (x1 === x0) x1 = x0 + 1;
@@ -507,6 +511,7 @@
     });
     svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
     svg.innerHTML = s;
+    return { X, Y, x0, x1, pl, pr, w };
   };
 
   /* ── Theme ──────────────────────────────────────────────────────── */

@@ -202,6 +202,9 @@ void PlantCtrl::applyExhaust_(float demandPct, bool force, uint32_t now, float d
   using namespace lumina::fanmix;
   (void)dt_s;
   demandPct = clamp(demandPct, 0.0f, 100.0f);
+  // Tür offen mit "Regelung pausieren": Abluft bleibt aus. Sonst würden Regler (force) und
+  // Tür-Aktion die Lüfter in jedem Durchlauf abwechselnd ein- und ausschalten.
+  if (growActive_ && !dryingMode_ && !lastDoorClosed_ && doorActions_.pauseControl) demandPct = 0.0f;
 
   // Gesamt-Luftmenge in Einzel-%-Einheiten (0..200): historisch liefen beide Lüfter auf
   // demandPct, also Summe = 2 x demandPct. Daraus folgt der Stellbereich und der
@@ -310,7 +313,7 @@ void PlantCtrl::detectDoorOrTransient(float t_now, float rh_now, uint32_t now_ms
     const float dT  = fabsf(t_now - prevTIn_);
     const float dRh = fabsf(rh_now - prevRhIn_);
     if (dT >= doorDeltaT_ || dRh >= doorDeltaRh_) {
-      if (now_ms + doorHoldMs_ > holdUntilMs_) holdUntilMs_ = now_ms + doorHoldMs_;
+      if (!msPending(holdUntilMs_, now_ms) || holdUntilMs_ - now_ms < doorHoldMs_) holdUntilMs_ = now_ms + doorHoldMs_;
     }
   }
   prevTIn_ = t_now;
@@ -366,7 +369,7 @@ void PlantCtrl::applyCircFan_(float f3Raw, uint32_t now) {
     if (fan3LcFilter_) {
       // PWM-Regelung: Kick-Start + lineares Mapping
       if (fan3WasOff_) { fan3KickUntilMs_ = now + 2000; fan3WasOff_ = false; }
-      f3Eff = (now < fan3KickUntilMs_) ? 50.0f : (20.0f + (f3Raw * 0.8f));
+      f3Eff = msPending(fan3KickUntilMs_, now) ? 50.0f : (20.0f + (f3Raw * 0.8f));
     } else {
       // Kein LC-Filter: MOSFET nur An/Aus (100% duty = volle Versorgungsspannung)
       fan3WasOff_ = false;
@@ -678,7 +681,7 @@ void PlantCtrl::updateNebulizer_(uint32_t now, float vpdFilt, float vpdMax, floa
 
   switch (nebStatus_.state) {
     case 0: // IDLE
-      if (vpdAbove && !rhInterlock && now >= nebCooldownUntil_) {
+      if (vpdAbove && !rhInterlock && !msPending(nebCooldownUntil_, now)) {
         nebVpdAboveMs_ = now;
         nebStatus_.state = 1;
       }
@@ -711,9 +714,9 @@ void PlantCtrl::updateNebulizer_(uint32_t now, float vpdFilt, float vpdMax, floa
       break;
 
     case 3: // COOLDOWN
-      nebStatus_.coolRemainS = (now < nebCooldownUntil_)
+      nebStatus_.coolRemainS = msPending(nebCooldownUntil_, now)
         ? (int32_t)((nebCooldownUntil_ - now) / 1000) : 0;
-      if (now >= nebCooldownUntil_) {
+      if (!msPending(nebCooldownUntil_, now)) {
         nebStatus_.state = 0;
         nebStatus_.coolRemainS = 0;
       }
@@ -738,239 +741,63 @@ void PlantCtrl::tickSetup() {
   distanceTick_(now);
 }
 
-bool PlantCtrl::update() {
-  if (!sensorIn_ || !sensorOut_ || !fan_ || !led_) return false;
-  const uint32_t now = millis();
-  
-  // Im Setup-Modus übernimmt tickSetup() die Überwachung und das Polling
-  if (!setupMode_) {
-    updateDoorState_(now);
-  }
+bool PlantCtrl::readClimate_(SHT41Ctrl* s, SensorTrack& tr, double& t, double& rh, uint32_t now, bool inside) {
+  constexpr uint32_t HOLD_MS       = 30000; // so lange gilt der letzte Wert weiter
+  constexpr uint32_t RETRY_FAST_MS = 1000;  // Leseversuche während der Überbrückung
+  constexpr uint32_t RETRY_SLOW_MS = 10000; // ... und bei erkanntem Ausfall
+  if (!s) { t = NAN; rh = NAN; return false; }
 
-  const float dt_s = (lastMs_ == 0) ? 0.0f : (float)(now - lastMs_) / 1000.0f;
-  lastMs_ = now;
-
-  updateFanLeadDaily_(); // Lead-Lüfter einmal pro Kalendertag wechseln
-
-  {
-    silentActive_ = false;
-    if (silent_.enabled) {
-      uint16_t y; uint8_t mo, d, hh, mi, ss;
-      bool timeOk = false;
-      time_t now_ts = time(nullptr);
-      struct tm tmL; localtime_r(&now_ts, &tmL);
-      if (tmL.tm_year >= 120) {
-        hh = tmL.tm_hour; mi = tmL.tm_min; timeOk = true;
-      } else if (rtc_ && rtc_->readComponents(y, mo, d, hh, mi, ss)) {
-        timeOk = true;
+  const uint32_t retryMs = tr.failed ? RETRY_SLOW_MS : RETRY_FAST_MS;
+  if (!s->hasError() || tr.lastTryMs == 0 || now - tr.lastTryMs >= retryMs) {
+    tr.lastTryMs = now;
+    float tC = NAN, h = NAN;
+    if (s->read(tC, h)) {
+      t = tC; rh = h;
+      tr.lastOkMs = now;
+      if (tr.failed || !tr.everOk) {
+        if (inside) health::set_sht_in(true); else health::set_sht_out(true);
+        if (!health::any_error()) health::state().message = "";
+        if (tr.failed) diag::event("SENSOR", "%s liefert wieder Werte", inside ? "Innensensor" : "Aussensensor");
       }
-      if (timeOk) {
-        auto toMin = [](uint8_t H, uint8_t M) -> int { return (int)H * 60 + (int)M; };
-        const int nowMin = toMin(hh, mi);
-        const int startMin = toMin(silent_.start.hour, silent_.start.minute);
-        const int endMin = toMin(silent_.end.hour, silent_.end.minute);
-        if (startMin <= endMin) silentActive_ = (nowMin >= startMin) && (nowMin < endMin);
-        else                    silentActive_ = (nowMin >= startMin) || (nowMin < endMin);
-      }
+      tr.everOk = true; tr.failed = false;
+      return true;
     }
   }
 
-  static uint32_t lastRetryIn = 0; static uint32_t lastRetryOut = 0;
-  const uint32_t RETRY_MS = 10000; 
-  float tC_in = NAN, rh_in = NAN; float tC_out = NAN, rh_out = NAN;
-  bool okIn = false, okOut = false;
+  // Kein neuer Wert: kurze Aussetzer mit dem letzten Wert überbrücken, damit ein einzelner
+  // Lesefehler nicht die Abluft auf 100 % reißt.
+  if (tr.everOk && !tr.failed && now - tr.lastOkMs < HOLD_MS) return true;
 
-  if (sensorIn_) {
-    if (!sensorIn_->hasError() || (now - lastRetryIn > RETRY_MS)) {
-      if (sensorIn_->read(tC_in, rh_in)) { tIn_ = tC_in; rhIn_ = rh_in; okIn = true; lastRetryIn = now; }
-      else lastRetryIn = now;
-    } else { tIn_ = NAN; rhIn_ = NAN; }
+  if (!tr.failed) {
+    tr.failed = true;
+    if (inside) health::set_sht_in(false, F("Klimasensor innen ausgefallen"));
+    else        health::set_sht_out(false, F("Klimasensor außen ausgefallen"));
+    diag::event("SENSOR", "%s ausgefallen", inside ? "Innensensor" : "Aussensensor");
   }
-  if (sensorOut_) {
-    if (!sensorOut_->hasError() || (now - lastRetryOut > RETRY_MS)) {
-      if (sensorOut_->read(tC_out, rh_out)) { tOut_ = tC_out; rhOut_ = rh_out; okOut = true; lastRetryOut = now; }
-      else lastRetryOut = now;
-    } else { tOut_ = NAN; rhOut_ = NAN; }
+  t = NAN; rh = NAN;
+  return false;
+}
+
+void PlantCtrl::nebulizerOff_(uint32_t now) {
+  if (nebStatus_.on) {
+    const int pin = lumina::pins::NEBULIZER_EN;
+    if (pin >= 0) digitalWrite(pin, LOW);
+    nebCooldownUntil_ = now + (uint32_t)nebCfg_.cooldownS * 1000UL;
+    Serial.println(F("[NEB] Vernebler AUS (kein Klimawert)"));
   }
+  nebStatus_.on = false;
+  nebStatus_.state = 0;
+  nebStatus_.waitRemainS = 0;
+  nebStatus_.coolRemainS = 0;
+  nebVpdAboveMs_ = 0;
+}
 
-  // Ohne laufenden Grow (oder während der Trocknung) gibt es kein VPD-Ziel -> Anzeige leeren
-  if (!growActive_ || dryingMode_) { vpdTargetMin_ = NAN; vpdTargetMax_ = NAN; vpdTargetNight_ = false; }
-
-  // Trocknung ohne Innensensor: kein 100 %-Fallback (würde die Blüten übertrocknen),
-  // sondern nur regelmäßige Frischluft-Pulse auf Mindestdrehzahl.
-  if (dryingMode_ && !growActive_ && !okIn) {
-    vpdIn_ = NAN;
-    updateDrying_(now, dt_s, false);
-    distanceTick_(now);
-    return true;
-  }
-
-  if (!okIn && !okOut) {
-    applyExhaust_(0.0f, true, now, dt_s);
-    if (fan3_) fan3_->setPercent(0.0f); if (led_) led_->setPercent(0.0f);
-    vpdIn_ = NAN; return true;
-  }
-  // Innensensor ausgefallen: Lüfter auf Maximum als Sicherheits-Fallback (RH/VPD unbekannt -> Worst-case annehmen)
-  if (!okIn) {
-    applyExhaust_(100.0f, true, now, dt_s);
-    vpdIn_ = NAN; return true;
-  }
-
-  // --- Leaf-VPD: geschätzte Blatttemperatur anhand LED-Intensität, Canopy-Position und Sensor-Höhe ---
-  {
-    bool leafVpdValid = false;
-    if (lastTofMm_ > 0 && step_ != nullptr && (cabinetHeight_ == 80 || cabinetHeight_ == 100)) {
-      const int cabinetInnerMm = (cabinetHeight_ == 80) ? 760 : 960;
-      const float stepperMm  = step_->status().position_mm;
-      const float canopyMm   = (float)cabinetInnerMm - stepperMm - 35.0f - (float)lastTofMm_;
-      const float hCanopyCm  = canopyMm / 10.0f;
-      const float hSensCm    = (float)(cabinetInnerMm - 330) / 10.0f; // Sensor 33cm von Decke
-      const float pLed01     = currentLedPercentEffective() / 100.0f;
-      const float f3Pct      = fan3_ ? fan3_->getPercent() : 0.0f;
-      hCanopyCm_   = hCanopyCm;
-      tLeafOffset_ = computeLeafTempOffset(pLed01, hCanopyCm - hSensCm, f3Pct, (float)rhIn_);
-      vpdIn_       = computeLeafVpd(tIn_, rhIn_, tLeafOffset_);
-      leafVpdValid = true;
-    }
-    if (!leafVpdValid) {
-      // Fallback: klassischer Air-VPD (kein ToF-Signal oder Boxhöhe nicht konfiguriert)
-      tLeafOffset_ = 0.0f;
-      hCanopyCm_   = -1.0f;
-      vpdIn_       = computeVpd(tIn_, rhIn_);
-    }
-  }
-  dpIn_  = computeDewPoint(tIn_, rhIn_);
-  dpOut_ = computeDewPoint(tOut_, rhOut_);
-  if (isnan(vpdFilt_)) vpdFilt_ = vpdIn_;
-  else if (emaAlpha_ <= 0.0f || emaAlpha_ >= 1.0f) vpdFilt_ = vpdIn_;
-  else vpdFilt_ = emaAlpha_ * vpdIn_ + (1.0f - emaAlpha_) * vpdFilt_;
-
-  if (!growActive_ && !dryingMode_) {
-    float targetLed = 0.0f;
-    if (!lastDoorClosed_ && doorActions_.lightOn) targetLed = 10.0f;
-    if (led_ && (isnan(ledApplied_) || fabsf(ledOut_ - targetLed) > 0.1f)) { ledOut_ = targetLed; ledApplied_ = targetLed; led_->setPercent(targetLed); }
-    if (fanOut_ != 0.0f || exhaustOn_) {
-      fanOut_ = 0.0f; lastFanOut_ = 0.0f;
-      applyExhaust_(0.0f, true, now, 0.0f);
-    }
-    if (fan3_) fan3_->setPercent(0.0f);
-    if (lumina::pins::PUMP_EN >= 0) digitalWrite(lumina::pins::PUMP_EN, LOW);
-    distanceTick_(now); return true;
-  }
-
-  if (dryingMode_) {
-    updateDrying_(now, dt_s, true);
-    distanceTick_(now); return true;
-  }
-
-  if (okIn) detectDoorOrTransient(tIn_, rhIn_, now);
-
-  float curLedBase = 0.0f; float curVpdMin = 0.5f, curVpdMax = 1.0f; float curFanExhMin = 20.0f, curFanExhMax = 100.0f;
-  uint8_t curLightHours = 0; uint16_t curSunriseMin = 0, curSunsetMin = 0;
-
-  if (profiMode_ && growActive_) {
-    const PhaseModeSettings& p = profiPhases_[idxStage(stage_)];
-    float t = (p.dayEnd > p.dayStart) ? clamp01((float)(currentGrowDay_ - p.dayStart) / (p.dayEnd - p.dayStart)) : 0.0f;
-    curLedBase = lerp(p.ledStart, p.ledEnd, t);
-    // VPD-Rampe ab Phasenbeginn. currentGrowDay_ ist 0-basiert, dayStart 1-basiert
-    // (Phasenwahl in web_ctrl nutzt day+1) -> erster Phasentag = Rampentag 0.
-    const vpd_calc::VpdBand vb = vpd_calc::rampVpdBand(p.vpdMinStart, p.vpdMaxStart, p.vpdMin, p.vpdMax,
-                                                        (int)currentGrowDay_ + 1 - (int)p.dayStart,
-                                                        (int)p.vpdRampDays);
-    curVpdMin = vb.min; curVpdMax = vb.max;
-    curFanExhMin = p.fanExhaustMin; curFanExhMax = p.fanExhaustMax;
-    curLightHours = p.lightHours; curSunriseMin = p.sunriseMin; curSunsetMin = p.sunsetMin;
-  } else {
-    curLedBase = isnan(dynamicLed_) ? 0.0f : dynamicLed_; curVpdMin = isnan(dynamicVpdMin_) ? 0.5f : dynamicVpdMin_;
-    curVpdMax = isnan(dynamicVpdMax_) ? 1.0f : dynamicVpdMax_; curFanExhMin = isnan(dynamicFanExhMin_) ? 20.0f : dynamicFanExhMin_;
-    curFanExhMax = isnan(dynamicFanExhMax_) ? 100.0f : dynamicFanExhMax_;
-    curLightHours = dynamicLightHours_; curSunriseMin = dynamicSunriseMin_; curSunsetMin = dynamicSunsetMin_;
-  }
-
-  float ledTarget = ledOut_;
-  {
-    const LightSchedule* sch = &schedules_[idxStage(stage_)];
-    if (sch) {
-      uint16_t y; uint8_t mo, d, hh, mi, ss; bool timeOk = false;
-      time_t now_ts = time(nullptr); struct tm tmL; localtime_r(&now_ts, &tmL);
-      if (tmL.tm_year >= 120) { y = tmL.tm_year + 1900; mo = tmL.tm_mon + 1; d = tmL.tm_mday; hh = tmL.tm_hour; mi = tmL.tm_min; ss = tmL.tm_sec; timeOk = true; }
-      else if (rtc_ && rtc_->readComponents(y, mo, d, hh, mi, ss)) timeOk = true;
-      if (timeOk) {
-        auto toSec = [](uint8_t H, uint8_t M, uint8_t S) -> int { return ((int)H * 60 + (int)M) * 60 + (int)S; };
-        const int nowSec = toSec(hh, mi, ss); const int onSec = toSec(sch->on.hour, sch->on.minute, 0);
-        int offSec = (onSec + (int)(curLightHours ? curLightHours : 18) * 3600) % (24 * 3600);
-        bool dayActive = (onSec <= offSec) ? (nowSec >= onSec && nowSec < offSec) : (nowSec >= onSec || nowSec < offSec);
-        DayMode desired = dayActive ? DayMode::Day : (sch->use_night_silent ? DayMode::NightSilent : DayMode::Night);
-        if (desired != mode_) setMode(desired);
-        if (!dayActive) ledTarget = 0.0f;
-        else {
-          uint16_t riseMin = curSunriseMin > 0 ? curSunriseMin : sch->sunrise_minutes; uint16_t setMin = curSunsetMin > 0 ? curSunsetMin : sch->sunset_minutes;
-          const int riseSec = (int)riseMin * 60; const int setSec = (int)setMin * 60;
-          int sinceOn = (nowSec - onSec); if (sinceOn < 0) sinceOn += 24*3600;
-          int toOff = (offSec - nowSec); if (toOff < 0) toOff += 24*3600;
-          if (riseSec > 0 && sinceOn < riseSec) ledTarget = curLedBase * ((float)sinceOn / riseSec);
-          else if (setSec > 0 && toOff < setSec) ledTarget = curLedBase * ((float)toOff / setSec);
-          else ledTarget = curLedBase;
-        }
-      }
-    } else ledTarget = curLedBase;
-  }
-
-  // Nacht-Absenkung: Ohne LED sinkt der Leaf-VPD strukturell (weniger Blatterwärmung, siehe
-  // computeLeafTempOffset), die Pflanze transpiriert nachts kaum noch -> das Tagesziel ist
-  // nachts oft gar nicht erreichbar und der Lüfter würde sich sonst unbegrenzt hochregeln.
-  // Ganzes Band verschieben (nicht nur die Mitte), damit der VPD-Untergrenzenschutz
-  // (curVpdMin) konsistent zur abgesenkten Zone bleibt.
-  if (mode_ != DayMode::Day) {
-    const float delta = nightVpdDelta_[idxStage(stage_)];
-    curVpdMin = fmaxf(0.30f, curVpdMin - delta);
-    curVpdMax = fmaxf(curVpdMin + 0.05f, curVpdMax - delta);
-  }
-
-  const float vpdTarget = midpoint(curVpdMin, curVpdMax);
-  // Für Status/UI merken: genau das Band, nach dem jetzt geregelt wird
-  vpdTargetMin_   = curVpdMin;
-  vpdTargetMax_   = curVpdMax;
-  vpdTargetNight_ = (mode_ != DayMode::Day) && (nightVpdDelta_[idxStage(stage_)] > 0.0f);
-  float baseFan = curFanExhMin; float fanMaxEff = curFanExhMax;
-
-  if (tIn_ > maxTemp_) ledTarget = clamp01(ledTarget - ledReducePct_);
-
-  // Tür-Pause und Tür-Licht-Override zuerst ermitteln, damit LED und Fan3 weiter unten
-  // nicht erst auf den Regelwert gesetzt werden und dann sofort wieder überschrieben werden
-  // (das würde jede update()-Iteration ein kurzes Aufflackern der LED und ein Klicken des
-  // Umluftlüfters verursachen).
-  const bool doorPauseActive   = !lastDoorClosed_ && doorActions_.pauseControl;
-  const bool doorLightOverride = !lastDoorClosed_ && doorActions_.lightOn;
-
-  if (led_ && !doorPauseActive && !doorLightOverride) {
-    ledOut_ = ledTarget;
-    if (isnan(ledApplied_) || (ledTarget <= 0.0f && ledApplied_ > 0.0f) || fabsf(ledTarget - ledApplied_) >= 0.25f) { ledApplied_ = ledTarget; led_->setPercent(ledApplied_); }
-  }
-
-  const int si = idxStage(stage_);
-  const float minTempPhase = minTempPhase_[si];
-  if (enableTempRailing_ && tIn_ < minTempPhase) fanMaxEff = fmaxf(baseFan, fanMaxEff * minTempFanMaxScale_);
-
-  if (silentActive_) {
-    baseFan = silent_.fanExhaustMin; fanMaxEff = silent_.fanExhaustMax;
-    if (lumina::pins::PUMP_EN >= 0) digitalWrite(lumina::pins::PUMP_EN, silent_.pumpEnabled ? HIGH : LOW);
-  } else {
-    const LightSchedule& sch = schedules_[idxStage(stage_)];
-    if (lumina::pins::PUMP_EN >= 0) digitalWrite(lumina::pins::PUMP_EN, sch.pumpEnabled ? HIGH : LOW);
-  }
-
-  if (fan3_ && !doorPauseActive) {
-    float f3Raw = silentActive_ ? silent_.fanCirc : ((!isnan(dynamicFanCirc_) && !profiMode_) ? dynamicFanCirc_ : globalFanCirc_);
-    applyCircFan_(f3Raw, now);
-  }
-
-  if (fanMaxEff < baseFan) fanMaxEff = baseFan; if (fanMaxEff > 100.0f) fanMaxEff = 100.0f;
-
+void PlantCtrl::regulateExhaust_(uint32_t now, float dt_s, float baseFan, float fanMaxEff,
+                                 float curVpdMin, float vpdTarget, int si) {
   const float cap = rhCap_[si]; const float hyst = rhCapHyst_[si]; const float dpGapReq = dpGapMin_[si];
   const bool dpTooNear = ((float)(tIn_ - dpIn_) < dpGapReq);
   if (humidityPriorityStrict_) {
-    if (!humidityPriorityActive_) { if (dpTooNear || ((float)rhIn_ >= (cap + hyst*0.5f) && now >= hpCooldownUntilMs_)) humidityPriorityActive_ = true; }
+    if (!humidityPriorityActive_) { if (dpTooNear || ((float)rhIn_ >= (cap + hyst*0.5f) && !msPending(hpCooldownUntilMs_, now))) humidityPriorityActive_ = true; }
     else if (((float)rhIn_ <= (cap - rhCapHystLow_[si])) && !dpTooNear) { humidityPriorityActive_ = false; hpCooldownUntilMs_ = now + hpCooldownMs_; }
   } else humidityPriorityActive_ = false;
 
@@ -989,7 +816,7 @@ bool PlantCtrl::update() {
 
   // Blanking nach Lüfterstart: PI einfrieren, damit der Kickstart-Luftpuls nicht in den
   // I-Term integriert wird (zusätzlich zum normalen Hold nach Tür/Moduswechsel).
-  const bool piFrozen = (now < holdUntilMs_) || (now < blankUntilMs_);
+  const bool piFrozen = msPending(holdUntilMs_, now) || msPending(blankUntilMs_, now);
 
   if (piFrozen) {
     // Während Hold/Blanking: I-Term einfrieren, Fan auf iTermFan_ (sanfter Übergang).
@@ -1089,7 +916,243 @@ bool PlantCtrl::update() {
   // Schicht umgehen (force), damit der Schutz sofort greift.
   const bool exhaustForce = humidityPriorityActive_ || moisturePanic || dpTooNear || (tIn_ >= tempHighFanC_);
   applyExhaust_(fanCmd, exhaustForce, now, dt_s);
+}
 
+bool PlantCtrl::update() {
+  if (!sensorIn_ || !sensorOut_ || !fan_ || !led_) return false;
+  const uint32_t now = millis();
+  
+  // Im Setup-Modus übernimmt tickSetup() die Überwachung und das Polling
+  if (!setupMode_) {
+    updateDoorState_(now);
+  }
+
+  const float dt_s = (lastMs_ == 0) ? 0.0f : (float)(now - lastMs_) / 1000.0f;
+  lastMs_ = now;
+
+  updateFanLeadDaily_(); // Lead-Lüfter einmal pro Kalendertag wechseln
+
+  {
+    silentActive_ = false;
+    if (silent_.enabled) {
+      uint16_t y; uint8_t mo, d, hh, mi, ss;
+      bool timeOk = false;
+      time_t now_ts = time(nullptr);
+      struct tm tmL; localtime_r(&now_ts, &tmL);
+      if (tmL.tm_year >= 120) {
+        hh = tmL.tm_hour; mi = tmL.tm_min; timeOk = true;
+      } else if (rtc_ && rtc_->readComponents(y, mo, d, hh, mi, ss)) {
+        timeOk = true;
+      }
+      if (timeOk) {
+        auto toMin = [](uint8_t H, uint8_t M) -> int { return (int)H * 60 + (int)M; };
+        const int nowMin = toMin(hh, mi);
+        const int startMin = toMin(silent_.start.hour, silent_.start.minute);
+        const int endMin = toMin(silent_.end.hour, silent_.end.minute);
+        if (startMin <= endMin) silentActive_ = (nowMin >= startMin) && (nowMin < endMin);
+        else                    silentActive_ = (nowMin >= startMin) || (nowMin < endMin);
+      }
+    }
+  }
+
+  const bool okIn  = readClimate_(sensorIn_,  trackIn_,  tIn_,  rhIn_,  now, true);
+  const bool okOut = readClimate_(sensorOut_, trackOut_, tOut_, rhOut_, now, false);
+
+  // Ohne laufenden Grow (oder während der Trocknung) gibt es kein VPD-Ziel -> Anzeige leeren
+  if (!growActive_ || dryingMode_) { vpdTargetMin_ = NAN; vpdTargetMax_ = NAN; vpdTargetNight_ = false; }
+
+  // Trocknung ohne Innensensor: kein 100 %-Fallback (würde die Blüten übertrocknen),
+  // sondern nur regelmäßige Frischluft-Pulse auf Mindestdrehzahl.
+  if (dryingMode_ && !growActive_ && !okIn) {
+    vpdIn_ = NAN;
+    updateDrying_(now, dt_s, false);
+    distanceTick_(now);
+    return true;
+  }
+
+  // Kein Innenwert: Filter zurücksetzen, damit die Regelung nach der Rückkehr des
+  // Sensors mit dem echten Messwert statt mit dem alten Mittelwert beginnt.
+  if (!okIn) { vpdIn_ = NAN; vpdFilt_ = NAN; dpIn_ = NAN; tLeafOffset_ = 0.0f; hCanopyCm_ = -1.0f; }
+
+  // --- Leaf-VPD: geschätzte Blatttemperatur anhand LED-Intensität, Canopy-Position und Sensor-Höhe ---
+  if (okIn) {
+    bool leafVpdValid = false;
+    if (lastTofMm_ > 0 && step_ != nullptr && (cabinetHeight_ == 80 || cabinetHeight_ == 100)) {
+      const int cabinetInnerMm = (cabinetHeight_ == 80) ? 760 : 960;
+      const float stepperMm  = step_->status().position_mm;
+      const float canopyMm   = (float)cabinetInnerMm - stepperMm - 35.0f - (float)lastTofMm_;
+      const float hCanopyCm  = canopyMm / 10.0f;
+      const float hSensCm    = (float)(cabinetInnerMm - 330) / 10.0f; // Sensor 33cm von Decke
+      const float pLed01     = currentLedPercentEffective() / 100.0f;
+      const float f3Pct      = fan3_ ? fan3_->getPercent() : 0.0f;
+      hCanopyCm_   = hCanopyCm;
+      tLeafOffset_ = computeLeafTempOffset(pLed01, hCanopyCm - hSensCm, f3Pct, (float)rhIn_);
+      vpdIn_       = computeLeafVpd(tIn_, rhIn_, tLeafOffset_);
+      leafVpdValid = true;
+    }
+    if (!leafVpdValid) {
+      // Fallback: klassischer Air-VPD (kein ToF-Signal oder Boxhöhe nicht konfiguriert)
+      tLeafOffset_ = 0.0f;
+      hCanopyCm_   = -1.0f;
+      vpdIn_       = computeVpd(tIn_, rhIn_);
+    }
+  }
+  if (okIn) dpIn_ = computeDewPoint(tIn_, rhIn_);
+  dpOut_ = okOut ? computeDewPoint(tOut_, rhOut_) : NAN;
+  if (isnan(vpdFilt_)) vpdFilt_ = vpdIn_;
+  else if (emaAlpha_ <= 0.0f || emaAlpha_ >= 1.0f) vpdFilt_ = vpdIn_;
+  else vpdFilt_ = emaAlpha_ * vpdIn_ + (1.0f - emaAlpha_) * vpdFilt_;
+
+  if (!growActive_ && !dryingMode_) {
+    float targetLed = 0.0f;
+    if (!lastDoorClosed_ && doorActions_.lightOn) targetLed = 10.0f;
+    if (led_ && (isnan(ledApplied_) || fabsf(ledOut_ - targetLed) > 0.1f)) { ledOut_ = targetLed; ledApplied_ = targetLed; led_->setPercent(targetLed); }
+    if (fanOut_ != 0.0f || exhaustOn_) {
+      fanOut_ = 0.0f; lastFanOut_ = 0.0f;
+      applyExhaust_(0.0f, true, now, 0.0f);
+    }
+    if (fan3_) fan3_->setPercent(0.0f);
+    if (lumina::pins::PUMP_EN >= 0) digitalWrite(lumina::pins::PUMP_EN, LOW);
+    distanceTick_(now); return true;
+  }
+
+  if (dryingMode_) {
+    updateDrying_(now, dt_s, true);
+    distanceTick_(now); return true;
+  }
+
+  // Beide Sensoren ausgefallen: Licht und Lüfter aus, bis wieder Werte kommen.
+  // Tür und Abstandsregelung laufen weiter, damit eine LED-Fahrt sauber zu Ende geht.
+  if (!okIn && !okOut) {
+    health::state().control_paused = true;
+    fanOut_ = 0.0f; lastFanOut_ = 0.0f;
+    lastIUpdateMs_ = now;
+    applyExhaust_(0.0f, true, now, dt_s);
+    applyCircFan_(0.0f, now);
+    if (led_ && (isnan(ledApplied_) || ledApplied_ != 0.0f)) led_->setPercent(0.0f);
+    ledOut_ = 0.0f; ledApplied_ = 0.0f;
+    nebulizerOff_(now);
+    if (!setupMode_) distanceTick_(now);
+    return true;
+  }
+
+  if (okIn) detectDoorOrTransient(tIn_, rhIn_, now);
+
+  float curLedBase = 0.0f; float curVpdMin = 0.5f, curVpdMax = 1.0f; float curFanExhMin = 20.0f, curFanExhMax = 100.0f;
+  uint8_t curLightHours = 0; uint16_t curSunriseMin = 0, curSunsetMin = 0;
+
+  if (profiMode_ && growActive_) {
+    const PhaseModeSettings& p = profiPhases_[idxStage(stage_)];
+    float t = (p.dayEnd > p.dayStart) ? clamp((float)((int)currentGrowDay_ + 1 - (int)p.dayStart) / (float)((int)p.dayEnd - (int)p.dayStart), 0.0f, 1.0f) : 0.0f;
+    curLedBase = lerp(p.ledStart, p.ledEnd, t);
+    // VPD-Rampe ab Phasenbeginn. currentGrowDay_ ist 0-basiert, dayStart 1-basiert
+    // (Phasenwahl in web_ctrl nutzt day+1) -> erster Phasentag = Rampentag 0.
+    const vpd_calc::VpdBand vb = vpd_calc::rampVpdBand(p.vpdMinStart, p.vpdMaxStart, p.vpdMin, p.vpdMax,
+                                                        (int)currentGrowDay_ + 1 - (int)p.dayStart,
+                                                        (int)p.vpdRampDays);
+    curVpdMin = vb.min; curVpdMax = vb.max;
+    curFanExhMin = p.fanExhaustMin; curFanExhMax = p.fanExhaustMax;
+    curLightHours = p.lightHours; curSunriseMin = p.sunriseMin; curSunsetMin = p.sunsetMin;
+  } else {
+    curLedBase = isnan(dynamicLed_) ? 0.0f : dynamicLed_; curVpdMin = isnan(dynamicVpdMin_) ? 0.5f : dynamicVpdMin_;
+    curVpdMax = isnan(dynamicVpdMax_) ? 1.0f : dynamicVpdMax_; curFanExhMin = isnan(dynamicFanExhMin_) ? 20.0f : dynamicFanExhMin_;
+    curFanExhMax = isnan(dynamicFanExhMax_) ? 100.0f : dynamicFanExhMax_;
+    curLightHours = dynamicLightHours_; curSunriseMin = dynamicSunriseMin_; curSunsetMin = dynamicSunsetMin_;
+  }
+
+  float ledTarget = ledOut_;
+  {
+    const LightSchedule* sch = &schedules_[idxStage(stage_)];
+    if (sch) {
+      uint16_t y; uint8_t mo, d, hh, mi, ss; bool timeOk = false;
+      time_t now_ts = time(nullptr); struct tm tmL; localtime_r(&now_ts, &tmL);
+      if (tmL.tm_year >= 120) { y = tmL.tm_year + 1900; mo = tmL.tm_mon + 1; d = tmL.tm_mday; hh = tmL.tm_hour; mi = tmL.tm_min; ss = tmL.tm_sec; timeOk = true; }
+      else if (rtc_ && rtc_->readComponents(y, mo, d, hh, mi, ss)) timeOk = true;
+      if (timeOk) {
+        auto toSec = [](uint8_t H, uint8_t M, uint8_t S) -> int { return ((int)H * 60 + (int)M) * 60 + (int)S; };
+        const int nowSec = toSec(hh, mi, ss); const int onSec = toSec(sch->on.hour, sch->on.minute, 0);
+        const int lightHours = curLightHours ? curLightHours : 18;
+        const bool alwaysOn = lightHours >= 24; // Dauerlicht: kein Aus-Zeitpunkt, kein Auf-/Untergang
+        int offSec = (onSec + lightHours * 3600) % (24 * 3600);
+        bool dayActive = alwaysOn ? true : (onSec <= offSec) ? (nowSec >= onSec && nowSec < offSec) : (nowSec >= onSec || nowSec < offSec);
+        DayMode desired = dayActive ? DayMode::Day : (sch->use_night_silent ? DayMode::NightSilent : DayMode::Night);
+        if (desired != mode_) setMode(desired);
+        if (!dayActive) ledTarget = 0.0f;
+        else if (alwaysOn) ledTarget = curLedBase;
+        else {
+          uint16_t riseMin = curSunriseMin > 0 ? curSunriseMin : sch->sunrise_minutes; uint16_t setMin = curSunsetMin > 0 ? curSunsetMin : sch->sunset_minutes;
+          const int riseSec = (int)riseMin * 60; const int setSec = (int)setMin * 60;
+          int sinceOn = (nowSec - onSec); if (sinceOn < 0) sinceOn += 24*3600;
+          int toOff = (offSec - nowSec); if (toOff < 0) toOff += 24*3600;
+          if (riseSec > 0 && sinceOn < riseSec) ledTarget = curLedBase * ((float)sinceOn / riseSec);
+          else if (setSec > 0 && toOff < setSec) ledTarget = curLedBase * ((float)toOff / setSec);
+          else ledTarget = curLedBase;
+        }
+      }
+    } else ledTarget = curLedBase;
+  }
+
+  // Nacht-Absenkung: Ohne LED sinkt der Leaf-VPD strukturell (weniger Blatterwärmung, siehe
+  // computeLeafTempOffset), die Pflanze transpiriert nachts kaum noch -> das Tagesziel ist
+  // nachts oft gar nicht erreichbar und der Lüfter würde sich sonst unbegrenzt hochregeln.
+  // Ganzes Band verschieben (nicht nur die Mitte), damit der VPD-Untergrenzenschutz
+  // (curVpdMin) konsistent zur abgesenkten Zone bleibt.
+  if (mode_ != DayMode::Day) {
+    const float delta = nightVpdDelta_[idxStage(stage_)];
+    curVpdMin = fmaxf(0.30f, curVpdMin - delta);
+    curVpdMax = fmaxf(curVpdMin + 0.05f, curVpdMax - delta);
+  }
+
+  const float vpdTarget = midpoint(curVpdMin, curVpdMax);
+  // Für Status/UI merken: genau das Band, nach dem jetzt geregelt wird
+  vpdTargetMin_   = curVpdMin;
+  vpdTargetMax_   = curVpdMax;
+  vpdTargetNight_ = (mode_ != DayMode::Day) && (nightVpdDelta_[idxStage(stage_)] > 0.0f);
+  float baseFan = curFanExhMin; float fanMaxEff = curFanExhMax;
+
+  if (tIn_ > maxTemp_) ledTarget = clamp01(ledTarget - ledReducePct_);
+
+  // Tür-Pause und Tür-Licht-Override zuerst ermitteln, damit LED und Fan3 weiter unten
+  // nicht erst auf den Regelwert gesetzt werden und dann sofort wieder überschrieben werden
+  // (das würde jede update()-Iteration ein kurzes Aufflackern der LED und ein Klicken des
+  // Umluftlüfters verursachen).
+  const bool doorPauseActive   = !lastDoorClosed_ && doorActions_.pauseControl;
+  const bool doorLightOverride = !lastDoorClosed_ && doorActions_.lightOn;
+
+  if (led_ && !doorPauseActive && !doorLightOverride) {
+    ledOut_ = ledTarget;
+    if (isnan(ledApplied_) || (ledTarget <= 0.0f && ledApplied_ > 0.0f) || fabsf(ledTarget - ledApplied_) >= 0.25f) { ledApplied_ = ledTarget; led_->setPercent(ledApplied_); }
+  }
+
+  const int si = idxStage(stage_);
+  const float minTempPhase = minTempPhase_[si];
+  if (enableTempRailing_ && tIn_ < minTempPhase) fanMaxEff = fmaxf(baseFan, fanMaxEff * minTempFanMaxScale_);
+
+  if (silentActive_) {
+    baseFan = silent_.fanExhaustMin; fanMaxEff = silent_.fanExhaustMax;
+    if (lumina::pins::PUMP_EN >= 0) digitalWrite(lumina::pins::PUMP_EN, silent_.pumpEnabled ? HIGH : LOW);
+  } else {
+    const LightSchedule& sch = schedules_[idxStage(stage_)];
+    if (lumina::pins::PUMP_EN >= 0) digitalWrite(lumina::pins::PUMP_EN, sch.pumpEnabled ? HIGH : LOW);
+  }
+
+  if (fan3_ && !doorPauseActive) {
+    float f3Raw = silentActive_ ? silent_.fanCirc : ((!isnan(dynamicFanCirc_) && !profiMode_) ? dynamicFanCirc_ : globalFanCirc_);
+    applyCircFan_(f3Raw, now);
+  }
+
+  if (fanMaxEff < baseFan) fanMaxEff = baseFan; if (fanMaxEff > 100.0f) fanMaxEff = 100.0f;
+
+  if (okIn) {
+    regulateExhaust_(now, dt_s, baseFan, fanMaxEff, curVpdMin, vpdTarget, si);
+  } else {
+    // Innensensor ausgefallen: RH/VPD unbekannt -> Abluft auf Maximum als Sicherheits-
+    // Fallback. Licht, Umluft, Tür und Abstand laufen normal weiter. Der I-Anteil bleibt
+    // stehen und wird nach der Rückkehr des Sensors nicht für die Ausfallzeit nachgezogen.
+    fanOut_ = 100.0f; lastFanOut_ = 100.0f;
+    lastIUpdateMs_ = now;
+    applyExhaust_(100.0f, true, now, dt_s);
+  }
 
   if (!lastDoorClosed_) {
     if (doorActions_.pauseControl) {
@@ -1106,7 +1169,8 @@ bool PlantCtrl::update() {
   }
   
   // Vernebler-Steuerung
-  updateNebulizer_(now, (float)vpdFilt_, curVpdMax, curVpdMin, si);
+  if (okIn) updateNebulizer_(now, (float)vpdFilt_, curVpdMax, curVpdMin, si);
+  else      nebulizerOff_(now); // ohne Feuchtewert nie vernebeln
 
   // Im Setup-Modus übernimmt tickSetup() das distanceTick_
   if (!setupMode_) {
@@ -1175,10 +1239,11 @@ bool PlantCtrl::allowDownAdjustNow_(uint32_t now) {
 float PlantCtrl::targetDistanceMm_() const {
   if (profiMode_ && growActive_) {
     const PhaseModeSettings& p = profiPhases_[idxStage(stage_)];
-    float t = (p.dayEnd > p.dayStart) ? clamp01((float)(currentGrowDay_ - p.dayStart) / (p.dayEnd - p.dayStart)) : 0.0f;
-    return lerp(p.distStart, p.distEnd, t);
+    float t = (p.dayEnd > p.dayStart) ? clamp((float)((int)currentGrowDay_ + 1 - (int)p.dayStart) / (float)((int)p.dayEnd - (int)p.dayStart), 0.0f, 1.0f) : 0.0f;
+    return fmaxf(lumina::plant::SAFE_DIST_MM, lerp(p.distStart, p.distEnd, t));
   }
-  return isnan(dynamicDistMm_) ? lumina::plant::MIN_DIST_MM[idxStage(stage_)] : dynamicDistMm_;
+  return fmaxf(lumina::plant::SAFE_DIST_MM,
+               isnan(dynamicDistMm_) ? lumina::plant::MIN_DIST_MM[idxStage(stage_)] : dynamicDistMm_);
 }
 
 void PlantCtrl::setSetupMode(bool active) {
@@ -1191,6 +1256,36 @@ void PlantCtrl::setSetupMode(bool active) {
     }
   }
   setupMode_ = active;
+}
+
+// Misst während einer LED-Fahrt. Nur ein wirklich neuer Messwert hält die Dauerfahrt am
+// Leben; der zwischengespeicherte letzte Wert des Sensors zählt nicht.
+bool PlantCtrl::readTofForApproach_(uint32_t now) {
+  lastTofReadMs_ = now;
+  int v = tof_->readRawMm();
+  const uint32_t sample = tof_->sampleCount();
+  const bool fresh = (sample != lastTofSample_);
+  lastTofSample_ = sample;
+  if (!fresh) return false;
+
+  if (v == -2) {
+    // Näher als der Messbereich: Abwärtsfahrt sofort stoppen. Erst mehrere Messungen in
+    // Folge gelten als echt (Ausreißer), dann mit der unteren Messgrenze weiterrechnen,
+    // damit die LED nach oben ausweicht.
+    const StepperStatus st = step_->status();
+    if (st.isMoving && !st.isMovingUp) step_->stop();
+    if (tofTooNearCount_ < 3) tofTooNearCount_++;
+    if (tofTooNearCount_ < 3) return false;
+    v = TOF_MIN_CM * 10;
+  } else if (v < 0) {
+    return false;
+  } else {
+    tofTooNearCount_ = 0;
+  }
+  lastTofMm_ = v;
+  lastValidTofMs_ = now;
+  step_->jogKeepAlive();
+  return true;
 }
 
 void PlantCtrl::distanceTick_(uint32_t now) {
@@ -1240,6 +1335,8 @@ void PlantCtrl::distanceTick_(uint32_t now) {
       // Timeout-Fenster erst öffnen wenn Motor steht (nicht während Wartezeit)
       if (!adjustWaitForStop_) lastValidTofMs_ = now;
       adjustFirstMeasure_  = true; // EMA-Filter für neuen Zyklus zurücksetzen
+      adjustHasSample_     = false; // erst nach einer frischen Messung fahren
+      tofTooNearCount_     = 0;
       tof_->enable();
       // Hintergrund-Timer zurücksetzen, damit nach adjustActive wieder normal gemessen wird
       bgState = 0; lastBackgroundTofMs_ = now;
@@ -1272,36 +1369,46 @@ void PlantCtrl::distanceTick_(uint32_t now) {
       lastValidTofMs_    = now;
       lastTofMm_         = -1;
       lastTofReadMs_     = 0;
+      adjustHasSample_   = false;
       adjustWaitForStop_ = false;
     }
 
     // Safety-Checks: Timeout oder kein gültiger Sensorwert (erst nach Motorstillstand aktiv)
     if (now - lastValidTofMs_ > 2000) { step_->stop(); adjustActive_ = false; adjustFirstMeasure_ = true; adjustWaitForStop_ = false; tof_->disable(); diag::event("DIST", "Hoehenanpassung abgebrochen (kein ToF-Wert)"); return; }
-    if (now > adjustUntilMs_)         { step_->stop(); adjustActive_ = false; adjustFirstMeasure_ = true; adjustWaitForStop_ = false; tof_->disable(); diag::event("DIST", "Hoehenanpassung abgebrochen (Zeitlimit)"); return; }
+    if ((int32_t)(now - adjustUntilMs_) > 0)         { step_->stop(); adjustActive_ = false; adjustFirstMeasure_ = true; adjustWaitForStop_ = false; tof_->disable(); diag::event("DIST", "Hoehenanpassung abgebrochen (Zeitlimit)"); return; }
 
     // Sensor pollen
     if (now - lastTofReadMs_ >= lumina::plant::TOF_READ_INTERVAL_MS) {
-      lastTofReadMs_ = now;
-      int v = tof_->readRawMm();
-      if (v >= 0) {
-        lastTofMm_ = v;
-        lastValidTofMs_ = now;
-      } else if (now - lastValidTofMs_ > 1000) {
+      if (readTofForApproach_(now)) {
+        adjustHasSample_ = true;
+      } else if (now - lastValidTofMs_ > 1000 && now - lastAdjustReinitMs_ > 500) {
+        lastAdjustReinitMs_ = now; // dem Sensor nach dem Neustart Zeit für eine Messung lassen
         tof_->reinit();
       }
     }
 
     // Noch kein gültiger Messwert -> warten (Sensor braucht nach reinit kurz)
-    if (lastTofMm_ < 0) return;
+    if (!adjustHasSample_ || lastTofMm_ < 0) return;
+    // "Zu nah" gemeldet, aber noch nicht bestätigt: stehen bleiben statt mit dem alten Wert weiterzufahren
+    if (tofTooNearCount_ > 0 && tofTooNearCount_ < 3) return;
+
+    // Messwert veraltet: nicht blind weiterfahren, sondern anhalten und auf den nächsten warten
+    if (now - lastValidTofMs_ > lumina::plant::TOF_STALE_MS) {
+      if (step_->status().isMoving) step_->stop();
+      return;
+    }
 
     const float ledPlantMm = (float)lastTofMm_ + lumina::plant::TOF_LED_OFFSET_MM;
     const float rawErr = ledPlantMm - targetDistanceMm_();
 
     if (adjustFirstMeasure_) { adjustSmoothedErr_ = rawErr; adjustFirstMeasure_ = false; }
     else { adjustSmoothedErr_ = 0.4f * rawErr + 0.6f * adjustSmoothedErr_; }
+    // Sicherheitsabstand erreicht: Glättung überspringen, damit die LED sofort umkehrt
+    if (ledPlantMm <= lumina::plant::SAFE_DIST_MM) adjustSmoothedErr_ = rawErr;
 
     // Totband erreicht? -> Stopp (Verwendung des geglätteten Werts)
-    if (fabsf(adjustSmoothedErr_) <= lumina::plant::ADJUST_HYST_MM) {
+    // Unter dem Sicherheitsabstand gilt das Totband nicht: dort immer nach oben ausweichen
+    if (ledPlantMm >= lumina::plant::SAFE_DIST_MM && fabsf(adjustSmoothedErr_) <= lumina::plant::ADJUST_HYST_MM) {
       step_->stop();
       adjustActive_       = false;
       adjustFirstMeasure_ = true; // Reset für nächstes Mal
@@ -1372,20 +1479,21 @@ void PlantCtrl::runStartupApproachBlocking() {
 
   float smoothedErr = (float)lastTofMm_ + lumina::plant::TOF_LED_OFFSET_MM - targetDistanceMm_();
   bool firstRead = true;
+  tofTooNearCount_ = 0;
 
   uint32_t loopStart = millis();
+  uint32_t lastMoveMs = loopStart;
   while (millis() - loopStart < 60000) {
     step_->tick();
     if (millis() - lastTofReadMs_ >= lumina::plant::TOF_READ_INTERVAL_MS) {
-      lastTofReadMs_ = millis();
-      int vr = tof_->readRawMm();
-      if (vr >= 0) {
-        lastTofMm_ = vr; lastValidTofMs_ = millis();
+      if (readTofForApproach_(millis())) {
         float rawErr = (float)lastTofMm_ + lumina::plant::TOF_LED_OFFSET_MM - targetDistanceMm_();
         if (firstRead) { smoothedErr = rawErr; firstRead = false; }
         else           { smoothedErr = 0.4f * rawErr + 0.6f * smoothedErr; }
+        const float ledPlantMm = (float)lastTofMm_ + lumina::plant::TOF_LED_OFFSET_MM;
+        if (ledPlantMm <= lumina::plant::SAFE_DIST_MM) smoothedErr = rawErr;
 
-        if (fabsf(smoothedErr) <= lumina::plant::ADJUST_HYST_MM) { step_->stop(); break; }
+        if (ledPlantMm >= lumina::plant::SAFE_DIST_MM && fabsf(smoothedErr) <= lumina::plant::ADJUST_HYST_MM) { step_->stop(); break; }
 
         float hz = clamp(fabsf(smoothedErr) * lumina::plant::APPROACH_P_FACTOR,
                          lumina::plant::APPROACH_MIN_HZ, lumina::plant::APPROACH_MAX_HZ);
@@ -1398,7 +1506,12 @@ void PlantCtrl::runStartupApproachBlocking() {
         }
       }
     }
-    if (!step_->status().isMoving && !firstRead) break;
+    if (step_->status().isMoving) lastMoveMs = millis();
+    else if (!firstRead) {
+      // Nach einem Stopp wegen "zu nah" noch bis zu 1 s auf die Bestätigung warten
+      const bool nearPending = tofTooNearCount_ > 0 && tofTooNearCount_ < 3;
+      if (!nearPending || millis() - lastMoveMs > 1000) break;
+    }
     delay(5);
   }
   tof_->disable();

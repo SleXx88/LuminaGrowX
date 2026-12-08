@@ -5,6 +5,9 @@
 #include <WiFi.h>
 #include <ArduinoJson.h>
 #include <functional>
+#include <deque>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 struct MqttConfig {
     bool enabled = false;
@@ -14,37 +17,72 @@ struct MqttConfig {
     String pass = "";
 };
 
+// PubSubClient wartet auf Antworten des Brokers in einer Schleife ohne Pause. Antwortet er
+// nicht (falscher Port, TLS-Port, Broker hängt), bekäme der Idle-Task auf Kern 0 keine
+// Rechenzeit und der Watchdog würde die Box neu starten. Daher hier kurz abgeben.
+class YieldingWiFiClient : public WiFiClient {
+public:
+    int available() override {
+        const int n = WiFiClient::available();
+        if (n <= 0) vTaskDelay(1);
+        return n;
+    }
+};
+
 typedef std::function<void(const String& topic, const String& payload)> MqttCommandCallback;
 
+/*
+  MQTT läuft in einem eigenen Task, weil Verbindungsaufbau und Senden bei nicht
+  erreichbarem Broker mehrere Sekunden blockieren können. Die öffentlichen Funktionen
+  legen nur Aufträge ab und kehren sofort zurück; den PubSubClient benutzt allein der Task.
+*/
 class MqttCtrl {
 public:
     MqttCtrl();
 
     void begin(const MqttConfig& config, const String& deviceName);
-    void loop();
+    void loop(); // Hauptschleife: empfangene Befehle ausführen
     void setConfig(const MqttConfig& config);
-    bool isConnected();
+    bool isConnected() const { return connected_; }
     
     // Updates device name if changed at runtime
     void setDeviceName(const String& name);
 
-    // Publish current state (called periodically from main)
-    // Takes a JSON object with all sensor data
-    void publishState(const JsonObject& state);
+    // Aktuellen Status senden (JSON). Ist der vorige noch nicht raus, ersetzt der neue ihn.
     void publishState(const String& payload);
 
     // Diagnose-Ereignis als eigener Topic (jedes Ereignis = eigener HA-Zustand)
     bool publishDiag(const char* text);
 
-    // Send HA Auto Discovery Config
-    void sendDiscovery();
-
     // Callback for incoming commands
     void onCommand(MqttCommandCallback cb) { commandCb_ = cb; }
 
 private:
+    // --- Übergabe zwischen den Tasks (nur mit mutex_) ---
+    struct Command { String topic; String payload; };
+    SemaphoreHandle_t mutex_ = nullptr;
+    TaskHandle_t task_ = nullptr;
+    MqttConfig newConfig_;
+    String newName_;
+    bool configDirty_ = false;
+    bool hasState_ = false;
+    String stateOut_;
+    std::deque<String> diagOut_;
+    std::deque<Command> commandsIn_;
+    volatile bool connected_ = false;
+
+    void lock_()   { xSemaphoreTake(mutex_, portMAX_DELAY); }
+    void unlock_() { xSemaphoreGive(mutex_); }
+    void startTask_();
+    static void taskTrampoline_(void* arg);
+    void taskRun_();
+    void applyConfig_(const MqttConfig& config);
+    void publishPending_();
+    void sendDiscovery_(); // HA Auto Discovery
+
+    // --- ab hier nur vom MQTT-Task benutzt ---
     MqttConfig config_;
-    WiFiClient wifiClient_;
+    YieldingWiFiClient wifiClient_;
     PubSubClient client_;
     String deviceName_;
     String deviceId_; // derived from MAC

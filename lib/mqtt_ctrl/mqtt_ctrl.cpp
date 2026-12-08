@@ -10,79 +10,149 @@ MqttCtrl::MqttCtrl() : client_(wifiClient_) {
     snprintf(buf, sizeof(buf), "%04X%08X", (uint16_t)(chipid >> 32), (uint32_t)chipid);
     deviceId_ = String(buf);
     g_mqttInstance = this;
+    mutex_ = xSemaphoreCreateMutex();
 }
 
 void MqttCtrl::begin(const MqttConfig& config, const String& deviceName) {
-    config_ = config;
-    deviceName_ = deviceName;
-    if (config_.enabled && config_.server.length() > 0) {
-        client_.setServer(config_.server.c_str(), config_.port);
-        client_.setBufferSize(6144); // Status JSON is large (inkl. Trocknungsblock)
-        client_.setCallback([](char* topic, uint8_t* payload, unsigned int length) {
-            if (g_mqttInstance) g_mqttInstance->callback_(topic, payload, length);
-        });
+    lock_();
+    newConfig_ = config;
+    newName_ = deviceName;
+    configDirty_ = true;
+    unlock_();
+    if (config.enabled) startTask_();
+}
+
+void MqttCtrl::setConfig(const MqttConfig& config) {
+    lock_();
+    newConfig_ = config;
+    configDirty_ = true;
+    unlock_();
+    if (config.enabled) startTask_();
+}
+
+void MqttCtrl::setDeviceName(const String& name) {
+    lock_();
+    newName_ = name;
+    configDirty_ = true;
+    unlock_();
+}
+
+void MqttCtrl::startTask_() {
+    lock_();
+    if (!task_) xTaskCreatePinnedToCore(&MqttCtrl::taskTrampoline_, "mqtt", 8192, this, 1, &task_, 0);
+    unlock_();
+}
+
+void MqttCtrl::loop() {
+    for (;;) {
+        Command c;
+        lock_();
+        const bool any = !commandsIn_.empty();
+        if (any) { c = commandsIn_.front(); commandsIn_.pop_front(); }
+        unlock_();
+        if (!any) return;
+        if (commandCb_) commandCb_(c.topic, c.payload);
+    }
+}
+
+void MqttCtrl::publishState(const String& payload) {
+    if (!connected_) return;
+    lock_();
+    stateOut_ = payload;
+    hasState_ = true;
+    unlock_();
+}
+
+bool MqttCtrl::publishDiag(const char* text) {
+    if (!connected_) return false;
+    lock_();
+    const bool room = diagOut_.size() < 24;
+    if (room) diagOut_.push_back(String(text));
+    unlock_();
+    return room;
+}
+
+// ---------- MQTT-Task ----------
+
+void MqttCtrl::taskTrampoline_(void* arg) {
+    static_cast<MqttCtrl*>(arg)->taskRun_();
+}
+
+void MqttCtrl::taskRun_() {
+    client_.setBufferSize(8192); // Status JSON is large (inkl. Trocknungsblock)
+    client_.setSocketTimeout(3);
+    client_.setCallback([](char* topic, uint8_t* payload, unsigned int length) {
+        if (g_mqttInstance) g_mqttInstance->callback_(topic, payload, length);
+    });
+    lastReconnectAttempt_ = millis() - 5000;
+
+    for (;;) {
+        lock_();
+        const bool dirty = configDirty_;
+        MqttConfig cfg;
+        String name;
+        if (dirty) { cfg = newConfig_; name = newName_; configDirty_ = false; }
+        unlock_();
+        if (dirty) {
+            applyConfig_(cfg);
+            if (deviceName_ != name) { deviceName_ = name; discoverySent_ = false; }
+        }
+
+        if (config_.enabled && config_.server.length() > 0) {
+            if (client_.connected()) {
+                client_.loop();
+                if (!discoverySent_) { sendDiscovery_(); discoverySent_ = true; }
+                publishPending_();
+            } else if (millis() - lastReconnectAttempt_ > 5000) {
+                reconnect_();
+                lastReconnectAttempt_ = millis(); // ab dem Ende des Versuchs zählen
+            }
+        }
+        connected_ = config_.enabled && client_.connected();
+        vTaskDelay(pdMS_TO_TICKS(connected_ ? 20 : 200));
+    }
+}
+
+void MqttCtrl::applyConfig_(const MqttConfig& c) {
+    const bool changed = (config_.server != c.server || config_.port != c.port ||
+                          config_.user != c.user || config_.pass != c.pass);
+    config_ = c;
+    if ((!config_.enabled || changed) && client_.connected()) {
+        // Bewusst getrennt: der Broker sendet dann keinen Last Will
+        client_.publish((getBaseTopic_() + "/status").c_str(), "offline", true);
+        client_.disconnect();
+    }
+    if (config_.server.length() > 0) client_.setServer(config_.server.c_str(), config_.port);
+    if (changed) { discoverySent_ = false; lastReconnectAttempt_ = millis() - 5000; }
+}
+
+void MqttCtrl::publishPending_() {
+    String state, diag;
+    bool hasState = false, hasDiag = false;
+    lock_();
+    if (hasState_) { state = stateOut_; stateOut_ = String(); hasState_ = false; hasState = true; }
+    if (!diagOut_.empty()) { diag = diagOut_.front(); diagOut_.pop_front(); hasDiag = true; }
+    unlock_();
+    if (hasDiag) client_.publish((getBaseTopic_() + "/diag").c_str(), diag.c_str());
+    if (hasState && !client_.publish((getBaseTopic_() + "/state").c_str(), state.c_str())) {
+        Serial.println("[MQTT] Publish state FAILED (payload too large?)");
     }
 }
 
 void MqttCtrl::callback_(char* topic, uint8_t* payload, unsigned int length) {
-    String p;
-    p.reserve(length);
-    for (unsigned int i = 0; i < length; i++) p += (char)payload[i];
-    if (commandCb_) {
-        commandCb_(String(topic), p);
-    }
-}
-
-void MqttCtrl::setConfig(const MqttConfig& config) {
-    bool serverChanged = (config_.server != config.server || config_.port != config.port || config_.user != config.user || config_.pass != config.pass);
-    config_ = config;
-    if (!config_.enabled) {
-        client_.disconnect();
-    } else {
-        client_.setBufferSize(6144);
-        if (serverChanged) {
-            client_.disconnect();
-            client_.setServer(config_.server.c_str(), config_.port);
-            discoverySent_ = false; 
-        }
-    }
-}
-
-void MqttCtrl::setDeviceName(const String& name) {
-    if (deviceName_ != name) {
-        deviceName_ = name;
-        discoverySent_ = false; // Name changed -> resend discovery
-    }
-}
-
-bool MqttCtrl::isConnected() {
-    return client_.connected();
-}
-
-void MqttCtrl::loop() {
-    if (!config_.enabled || config_.server.length() == 0) return;
-
-    if (!client_.connected()) {
-        uint32_t now = millis();
-        if (now - lastReconnectAttempt_ > 5000) {
-            lastReconnectAttempt_ = now;
-            reconnect_();
-        }
-    } else {
-        client_.loop();
-        if (!discoverySent_) {
-            sendDiscovery();
-            discoverySent_ = true;
-        }
-    }
+    Command c;
+    c.topic = String(topic);
+    c.payload.reserve(length);
+    for (unsigned int i = 0; i < length; i++) c.payload += (char)payload[i];
+    lock_();
+    if (commandsIn_.size() < 8) commandsIn_.push_back(c);
+    unlock_();
 }
 
 void MqttCtrl::reconnect_() {
     if (WiFi.status() != WL_CONNECTED) return;
 
-    Serial.print("[MQTT] Connecting to ");
-    Serial.print(config_.server);
-    Serial.print("...");
+    Serial.printf("[MQTT] Connecting to %s...\n", config_.server.c_str());
 
     String clientId = "Lumina-" + deviceId_;
     String willTopic = getBaseTopic_() + "/status";
@@ -97,42 +167,17 @@ void MqttCtrl::reconnect_() {
     }
 
     if (connected) {
-        Serial.println("connected");
+        Serial.println("[MQTT] connected");
         discoverySent_ = false; // Trigger discovery send in loop
         client_.publish(willTopic.c_str(), "online", true); // Retained online status
         client_.subscribe((getBaseTopic_() + "/update/cmd").c_str());
     } else {
-        Serial.print("failed, rc=");
-        Serial.println(client_.state());
+        Serial.printf("[MQTT] failed, rc=%d\n", client_.state());
     }
 }
 
 String MqttCtrl::getBaseTopic_() {
     return "lumina/" + deviceId_;
-}
-
-void MqttCtrl::publishState(const JsonObject& state) {
-    if (!client_.connected()) return;
-
-    String topic = getBaseTopic_() + "/state";
-    String payload;
-    serializeJson(state, payload);
-    if (!client_.publish(topic.c_str(), payload.c_str())) {
-        Serial.println("[MQTT] Publish state FAILED (payload too large?)");
-    }
-}
-
-void MqttCtrl::publishState(const String& payload) {
-    if (!client_.connected()) return;
-    String topic = getBaseTopic_() + "/state";
-    if (!client_.publish(topic.c_str(), payload.c_str())) {
-        Serial.println("[MQTT] Publish state FAILED (payload too large?)");
-    }
-}
-
-bool MqttCtrl::publishDiag(const char* text) {
-    if (!client_.connected()) return false;
-    return client_.publish((getBaseTopic_() + "/diag").c_str(), text);
 }
 
 void MqttCtrl::publishDiagDiscovery_() {
@@ -291,7 +336,7 @@ void MqttCtrl::publishButtonDiscovery_(const char* objectId, const char* name, c
     client_.publish(topic.c_str(), p.c_str(), true);
 }
 
-void MqttCtrl::sendDiscovery() {
+void MqttCtrl::sendDiscovery_() {
     if (!client_.connected()) return;
     Serial.println("[MQTT] Sending HA Discovery...");
 
@@ -322,6 +367,7 @@ void MqttCtrl::sendDiscovery() {
 
     // Binary Status
     publishDiscovery_("binary_sensor", "door_open", "Tür", nullptr, "door", nullptr);
+    publishDiscovery_("binary_sensor", "water_low", "Wasserstand niedrig", nullptr, "problem", nullptr, "mdi:water-alert");
     publishDiscovery_("binary_sensor", "pump_on", "Pumpe (Luft)", nullptr, "running", nullptr);
     publishDiscovery_("binary_sensor", "nebulizer_on", "Vernebler", nullptr, nullptr, nullptr, "mdi:air-humidifier", nullptr);
     publishDiscovery_("binary_sensor", "light_on", "LED Beleuchtung", nullptr, nullptr, nullptr, "mdi:led-on");

@@ -59,6 +59,13 @@ public:
     void runForward();               // Continuous
     void runBackward();              // Continuous
     void stop();                     // Stop with deceleration
+
+    // Totmann-Schaltung für die Dauerfahrt: Bleibt feedDeadman() länger als timeoutMs aus,
+    // bremst der Schritt-Timer selbst ab - auch wenn die Hauptschleife gerade blockiert.
+    // 0 = aus. Positionsfahrten (move/moveTo) sind nicht betroffen.
+    void setDeadman(uint32_t timeoutMs) { _deadmanMs = timeoutMs; }
+    void feedDeadman()                  { _deadmanFedMs = millis(); }
+    bool takeDeadmanTripped()           { bool t = _deadmanTripped; _deadmanTripped = false; return t; }
     void forceStopAndNewPosition(long newPos); // Immediate stop, reset pos
 
     long getCurrentPosition() const;
@@ -84,6 +91,10 @@ private:
     volatile bool _isContinuous = false;
     volatile int8_t _dir = 0; // 0=Stop, 1=Fwd, -1=Back
     volatile float _currentSpeed = 0.0f; // Hz
+    volatile uint32_t _deadmanMs = 0;      // 0 = keine Überwachung
+    volatile uint32_t _deadmanFedMs = 0;
+    volatile bool     _deadmanTripped = false;
+    volatile bool     _stopRequested = false; // stop() während einer Positionsfahrt
     
     // Ramp Config
     float _maxSpeed = 1000.0f;

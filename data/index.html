@@ -56,7 +56,6 @@
         <span class="sp"></span>
         <button type="button" class="btn btn-d" id="bGrowStop"><svg class="ic"><use href="#i-stop"/></svg>Grow beenden</button>
       </div>
-      <p class="hint" id="gDayHint"></p>
     </section>
 
     <!-- Trocknung läuft -->
@@ -143,6 +142,19 @@
         <div class="act" id="aPlant"><span class="ib"><svg class="ic"><use href="#i-sprout"/></svg></span><div class="act-t"><span>Pflanzenhöhe</span><b id="aPlantv">–</b></div></div>
       </div>
     </section>
+
+    <!-- Klimaverlauf (aus den Grow-Daten, bleibt nach einem Neustart erhalten) -->
+    <section class="card span2 hide" id="cHist">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-chart"/></svg></span><h2>Klimaverlauf</h2><span class="sp"></span>
+        <div class="seg" id="hRange"><label><input type="radio" name="hRange" value="1" checked><span>24 h</span></label><label><input type="radio" name="hRange" value="7"><span>7 Tage</span></label></div></div>
+      <div class="hist" id="hWrap" tabindex="0" role="group" aria-label="Klimaverlauf, mit den Pfeiltasten einzelne Messungen ablesen">
+        <p class="hint tnum" id="hRead" aria-live="polite">Lade…</p>
+        <div><div class="stat-l">Temperatur innen (°C)</div><svg class="chart" id="hT" role="img" aria-label="Temperaturverlauf"></svg></div>
+        <div><div class="stat-l">Luftfeuchte innen (%)</div><svg class="chart" id="hH" role="img" aria-label="Luftfeuchteverlauf"></svg></div>
+        <div><div class="stat-l">VPD am Blatt (kPa)</div><svg class="chart" id="hV" role="img" aria-label="VPD-Verlauf"></svg></div>
+      </div>
+      <p class="hint">Eine Messung alle 10 Minuten. Alle Werte als CSV: <a href="/settings#logs">Einstellungen › Logs</a></p>
+    </section>
   </div>
 </main>
 
@@ -171,7 +183,7 @@
     $('bDryStop').onclick = stopDry;
     L.onStatus(render);
     let rz;
-    window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const s = L.status(); if (s) { vh.key = ''; drawVpd(s); drawDry(s); } }, 200); });
+    window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const s = L.status(); if (s) { vh.key = ''; drawVpd(s); drawDry(s); drawHist(); } }, 200); });
 
     /* ── Render ─────────────────────────────────────────────── */
     function render(s) {
@@ -180,14 +192,14 @@
       const m = dryOn ? 'drying' : growOn ? 'grow' : 'idle';
       if (m !== mode) {
         mode = m;
-        L.show('cIdle', m === 'idle'); L.show('cGrow', m === 'grow'); L.show('cDry', m === 'drying'); L.show('cVpd', m !== 'drying');
+        L.show('cIdle', m === 'idle'); L.show('cGrow', m === 'grow'); L.show('cDry', m === 'drying'); L.show('cVpd', m !== 'drying'); L.show('cHist', m === 'grow');
         if (m === 'drying') loadDryLog();
       }
       alerts(s, growOn, dryOn);
       climate(s);
       acts(s);
       if (m === 'idle') L.set('iDryRh', n(s.drying && s.drying.rh_start, 0) + ' → ' + n(s.drying && s.drying.rh_end, 0));
-      if (m === 'grow') grow(s);
+      if (m === 'grow') { grow(s); if (Date.now() - hist.at > 10 * 60000) loadHist(); }
       if (m === 'drying') dry(s);
       else drawVpd(s);
     }
@@ -195,10 +207,16 @@
     function alerts(s, growOn, dryOn) {
       const a = [];
       const h = s.health || {}, mods = h.modules || {};
-      const bad = Object.keys(mods).filter((k) => mods[k] === false).map((k) => MOD[k] || k);
+      const run = growOn || dryOn, noIn = mods.sht_in === false, noOut = mods.sht_out === false, blind = growOn && noIn && noOut;
+      // Klimasensoren im Grow einzeln melden: Dort ist wichtig, was die Box ersatzweise tut
+      if (blind) a.push(['err', 'alert', '<b>Beide Klimasensoren ausgefallen.</b> LED und Lüfter sind abgeschaltet, bis wieder Messwerte kommen. Bitte die Sensorkabel prüfen.', '/info', 'Details']);
+      else if (growOn && noIn) a.push(['err', 'alert', '<b>Innensensor ausgefallen.</b> Die Abluft läuft zur Sicherheit mit voller Leistung, Licht und LED-Abstand laufen weiter. Bitte das Sensorkabel prüfen.', '/info', 'Details']);
+      else if (growOn && noOut) a.push(['warn', 'alert', '<b>Außensensor ausgefallen.</b> Die Box regelt weiter nach dem Innensensor.', '/info', 'Details']);
+      const bad = Object.keys(mods).filter((k) => mods[k] === false && !(growOn && /^sht_/.test(k))).map((k) => MOD[k] || k);
       if (bad.length) a.push(['err', 'alert', '<b>Hardware-Fehler:</b> ' + esc(bad.join(', ')) + (h.message ? ' – ' + esc(h.message) : ''), '/info', 'Details']);
-      if (h.control_paused && (growOn || dryOn)) a.push(['warn', 'pause', '<b>Regelung pausiert' + (s.door_open ? ' – Tür offen' : '') + '.</b> Licht, Lüfter und LED-Abstand werden gerade nicht automatisch geregelt.']);
-      else if (s.door_open && (growOn || dryOn)) a.push(['info', 'door', '<b>Tür offen.</b> Bitte nach der Arbeit wieder schließen.']);
+      if (h.control_paused && run && !blind) a.push(['warn', 'pause', '<b>Regelung pausiert' + (s.door_open ? ' – Tür offen' : '') + '.</b> Licht, Lüfter und LED-Abstand werden gerade nicht automatisch geregelt.']);
+      else if (s.door_open && run) a.push(['info', 'door', '<b>Tür offen.</b> Bitte nach der Arbeit wieder schließen.']);
+      if (s.water && s.water.low) a.push(['warn', 'drop', '<b>Wasserstand niedrig.</b> Bitte Wasser nachfüllen.']);
       if (s.update && s.update.has_update) a.push(['info', 'spark', '<b>Neue Firmware ' + esc(s.update.latest || '') + ' verfügbar.</b>', '/update', 'Aktualisieren']);
       if (!s.wifi_connected && s.ap && s.ap.ssid) a.push(['warn', 'wifi', '<b>Kein WLAN verbunden.</b> Erreichbar nur über den Hotspot „' + esc(s.ap.ssid) + '“.', '/settings#net', 'WLAN einrichten']);
       else if (s.wifi_connected && s.internet_ok === false) a.push(['info', 'wifi', 'WLAN verbunden, aber kein Internet – Zeitabgleich und Online-Updates sind eingeschränkt.']);
@@ -289,6 +307,7 @@
       L.set('gPhase', L.phase(g.phase) || '–');
       L.set('gLight', s.light_on ? 'An · ' + n(s.light_pct, 0, '%') : 'Aus');
       const notes = [];
+      if (g.overdue_days > 0) notes.push(['warn', 'cal', '<b>Geplante Dauer erreicht</b> (seit ' + g.overdue_days + (g.overdue_days === 1 ? ' Tag' : ' Tagen') + '). Die Box regelt mit den Werten des letzten Tages weiter. Nach der Ernte den Grow beenden und bei Bedarf die Trocknung starten.']);
       if (g.initial_approach_pending) notes.push(['info', 'updown', 'Die Pflanzenhöhe wird ermittelt – die LED fährt an die Pflanze heran.']);
       if (g.flower_pending_epoch > 0) {
         const t = new Date(g.flower_pending_epoch * 1000);
@@ -296,9 +315,6 @@
       } else if (g.flower_trigger === 1 && g.flower_epoch) notes.push(['ok', 'flower', 'Blüte ausgelöst durch Pflanzenhöhe am ' + L.date(g.flower_epoch) + '.']);
       if (!g.profi_mode && g.msg) notes.push(['info', 'bulb', esc(g.msg)]);
       L.html('gNotes', notes.map((x) => '<div class="alert ' + x[0] + ' mt">' + L.icon(x[1]) + '<div>' + x[2] + '</div></div>').join(''));
-      const paused = !!(s.health && s.health.control_paused);
-      $('bDay').disabled = !paused;
-      L.set('gDayHint', paused ? 'Regelung pausiert – der Grow-Tag kann jetzt korrigiert werden.' : 'Tag korrigieren ist möglich, solange die Regelung pausiert ist (z. B. Tür offen mit Tür-Aktion „Regelung pausieren“).');
     }
 
     function dry(s) {
@@ -401,6 +417,84 @@
       L.set('vpdInfo', have ? 'Blatt-VPD ' + n(s.vpd_kpa, 2, 'kPa') + ' · Ziel ' + n(tg.min, 2) + '–' + n(tg.max, 2) + ' kPa' + (tg.night ? ' (Nacht)' : '') + ' · Blatt ' + n(leafT, 1, '°C') + ' · Luft-VPD ' + n(s.vpd_air_kpa, 2, 'kPa') : '');
     }
 
+    /* ── Klimaverlauf: drei Diagramme mit gemeinsamer Zeitachse ── */
+    const hist = { pts: [], at: 0, busy: false, days: 1, ax: null, sel: -1 };
+    const HS = [['hT', 't', 1, '°C'], ['hH', 'h', 0, '%'], ['hV', 'v', 2, 'kPa']];
+    const csvN = (x) => { const v = parseFloat(String(x || '').replace(',', '.')); return isFinite(v) ? v : null; };
+    async function loadHist() {
+      if (hist.busy) return;
+      hist.busy = true; hist.at = Date.now();
+      const days = hist.days;
+      try {
+        // Rund 150 Byte je Zeile, eine Zeile alle 10 min – mit Reserve für Ereigniszeilen
+        const txt = await L.get('/api/logs/grow_data?tail=' + days * 32000, { text: true, timeout: 30000 });
+        const pts = [], from = Date.now() / 1000 - days * 86400;
+        txt.split('\n').forEach((l) => {
+          const c = l.split(';'), m = /^(\d\d)\.(\d\d)\.(\d{4})$/.exec(c[0]), k = /^(\d\d):(\d\d)$/.exec(c[1] || '');
+          if (!m || !k || c.length < 8) return; // Kopfzeile oder angeschnittene erste Zeile
+          const x = new Date(+m[3], +m[2] - 1, +m[1], +k[1], +k[2]).getTime() / 1000;
+          if (x < from) return;
+          const p = pts[pts.length - 1];
+          if (p && x - p.x > 35 * 60) pts.push({ x: p.x + 1, gap: true }); // Lücke (Box war aus): Linie unterbrechen
+          pts.push({ x, t: csvN(c[5]), h: csvN(c[6]), v: csvN(c[7]) });
+        });
+        hist.pts = pts; hist.sel = -1; hist.err = false;
+      } catch (e) { hist.err = true; }
+      hist.busy = false;
+      if (days !== hist.days) { loadHist(); return; } // Zeitraum währenddessen umgestellt
+      drawHist();
+    }
+    function drawHist() {
+      if (!$('hWrap').offsetParent) return;
+      const now = Date.now() / 1000, x0 = now - hist.days * 86400;
+      const xf = (v) => { const t = new Date(v * 1000); return hist.days > 1 ? p2(t.getDate()) + '.' + p2(t.getMonth() + 1) + '.' : p2(t.getHours()) + ':' + p2(t.getMinutes()); };
+      hist.ax = null;
+      HS.forEach((q) => {
+        const ax = L.chart($(q[0]), [{ data: hist.pts.map((p) => [p.x, p.gap ? null : p[q[1]]]), color: 'var(--info)' }], { xMin: x0, xMax: now, xFmt: xf, yFmt: (v) => n(v, q[2]) });
+        if (ax) { hist.ax = ax; $(q[0]).insertAdjacentHTML('beforeend', '<line class="ch hide" y1="8" y2="' + ($(q[0]).clientHeight - 20) + '"/><circle class="cd hide" r="4"/>'); $(q[0])._ax = ax; } else $(q[0])._ax = null;
+      });
+      readHist();
+    }
+    function readHist() {
+      const p = hist.pts[hist.sel];
+      HS.forEach((q) => {
+        const el = $(q[0]), ln = el.querySelector('.ch'), dot = el.querySelector('.cd'), ax = el._ax;
+        if (!ln || !ax) return;
+        L.show(ln, !!p); L.show(dot, !!p && L.has(p[q[1]]));
+        if (!p) return;
+        const x = ax.X(p.x);
+        ln.setAttribute('x1', x); ln.setAttribute('x2', x);
+        if (L.has(p[q[1]])) { dot.setAttribute('cx', x); dot.setAttribute('cy', ax.Y(p[q[1]])); }
+      });
+      if (p) { const t = new Date(p.x * 1000); L.set('hRead', p2(t.getDate()) + '.' + p2(t.getMonth() + 1) + '. ' + p2(t.getHours()) + ':' + p2(t.getMinutes()) + ' Uhr · ' + HS.map((q) => n(p[q[1]], q[2] || 1, q[3])).join(' · ')); return; }
+      if (!hist.pts.length) { L.set('hRead', hist.err ? 'Der Verlauf konnte nicht geladen werden.' : 'Noch keine Aufzeichnung in diesem Zeitraum.'); return; }
+      const mm = (k, d, u) => { const v = hist.pts.map((q) => q[k]).filter((z) => L.has(z)); return v.length ? n(Math.min.apply(0, v), d) + '–' + n(Math.max.apply(0, v), d, u) : '–'; };
+      L.set('hRead', 'Min–Max: ' + HS.map((q) => mm(q[1], q[2] || 1, q[3])).join(' · '));
+    }
+    const p2 = L.p2;
+    function pickHist(e) {
+      const el = e.target.closest('svg.chart'), ax = hist.ax;
+      if (!el || !ax || !hist.pts.length) return;
+      const r = el.getBoundingClientRect(), px = ((e.clientX - r.left) / r.width) * ax.w;
+      const x = ax.x0 + ((px - ax.pl) / (ax.w - ax.pl - ax.pr)) * (ax.x1 - ax.x0);
+      let b = -1;
+      hist.pts.forEach((p, i) => { if (!p.gap && (b < 0 || Math.abs(p.x - x) < Math.abs(hist.pts[b].x - x))) b = i; });
+      if (b !== hist.sel) { hist.sel = b; readHist(); }
+    }
+    const hw = $('hWrap'), unpick = () => { hist.sel = -1; readHist(); };
+    hw.addEventListener('pointermove', pickHist); hw.addEventListener('pointerdown', pickHist);
+    hw.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') unpick(); });
+    hw.addEventListener('blur', unpick);
+    hw.addEventListener('keydown', (e) => {
+      const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, N = hist.pts.length;
+      if (!d || !N) return;
+      e.preventDefault();
+      let i = hist.sel < 0 ? (d < 0 ? N - 1 : 0) : hist.sel + d;
+      while (hist.pts[i] && hist.pts[i].gap) i += d;
+      if (hist.pts[i]) { hist.sel = i; readHist(); }
+    });
+    $('hRange').addEventListener('change', () => { hist.days = +L.val($('hRange')); loadHist(); });
+
     /* ── Trocknungsverlauf ─────────────────────────────────── */
     const dlog = { pts: [], erh: [], at: 0, busy: false };
     async function loadDryLog() {
@@ -486,7 +580,7 @@
         '<div class="field hide" id="sgPotCF"><label for="sgPotC">Topfhöhe</label><div class="ig num"><input type="number" id="sgPotC" min="50" max="600" step="1" data-unit="mm" required></div></div></div>' +
         '<div class="field"><label for="sgSub">Substrat unter Topfrand</label><div class="ig num"><input type="number" id="sgSub" min="-50" max="100" step="1" data-unit="mm" required></div><div class="hint">Abstand der Substrat-Oberfläche zum Topfrand – negativ, wenn das Substrat übersteht. Wird für die Pflanzenhöhe benötigt.</div></div>' +
         '<div class="field"><label for="sgDay">Alter der Pflanze</label><div class="ig num"><input type="number" id="sgDay" min="1" max="' + Math.max(1, tot) + '" step="1" value="1" data-unit="Tage" required></div><div class="hint">1 = frisch gekeimt. Höher, wenn die Pflanze schon vorgezogen wurde – der Grow startet dann in der passenden Phase.</div></div>' +
-        '<div class="tip">' + L.icon('cal') + '<span id="sgSum"></span></div>' +
+        '<div class="tip">' + L.icon('cal') + '<span><span id="sgSum"></span> Der Höhenverlauf des letzten Grows wird beim Start gelöscht, die Grow-Daten (CSV) bleiben erhalten.</span></div>' +
         (s.door_open ? '<div class="alert warn mt">' + L.icon('door') + '<div>Die Tür ist offen – bitte vor dem Start schließen.</div></div>' : '');
       const q = (id) => f.querySelector('#' + id);
       q('sgSeed').value = s.seed || '';

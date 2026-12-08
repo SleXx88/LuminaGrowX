@@ -92,6 +92,10 @@ public:
   //    -2   : Distanz liegt unterhalb der minimalen Messdistanz (zu nah)
   int readRawMm();
 
+  // Zählt jede neue Messung des Sensors. readRawMm() liefert zwischen zwei Messungen den
+  // letzten Wert erneut; nur ein geänderter Zähler bedeutet einen frischen Messwert.
+  uint32_t sampleCount() const { return _sampleCount; }
+
   // Liest mehrere Messungen und bildet den Durchschnitt. Samples = 0 nutzt readRawMm()
   // direkt. Wird ein Fehler oder Out-of-Range gemessen, werden diese Messungen
   // bei der Mittelwertbildung ignoriert. Wenn alle Messungen ungültig sind, wird -1 zurückgegeben.
@@ -194,6 +198,7 @@ private:
   int _lastMm = -1;  // Letzter gelesener Wert (für non-blocking)
   uint8_t  _errorCount = 0;    // Zähler für aufeinanderfolgende I2C-Fehler
   uint32_t _lastSuccessMs = 0; // Zeitstempel der letzten erfolgreichen Messung
+  volatile uint32_t _sampleCount = 0; // Anzahl gültiger Messungen
   bool     _i2cErr = false; // Flag für I2C Fehler während einer Sequenz
 
   // Dateipfad für Offset-Kalibrierung (Definition in .cpp)

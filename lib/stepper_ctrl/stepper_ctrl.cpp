@@ -201,6 +201,13 @@ void StepperCtrl::tick()
   switch (mode_)
   {
   case Mode::CONTINUOUS:
+    if (stepper_.takeDeadmanTripped())
+      diag::event("MOTOR", "Dauerfahrt gestoppt: keine Abstandsmessung (pos=%.1fmm)", getPositionMm());
+    if (!stepper_.isRunning())
+    {
+      mode_ = Mode::IDLE;
+      lastOpDone_ = true;
+    }
     break;
   case Mode::GOTO:
     if (!stepper_.isRunning())
@@ -841,6 +848,8 @@ void StepperCtrl::startContinuousLogical_(float speedHz, int logicalDir, bool ke
   stepper_.setMaxSpeed(fabsf(speedHz));
   // Höhere, konstante Beschleunigung für spritzigeres Anfahren (z.B. 5000 Hz/s^2)
   stepper_.setAcceleration(5000.0f); 
+  stepper_.setDeadman(JOG_DEADMAN_MS);
+  stepper_.feedDeadman();
   lastOpDone_ = false;
   
   // Nur neu starten, wenn wir noch nicht laufen oder die Richtung gewechselt hat

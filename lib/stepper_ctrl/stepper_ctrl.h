@@ -94,6 +94,9 @@ public:
   void jogUp(uint8_t speedLevel);
   void jogDown(uint8_t speedLevel);
   void jogStop();
+  // Dauerfahrt (jogUp/jogDown) am Leben halten. Bleibt der Aufruf länger als JOG_DEADMAN_MS
+  // aus, stoppt der Motor von selbst. Nur nach einer frischen Abstandsmessung aufrufen.
+  void jogKeepAlive() { stepper_.feedDeadman(); }
   void stop();
 
   StepperStatus status() const;
@@ -111,6 +114,7 @@ public:
   std::pair<float,bool> moveBy(int logicalDir, float mm, uint8_t speedLevel);
 
 private:
+  static constexpr uint32_t JOG_DEADMAN_MS = 500;
   enum class Mode { IDLE, CONTINUOUS, GOTO, HOMING };
   enum class HomeState { 
     IDLE, 

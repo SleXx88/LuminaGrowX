@@ -14,7 +14,7 @@
 <main class="wrap narrow">
   <div class="page-h"><div><h1>Einstellungen</h1><p>Netzwerk, Integrationen, Uhrzeit, Hardware und Wartung</p></div></div>
   <nav class="chips sticky-chips" role="tablist" aria-label="Bereiche" id="tabs">
-    <a class="chip" href="#net" data-t="net">Gerät &amp; WLAN</a><a class="chip" href="#mqtt" data-t="mqtt">Home Assistant</a><a class="chip" href="#notify" data-t="notify">Benachrichtigung</a>
+    <a class="chip" href="#net" data-t="net">Gerät &amp; WLAN</a><a class="chip" href="#mqtt" data-t="mqtt">Home Assistant</a><a class="chip hide" href="#notify" data-t="notify" id="tabNotify">Benachrichtigung</a>
     <a class="chip" href="#time" data-t="time">Uhrzeit</a><a class="chip" href="#hw" data-t="hw">Hardware</a><a class="chip" href="#logs" data-t="logs">Logs</a><a class="chip" href="#maint" data-t="maint">Wartung</a>
   </nav>
 
@@ -76,15 +76,15 @@
   <!-- ══ Benachrichtigung ══════════════════════════════════ -->
   <div class="stack hide" id="p-notify">
     <section class="card" id="cNotify">
-      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-chat"/></svg></span><h2>WhatsApp (CallMeBot)</h2><span class="sp"></span><span class="pill warn dirty-pill">Ungespeichert</span><span class="pill info" id="nSoon">Demnächst verfügbar</span></div>
-      <label class="sw rev"><input type="checkbox" id="wEn" disabled><span class="tr"></span><span class="tx"><b>Benachrichtigungen per WhatsApp</b><span>Hinweise z. B. wenn die Trocknung fertig ist.</span></span></label>
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-chat"/></svg></span><h2>WhatsApp (CallMeBot)</h2><span class="sp"></span><span class="pill warn dirty-pill">Ungespeichert</span></div>
+      <label class="sw rev"><input type="checkbox" id="wEn"><span class="tr"></span><span class="tx"><b>Benachrichtigungen per WhatsApp</b><span>Hinweise z. B. wenn die Trocknung fertig ist.</span></span></label>
       <div id="wBody" class="hide">
         <div class="row mt">
           <div class="field"><label for="wPhone">Telefonnummer</label><input type="tel" id="wPhone" required pattern="\+[0-9]{6,16}" data-msg="Internationales Format mit +, z. B. +4917612345678" placeholder="+4917612345678"></div>
           <div class="field"><label for="wKey">API-Key</label><div class="pw"><input type="password" id="wKey" required autocomplete="off"></div><div class="hint">Erhältst du von CallMeBot nach der Anmeldung per WhatsApp.</div></div>
         </div>
-        <div class="btns"><button type="button" class="btn" id="bWaTest"><svg class="ic"><use href="#i-chat"/></svg>Test senden</button><span class="sp"></span><button type="button" class="btn btn-p" id="bWa" disabled>Speichern</button></div>
       </div>
+      <div class="btns mt"><button type="button" class="btn hide" id="bWaTest"><svg class="ic"><use href="#i-chat"/></svg>Test senden</button><span class="sp"></span><button type="button" class="btn btn-p" id="bWa" disabled>Speichern</button></div>
     </section>
   </div>
 
@@ -117,6 +117,8 @@
       <div class="field"><label>Gehäusehöhe</label><div class="seg" id="hCab"><label><input type="radio" name="hCab" value="80"><span>80 cm</span></label><label><input type="radio" name="hCab" value="100"><span>100 cm</span></label></div>
         <div class="hint">Grundlage der Pflanzenhöhen-Berechnung (Innenhöhe 76 bzw. 96 cm).</div></div>
       <label class="sw rev"><input type="checkbox" id="hLc"><span class="tr"></span><span class="tx"><b>LC-Filter-Addon vorhanden</b><span>Mit Addon lässt sich der Umluft-Lüfter (LED) stufenlos regeln, ohne nur An/Aus.</span></span></label>
+      <label class="sw rev"><input type="checkbox" id="hWater"><span class="tr"></span><span class="tx"><b>Wasserstand überwachen</b><span id="hWaterT">Warnt in der Übersicht und in Home Assistant, wenn der Schwimmerschalter zu wenig Wasser meldet.</span></span></label>
+      <div class="hint" id="hWaterS"></div>
       <div class="btns mt"><span class="sp"></span><button type="button" class="btn btn-p" id="bHw" disabled>Speichern</button></div>
     </section>
 
@@ -179,10 +181,15 @@
       <div class="alert info hide" id="suLock"><svg class="ic"><use href="#i-lock"/></svg><div>Nicht verfügbar, solange ein Grow oder eine Trocknung läuft.</div></div>
       <div class="btns"><span class="sp"></span><button type="button" class="btn btn-w" id="bSetup">Assistent starten…</button></div>
     </section>
+    <section class="card" id="cTele">
+      <div class="card-h"><span class="ic-box info"><svg class="ic"><use href="#i-pulse"/></svg></span><h2>Nutzungsstatistik</h2><span class="sp"></span><span class="pill warn dirty-pill">Ungespeichert</span></div>
+      <label class="sw rev"><input type="checkbox" id="mTele"><span class="tr"></span><span class="tx"><b>Technische Daten an den Entwickler senden</b><span>Nach dem Start und danach einmal täglich: zufällige Geräte-Kennung, Firmware-Version, Laufzeit, WLAN-Signalstärke, Chip-Temperatur, freier Speicher und Gehäusegröße. Keine Grow-Daten, keine Zugangsdaten.</span></span></label>
+      <div class="btns mt"><span class="sp"></span><button type="button" class="btn btn-p" id="bTele" disabled>Speichern</button></div>
+    </section>
     <section class="card">
       <div class="card-h"><span class="ic-box info"><svg class="ic"><use href="#i-shield"/></svg></span><h2>Notfall-Zugang</h2></div>
       <ul class="small muted" style="margin:0;padding-left:18px">
-        <li><b>Reset-Taste 5 s halten:</b> öffnet für 1 Minute den Hotspot „LisaPro-Setup-…“ (dann <span class="mono">http://192.168.4.1</span>).</li>
+        <li><b>Reset-Taste 5 s halten:</b> öffnet für 1 Minute den Hotspot „LisaPro-Setup-…“ (dann <span class="mono">http://192.168.4.1</span>). Ohne WLAN bleibt er offen, solange ein Gerät verbunden ist. Sobald die Box im WLAN ist, schließt er sich.</li>
         <li><b>Reset-Taste 10 s halten:</b> Werksreset – alle Einstellungen werden gelöscht.</li>
       </ul>
     </section>
@@ -194,7 +201,7 @@
   'use strict';
   const ENT = [
     ['Klima', 'Temperatur, Luftfeuchtigkeit, Leaf VPD, Air VPD, Blatttemperatur, Taupunkt, Temp Außen, RH Außen'],
-    ['Geräte', 'Licht, LED Beleuchtung, Abluftlüfter 1 + RPM, Abluftlüfter 2 + RPM, Abluftlüfter Status, Umluftlüfter, Pumpe (Luft), Vernebler, Tür, Lampen Höhe, Motor fährt, Referenzfahrt, Abstand, Pflanzenhöhe'],
+    ['Geräte', 'Licht, LED Beleuchtung, Abluftlüfter 1 + RPM, Abluftlüfter 2 + RPM, Abluftlüfter Status, Umluftlüfter, Pumpe (Luft), Vernebler, Tür, Lampen Höhe, Motor fährt, Referenzfahrt, Abstand, Pflanzenhöhe, Wasserstand niedrig'],
     ['Grow & Trocknung', 'Phase, Tag, Gesamttage, Sorte, Trocknung aktiv, Trocknung bereit, Trocknung Zieldauer erreicht, Trocknungstag, Trocknungszustand, Trocknungsstand, Trocknung Ziel-Feuchte, Gleichgewichtsfeuchte (ERH)'],
     ['Update', 'Firmware Update, Firmware Update starten (Taste), Update verfügbar, Neueste Version, Update Fortschritt'],
     ['Diagnose', 'System Status, Modul: LED-Treiber / SHT Innen / SHT Außen / ToF-Sensor / Echtzeituhr, Chip Temperatur, WLAN Signal, Laufzeit, IP Adresse, WLAN SSID, WLAN verbunden, Internet OK, Neustart-Grund, Motor-Einschaltungen, Diagnose-Ereignisse, Pflanzenhöhe (Roh), Blatt-Offset, Motor UART OK, Motor bestromt'],
@@ -331,17 +338,26 @@
 
     /* ── Benachrichtigung ─────────────────────────────────── */
     const waT = L.track($('cNotify'), $('bWa'));
-    const waUi = () => L.show('wBody', $('wEn').checked);
+    const waUi = () => { L.show('wBody', $('wEn').checked); L.show('bWaTest', $('wEn').checked); };
     $('wEn').addEventListener('change', waUi);
     $('bWa').onclick = () => {
       if ($('wEn').checked && !L.validate($('cNotify'))) return;
       const b = { enabled: $('wEn').checked, phone: $('wPhone').value.trim() };
       if ($('wKey').value) b.apikey = $('wKey').value.trim();
-      L.run($('bWa'), async () => { const r = await L.post('/api/notify', b); waT.snap(); if (r.sent) L.toast('Aktivierungsnachricht gesendet.', 'info'); }, 'Benachrichtigung gespeichert.');
+      L.run($('bWa'), async () => { await L.post('/api/notify', b); waT.snap(); }, 'Benachrichtigung gespeichert.');
     };
     $('bWaTest').onclick = () => {
       if (!L.validate($('wBody'))) return;
-      L.run($('bWaTest'), () => L.post('/api/notify/test', { phone: $('wPhone').value.trim(), apikey: $('wKey').value.trim() }, { timeout: 25000 }), 'Testnachricht gesendet.');
+      L.run($('bWaTest'), async () => {
+        await L.post('/api/notify/test', { phone: $('wPhone').value.trim(), apikey: $('wKey').value.trim() });
+        for (let i = 0; i < 30; i++) { // Versand läuft auf der Box im Hintergrund
+          await new Promise((res) => setTimeout(res, 1000));
+          const st = (await L.get('/api/notify/test')).state;
+          if (st === 'ok') return;
+          if (st !== 'running') throw new Error('Senden fehlgeschlagen – Telefonnummer und API-Key prüfen.');
+        }
+        throw new Error('Zeitüberschreitung beim Senden.');
+      }, 'Testnachricht gesendet.');
     };
 
     /* ── Hardware ─────────────────────────────────────────── */
@@ -349,7 +365,7 @@
     $('bHw').onclick = () => {
       const cab = +L.val($('hCab'));
       if (cab !== 80 && cab !== 100) { L.toast('Bitte die Gehäusehöhe wählen.', 'warn'); return; }
-      L.run($('bHw'), async () => { await L.post('/api/app', { cabinet: cab, lc_filter: $('hLc').checked }); hwT.snap(); }, 'Hardware gespeichert.');
+      L.run($('bHw'), async () => { await L.post('/api/app', { cabinet: cab, lc_filter: $('hLc').checked, water_monitor: $('hWater').checked }); hwT.snap(); }, 'Hardware gespeichert.');
     };
     const tofK = () => { const s = S || {}; return L.has(s.tof_scale) ? +s.tof_scale : 1; };
     const kNew = () => { const m = +$('kMeas').value, a = +$('kAct').value; return m > 0 && a > 0 ? (a / m) * tofK() : NaN; };
@@ -363,17 +379,17 @@
       L.show('kGrow', growBlocked); L.show('kLift', lifted);
       $('bK').disabled = growBlocked || lifted; $('bKReset').disabled = growBlocked;
     }
-    async function saveK(k) {
-      const r = await L.run($('bK'), () => L.post('/api/tof/scale', { scale: +k.toFixed(4) }));
+    async function saveK(k, btn) {
+      const r = await L.run(btn, () => L.post('/api/tof/scale', { scale: +k.toFixed(4) }));
       if (r) { L.toast('Faktor ' + k.toFixed(3).replace('.', ',') + ' gespeichert.'); $('kMeas').value = ''; $('kAct').value = ''; kUi(); L.refresh(); }
     }
     $('bK').onclick = () => {
       if (!L.validate($('cTof'))) return;
       const k = kNew();
       if (!(k > 0.1 && k <= 2)) { L.toast('Der Faktor muss zwischen 0,1 und 2,0 liegen – Messwerte prüfen.', 'warn'); return; }
-      saveK(k);
+      saveK(k, $('bK'));
     };
-    $('bKReset').onclick = async () => { if (await L.confirm({ title: 'Faktor zurücksetzen?', text: '<p>Die Abstandskorrektur wird auf 1,000 (keine Korrektur) gesetzt.</p>', ok: 'Zurücksetzen' })) saveK(1); };
+    $('bKReset').onclick = async () => { if (await L.confirm({ title: 'Faktor zurücksetzen?', text: '<p>Die Abstandskorrektur wird auf 1,000 (keine Korrektur) gesetzt.</p>', ok: 'Zurücksetzen' })) saveK(1, $('bKReset')); };
 
     const nebT = L.track($('cNeb'), $('bNeb'));
     const nebUi = () => L.show('vBody', $('vEn').checked);
@@ -439,6 +455,8 @@
     $('bTrDel').onclick = () => delLog('/api/logs/plant_trend', 'Höhenverlauf löschen?', $('bTrDel'));
 
     /* ── Wartung ──────────────────────────────────────────── */
+    const teleT = L.track($('cTele'), $('bTele'));
+    $('bTele').onclick = () => L.run($('bTele'), async () => { await L.post('/api/app', { telemetry: $('mTele').checked }); teleT.snap(); }, 'Gespeichert.');
     $('bReboot').onclick = async () => {
       if (!(await L.confirm({ title: 'Neu starten?', icon: 'power', ok: 'Neu starten', text: '<p>Die Box ist ca. 20 Sekunden nicht erreichbar. Grow und Einstellungen bleiben erhalten.</p>' }))) return;
       if (await L.run($('bReboot'), () => L.post('/api/app', { reboot: true }))) L.waitReboot();
@@ -461,7 +479,8 @@
       const st = nw.static || {}; $('wIpS').value = st.ip || ''; $('wMask').value = st.mask || '255.255.255.0'; $('wGw').value = st.gw || ''; $('wDns').value = st.dns || '';
       staticUi(); passHint(); wifiT.snap();
       const nt = j.notify || {};
-      $('wEn').checked = !!nt.enabled; $('wEn').disabled = !nt.enabled; // „Demnächst verfügbar“: nur Abschalten erlaubt
+      $('wEn').checked = !!nt.enabled;
+      L.show('tabNotify', !!nt.enabled); // noch nicht freigegeben: nur sichtbar, wo es bereits aktiv ist
       $('wPhone').value = nt.phone || ''; $('wKey').value = nt.apikey || '';
       waUi(); waT.snap();
     }).catch((e) => L.toast('Einstellungen konnten nicht geladen werden: ' + e.message, 'err', 6000));
@@ -476,7 +495,9 @@
       const m = s.mqtt || {};
       L.set('mSt', !m.enabled ? 'Aus' : m.connected ? 'Verbunden' : 'Getrennt', !m.enabled ? '' : m.connected ? 'ok' : 'err');
       L.set('mDev', s.device_name || 'LisaPro');
-      if (firstSt) { firstSt = false; L.setVal($('hCab'), s.cabinet_height); $('hLc').checked = !!s.fan3_lc_filter; hwT.snap(); }
+      if (firstSt) { firstSt = false; L.setVal($('hCab'), s.cabinet_height); $('hLc').checked = !!s.fan3_lc_filter; $('hWater').checked = !!(s.water && s.water.monitor); hwT.snap(); $('mTele').checked = s.telemetry !== false; teleT.snap(); }
+      const wa = s.water || {};
+      L.set('hWaterS', !wa.monitor ? '' : !wa.present ? 'Noch kein Schwimmerschalter erkannt. Die Überwachung beginnt, sobald er einmal genug Wasser gemeldet hat.' : wa.low ? 'Aktuell: Wasserstand niedrig' : 'Aktuell: Wasserstand in Ordnung', wa.low ? 'c-warn' : '');
       tofUi(s); kUi(); timeUi(s);
       const busy = !!(s.grow && s.grow.started) || !!(s.drying && s.drying.active);
       $('bSetup').disabled = busy; L.show('suLock', busy);

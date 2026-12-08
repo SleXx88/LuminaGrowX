@@ -305,7 +305,7 @@
       let hrs = profi ? [PH[sel].settings.lightHours] : Array.from(new Set(abl.filter((x) => stageOf(x.phase) === sel).map((x) => x.lightHours)));
       hrs = hrs.filter((h) => h > 0);
       if (!hrs.length) hrs = [PH[sel].settings.lightHours || 18];
-      L.set('phOff', hrs.map((h) => addH(on, h)).join(' / '));
+      L.set('phOff', hrs.map((h) => (h >= 24 ? 'durchgehend' : addH(on, h))).join(' / '));
       L.set('phOffH', hrs.join(' / ') + ' h Licht' + (hrs.length > 1 ? ' (je nach Tag)' : '') + (profi ? '' : ' laut Standard-Ablauf'));
     }
     function renderAbl() {

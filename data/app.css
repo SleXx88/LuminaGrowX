@@ -288,6 +288,12 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .chart .gl{stroke:var(--line);stroke-width:1}
 .chart .ax{fill:var(--dim);font-size:10px;font-family:var(--font)}
 .chart .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .ch{stroke:var(--muted);stroke-width:1}
+.chart .cd{fill:var(--info);stroke:var(--card);stroke-width:2}
+.hist{display:grid;gap:12px;border-radius:var(--r-sm);touch-action:pan-y}
+.hist .chart{height:120px;cursor:crosshair}
+.hist>p{margin:0}
+#hRange span{min-height:32px;padding:0 12px;white-space:nowrap}
 .chart-lg{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin-top:6px}
 .chart-lg i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
 

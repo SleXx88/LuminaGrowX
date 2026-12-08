@@ -218,12 +218,17 @@ namespace lumina
     // Keimling=50mm, Vegetativ=80mm, Blüte=120mm
     constexpr float MIN_DIST_MM[3] = {100.0f, 100.0f, 140.0f};
 
+    // Absolute Untergrenze LED-zu-Pflanze (mm): näher fährt die LED nie, egal welches Ziel gilt
+    constexpr float SAFE_DIST_MM = 50.0f;
+
     // ToF-Sensor sitzt 10 mm unter der LED -> diesen Offset zur ToF-Messung hinzurechnen um den Abstand zwischen LED und Pflanze zu erhalten
     constexpr int TOF_LED_OFFSET_MM = 10;
 
     // ToF-Leseintervall und Mittelung
     constexpr uint32_t TOF_READ_INTERVAL_MS = 50;   // Sicherheitsabstand für Sensor-Timing
     constexpr uint8_t  TOF_AVG_SAMPLES      = 1;    // High Accuracy Mode integriert intern (200ms), keine SW-Mittelung nötig
+
+    constexpr uint32_t TOF_STALE_MS         = 300;  // Ohne frischen Messwert hält die LED nach dieser Zeit an
 
     // Verhalten der Distanzanpassung
     constexpr float    ADJUST_HYST_MM = 3.0f;       // Totband um Ziel (leicht erhöht gegen ToF-Rauschen)

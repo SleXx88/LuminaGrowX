@@ -263,6 +263,10 @@ void TMCTinyStepper::stop() {
         // For "Tiny" implementation: 
         // We just let the ISR handle the "target reached" logic which includes deceleration.
         // But we need to ensure we are "past" the accel phase if we are fast.
+    } else {
+        // Positionsfahrt: Das Ziel verkürzt der Schritt-Timer selbst. Von hier aus könnte der
+        // Motor währenddessen weiterlaufen und das neue Ziel schon überfahren haben.
+        _stopRequested = true;
     }
 }
 
@@ -311,6 +315,7 @@ void TMCTinyStepper::moveTo(long position) {
 // --- Stepper Core (Linear Ramping) ---
 
 void TMCTinyStepper::startTimer() {
+    _stopRequested = false;
     _isRunning = true;
     _rampSpeed = 200.0f; // Höhere Startgeschwindigkeit (war 50.0f)
     if (_rampSpeed > _maxSpeed) _rampSpeed = _maxSpeed;
@@ -357,7 +362,24 @@ void IRAM_ATTR TMCTinyStepper::_isrHandler() {
     // Update Position
     if (_dir > 0) _currentPos++;
     else _currentPos--;
+
+    // Totmann-Schaltung: Dauerfahrt ohne Auffrischung abbremsen
+    if (_isContinuous && _deadmanMs > 0 && (int32_t)(millis() - _deadmanFedMs) > (int32_t)_deadmanMs) {
+        _deadmanTripped = true;
+        stop();
+    }
     
+    // Positionsfahrt abbrechen: Ziel auf den Bremsweg verkürzen (nie verlängern)
+    if (_stopRequested) {
+        _stopRequested = false;
+        const long brake = (long)((_rampSpeed * _rampSpeed) / (2.0f * _accel));
+        if (!_isContinuous && labs(_targetPos - _currentPos) > brake) {
+            _targetPos = _currentPos + _dir * brake;
+            _decelSteps = brake;
+            _totalStepsToMove = brake;
+        }
+    }
+
     // Check Target
     long distToGo = labs(_targetPos - _currentPos);
     

@@ -174,6 +174,8 @@ static const char* NVS_MQTT = "mqtt";
 static const char* NVS_SILENT = "cfg_silent";
 static const char* NVS_DOOR_ACT = "cfg_door_act";
 static const char* NVS_NEB      = "cfg_neb";
+static const char* NVS_TELEMETRY = "telemetry"; // auch in main.cpp benutzt
+static const char* NVS_TREND    = "trend";
 
 // GitHub Releases (latest) defaults – fest im Code hinterlegt.
 // Das Repo ist öffentlich: Abfrage und Download laufen ohne Zugangsschlüssel. Niemals einen
@@ -212,6 +214,8 @@ bool WebCtrl::loadAppCfg(AppCfg& out) {
   out.plantType          = prefs.getUChar("plantType", 0);
   out.cannabisType       = prefs.getUChar("cannabisTyp", 0);
   out.legalMode          = prefs.getBool("legalMode", true);
+  out.waterMonitor       = prefs.getBool("waterMon", true);
+  out.waterSeen          = prefs.getBool("waterSeen", false);
   prefs.end();
   app_ = out;
   if (ctrl_) { ctrl_->setGlobalFanCirc(out.fanCirc); ctrl_->setCabinetHeight(out.cabinetHeight); ctrl_->setFan3LcFilter(out.lcFilterAddon); }
@@ -231,6 +235,8 @@ bool WebCtrl::saveAppCfg(const AppCfg& c) {
   prefs.putUChar("plantType", c.plantType);
   prefs.putUChar("cannabisTyp", c.cannabisType);
   prefs.putBool("legalMode", c.legalMode);
+  prefs.putBool("waterMon", c.waterMonitor);
+  prefs.putBool("waterSeen", c.waterSeen);
   prefs.end();
   app_ = c;
   if (ctrl_) { ctrl_->setGlobalFanCirc(c.fanCirc); ctrl_->setCabinetHeight(c.cabinetHeight); ctrl_->setFan3LcFilter(c.lcFilterAddon); }
@@ -895,7 +901,7 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
 
   // Ensure all NVS namespaces exist by opening in RW mode once
   {
-    const char* ns[] = {NVS_APP, NVS_GROW, NVS_DRY, NVS_NOTIFY, NVS_STEPPER, NVS_TOF, NVS_UPDATE, NVS_PHASES, NVS_MQTT, NVS_SILENT, NVS_DOOR_ACT, NVS_NEB};
+    const char* ns[] = {NVS_APP, NVS_GROW, NVS_DRY, NVS_NOTIFY, NVS_STEPPER, NVS_TOF, NVS_UPDATE, NVS_PHASES, NVS_MQTT, NVS_SILENT, NVS_DOOR_ACT, NVS_NEB, NVS_TELEMETRY, NVS_TREND};
     Preferences p; for (auto s : ns) { p.begin(s, false); p.end(); }
   }
 
@@ -925,6 +931,11 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
   door_actions_ = tmpDA;
   NebulizerCfg tmpNeb; loadNebulizerCfg(tmpNeb);
   nebulizer_cfg_ = tmpNeb;
+  {
+    Preferences p;
+    if (p.begin(NVS_TELEMETRY, true)) { telemetryOn_ = p.getBool("enabled", true); p.end(); }
+  }
+  if (lumina::pins::WATER_LEVEL_STATE >= 0) pinMode(lumina::pins::WATER_LEVEL_STATE, INPUT); // externer Pullup
 
   if (ctrl_) {
     loadPhases(ctrl_);
@@ -976,6 +987,8 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
       f.close();
     }
   }
+
+  if (grow_.started) loadPlantTrendToday_();
 
   setupRoutes_();
   http_.begin();
@@ -1038,6 +1051,7 @@ void WebCtrl::loop() {
   }
 
   flushDiagLog_();
+  waterTick_(now);
 
   {
     static uint32_t lastHeapLog = 0;
@@ -1108,13 +1122,15 @@ void WebCtrl::loop() {
 
   if (drying_.active) dryingTick_(now);
 
-  // Grow-Daten alle 15 Minuten loggen (nur wenn Grow aktiv und Zeit gesetzt)
+  // Grow-Daten alle 10 Minuten loggen (nur wenn Grow aktiv und Zeit gesetzt)
   if (grow_.started && now - lastLogMs_ >= 10UL * 60UL * 1000UL) {
     lastLogMs_ = now;
     logGrowData_();
+    savePlantTrendToday_();
   }
 
-  if (rebootAt_ && now >= rebootAt_) {
+  if (rebootAt_ && (int32_t)(now - rebootAt_) >= 0) {
+    if (grow_.started) savePlantTrendToday_();
     delay(100);
     ESP.restart();
   }
@@ -1132,14 +1148,22 @@ void WebCtrl::loop() {
       shouldCheck = true;
     }
 
-    if (shouldCheck) {
-      firstUpdateCheckDone_ = true;
-      lastUpdateCheckMs_ = now;
-      updateCheckJobRunning_ = true;
-      Serial.println(F("[WEB] Starte Hintergrund-Update-Check..."));
-      xTaskCreatePinnedToCore(&WebCtrl::updateCheckTaskTrampoline_, "upd_check", 8192, this, 1, nullptr, 0);
-    }
+    if (shouldCheck) startUpdateCheck_();
   }
+}
+
+bool WebCtrl::startUpdateCheck_() {
+  if (updateCheckJobRunning_) return true;
+  updateCheckJobRunning_ = true;
+  firstUpdateCheckDone_ = true;
+  lastUpdateCheckMs_ = millis();
+  Serial.println(F("[WEB] Starte Hintergrund-Update-Check..."));
+  if (xTaskCreatePinnedToCore(&WebCtrl::updateCheckTaskTrampoline_, "upd_check", 8192, this, 1, nullptr, 0) != pdPASS) {
+    checkOk_ = false;
+    updateCheckJobRunning_ = false;
+    return false;
+  }
+  return true;
 }
 
 void WebCtrl::setupRoutes_() {
@@ -1327,6 +1351,9 @@ void WebCtrl::setupRoutes_() {
            [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
              JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
              bool ok=false; String dir = String((const char*)doc["dir"]); float mm = doc["mm"].isNull()?10.0f:doc["mm"].as<float>();
+             // Handfahrt nur im Assistenten bzw. ohne laufenden Grow: Sie misst den Abstand zur Pflanze nicht
+             if (grow_.started && setup_flag::is_done()) { req->send(409, "application/json", "{\"error\":\"Grow mode active\"}"); return; }
+             if (!(mm > 0.0f && mm <= 100.0f)) { req->send(400, "application/json", "{\"error\":\"mm out of range\"}"); return; }
              if (step_) { if (dir=="up") { step_->moveUp(mm, lumina::plant::SPEED_LEVEL); ok=true; } else if (dir=="down") { step_->moveDown(mm, lumina::plant::SPEED_LEVEL); ok=true; } }
              JsonDocument resp; resp["ok"]=ok; String out; serializeJson(resp, out); req->send(ok?200:500, "application/json", out);
            });
@@ -1535,6 +1562,7 @@ void WebCtrl::setupRoutes_() {
     int n = WiFi.scanComplete();
     if (n == -2) {
       // Scan nicht gestartet oder fehlgeschlagen -> neu anstoßen
+      if (net_) net_->prepareScan();
       WiFi.scanNetworks(true);
       req->send(202, "application/json", "{\"status\":\"started\"}");
     } else if (n == -1) {
@@ -1721,6 +1749,8 @@ void WebCtrl::setupRoutes_() {
              if (!doc["potCustom"].isNull()) { c.potCustom = doc["potCustom"].as<bool>(); changed = true; }
              if (!doc["plantType"].isNull()) { c.plantType = doc["plantType"].as<uint8_t>(); changed = true; }
              if (!doc["cannabisType"].isNull()) { c.cannabisType = doc["cannabisType"].as<uint8_t>(); changed = true; }
+             if (!doc["water_monitor"].isNull()) { c.waterMonitor = doc["water_monitor"].as<bool>(); changed = true; }
+             if (!doc["telemetry"].isNull()) saveTelemetry_(doc["telemetry"].as<bool>());
              if (!doc["legalMode"].isNull()) { c.legalMode = doc["legalMode"].as<bool>(); changed = true; }
              if (!doc["name"].isNull()) { 
                  // Name dient als mDNS-Hostname: nur a-z, 0-9 und '-' (max. 15, nicht am Rand)
@@ -1784,7 +1814,7 @@ void WebCtrl::setupRoutes_() {
                // Verbindungsversuch in separatem Task – verhindert WDT-Reset durch
                // blockierendes delay() im AsyncTCP-Callback-Kontext
                wifiConnectRunning_ = true;
-               auto* args = new WifiConnectArgs{ net_, setup_flag::is_done(), this };
+               auto* args = new WifiConnectArgs{ net_, this };
                xTaskCreatePinnedToCore(wifiConnectTask_, "wifi_conn", 4096, args, 1, nullptr, 0);
              }
              req->send(200, "application/json", "{\"ok\":true}");
@@ -1802,105 +1832,44 @@ void WebCtrl::setupRoutes_() {
              req->send(200, "application/json", "{\"ok\":true}");
            });
 
-  // standalone notify save
+  // Testnachricht. Vor "/api/notify" registrieren: der Handler matcht sonst auch
+  // "/api/notify/test" als Präfix. Gesendet wird im Hintergrund, GET liefert das Ergebnis.
+  http_.on("/api/notify/test", HTTP_GET, [this](AsyncWebServerRequest* req){
+    const NotifyTest t = notifyTest_;
+    req->send(200, "application/json",
+              t == NotifyTest::running ? "{\"state\":\"running\"}" :
+              t == NotifyTest::ok      ? "{\"state\":\"ok\"}" :
+              t == NotifyTest::failed  ? "{\"state\":\"failed\"}" : "{\"state\":\"idle\"}");
+  });
+  http_.on("/api/notify/test", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
+           [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
+             JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
+             // Angaben aus dem Formular haben Vorrang, damit vor dem Speichern getestet werden kann
+             String phone = String((const char*)(doc["phone"] | ""));
+             String key   = String((const char*)(doc["apikey"] | ""));
+             if (!phone.length()) phone = notify_.phone;
+             if (!key.length() || key == "***") key = notify_.apikey;
+             if (!phone.length() || !key.length()) { req->send(400, "application/json", "{\"error\":\"phone or key missing\"}"); return; }
+             if (!net_ || !net_->isConnected()) { req->send(400, "application/json", "{\"error\":\"wifi not connected\"}"); return; }
+             if (notifyTest_ == NotifyTest::running) { req->send(409, "application/json", "{\"error\":\"busy\"}"); return; }
+             if (!startNotifyJob_(phone, key, app_.name + " Test " + notifyStatusText_(), true)) { req->send(500, "application/json", "{\"error\":\"no memory\"}"); return; }
+             req->send(202, "application/json", "{\"started\":true}");
+           });
+  http_.on("/api/notify/test", HTTP_OPTIONS, [](AsyncWebServerRequest* req){ req->send(200); });
+
   http_.on("/api/notify", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
            [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
-             Serial.printf("[DEBUG] /api/notify hit, body len=%u\n", (unsigned)len);
              JsonDocument doc; if (deserializeJson(doc, data, len)) { req->send(400, "application/json", "{\"error\":\"bad json\"}"); return; }
              NotifyCfg n = notify_;
+             const bool wasEnabled = n.enabled;
              if (!doc["enabled"].isNull()) n.enabled = doc["enabled"].as<bool>();
              if (!doc["phone"].isNull())   n.phone   = String((const char*)doc["phone"]);
              if (!doc["apikey"].isNull())  { String k = String((const char*)doc["apikey"]); if (k.length() && k != "***") n.apikey = k; }
              saveNotify(n);
-             bool sent = false;
-             if (n.enabled && n.phone.length() && n.apikey.length()) {
-               String timeStr = rtc_ ? rtc_->readTimeString() : String("?");
-               String ipStr = (net_ && net_->isConnected()) ? net_->staIP().toString() : String("0.0.0.0");
-               int rssi = net_ ? net_->rssi() : -127;
-               float t = 0.f, rh = 0.f; float vpd = 0.f; float led = 0.f, fan = 0.f;
-               if (ctrl_) { t = (float)ctrl_->currentTemp(); rh = (float)ctrl_->currentRh(); vpd = (float)ctrl_->currentVpd();
-                 led = ctrl_->currentLedPercentEffective(); fan = ctrl_->currentFanPercent(); }
-               String msg = app_.name + ": Benachrichtigung aktiviert " + timeStr +
-                            String(" | IP ") + ipStr +
-                            String(" | RSSI ") + String(rssi) + String(" dBm") +
-                            String(" | T ") + String(t,1) + String(" C, RH ") + String(rh,1) + String("%, VPD ") + String(vpd,2) + String(" kPa") +
-                            String(" | LED ") + String(led,0) + String("%, Fan ") + String(fan,0) + String("%");
-               Serial.printf("[API] /api/notify sending activation msg to %s\n", n.phone.c_str());
-               sent = whatsappSend_(n.phone, n.apikey, msg);
-               Serial.println(sent ? "[WA] Activation message sent" : "[WA] Activation message FAILED");
-             }
-             JsonDocument resp; resp["ok"] = true; resp["sent"] = sent; String out; serializeJson(resp, out);
-             req->send(200, "application/json", out);
+             if (n.enabled && !wasEnabled) notifyUser_("Benachrichtigung aktiviert " + notifyStatusText_());
+             req->send(200, "application/json", "{\"ok\":true}");
            });
-  http_.on("/api/notify", HTTP_OPTIONS, [this](AsyncWebServerRequest* req){
-    Serial.println("[DEBUG] OPTIONS /api/notify");
-    req->send(200);
-  });
-
-  http_.on("/api/notify/test", HTTP_POST, [](AsyncWebServerRequest*){}, NULL,
-           [this](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t){
-             Serial.println("[DEBUG] UI: Testnachricht-Button gedrueckt");
-             Serial.printf("[API] /api/notify/test body len=%u\n", (unsigned)len);
-             JsonDocument doc; 
-             DeserializationError err = deserializeJson(doc, data, len);
-             if (err) { 
-               Serial.printf("[API] /api/notify/test JSON error: %s\n", err.c_str());
-               req->send(400, "application/json", "{\"error\":\"bad json\"}"); 
-               return; 
-             }
-             // If notifications are disabled but request provides phone+apikey, allow a one-off test send
-             bool _hasReqPhone = !doc["phone"].isNull() && String((const char*)doc["phone"]).length() > 0;
-             bool _hasReqKey   = !doc["apikey"].isNull() && String((const char*)doc["apikey"]).length() > 0;
-             if (!notify_.enabled && _hasReqPhone && _hasReqKey) {
-               String _phone = String((const char*)doc["phone"]);
-               String _key   = String((const char*)doc["apikey"]);
-               String timeStr = rtc_ ? rtc_->readTimeString() : String("?");
-               String ipStr = (net_ && net_->isConnected()) ? net_->staIP().toString() : String("0.0.0.0");
-               int rssi = net_ ? net_->rssi() : -127;
-               float t = 0.f, rh = 0.f; float vpd = 0.f; float led = 0.f, fan = 0.f;
-               if (ctrl_) { t = (float)ctrl_->currentTemp(); rh = (float)ctrl_->currentRh(); vpd = (float)ctrl_->currentVpd();
-                 led = ctrl_->currentLedPercentEffective(); fan = ctrl_->currentFanPercent(); }
-               String _msg = app_.name + " Test " + timeStr +
-                             String(" | IP ") + ipStr +
-                             String(" | RSSI ") + String(rssi) + String(" dBm") +
-                             String(" | T ") + String(t,1) + String(" C, RH ") + String(rh,1) + String("%, VPD ") + String(vpd,2) + String(" kPa") +
-                             String(" | LED ") + String(led,0) + String("%, Fan ") + String(fan,0) + String("%");
-               Serial.printf("[API] /api/notify/test (one-off) phone=%s\n", _phone.c_str());
-               bool ok = whatsappSend_(_phone, _key, _msg);
-               if (ok) { Serial.println("[WA] Testnachricht OK (one-off)"); req->send(200, "application/json", "{\"ok\":true}"); }
-               else { Serial.println("[WA] Testnachricht FEHLER (one-off)"); req->send(500, "application/json", "{\"error\":\"send failed\"}"); }
-               return;
-             }
-             if (!notify_.enabled) {
-               Serial.println("[WA] Notifications disabled (switch off) â€“ aborting send");
-               req->send(403, "application/json", "{\"error\":\"notifications disabled\"}");
-               return;
-             }
-             String phone = doc["phone"].isNull() ? notify_.phone : String((const char*)doc["phone"]);
-             String key   = doc["apikey"].isNull() ? notify_.apikey : String((const char*)doc["apikey"]);
-             // Sinnvolle Testnachricht mit Zeit, IP, RSSI, Temp/RH/VPD, LED/Fan
-             String timeStr = rtc_ ? rtc_->readTimeString() : String("?");
-             String ipStr = (net_ && net_->isConnected()) ? net_->staIP().toString() : String("0.0.0.0");
-             int rssi = net_ ? net_->rssi() : -127;
-             float t = 0.f, rh = 0.f; float vpd = 0.f; float led = 0.f, fan = 0.f;
-             if (ctrl_) {
-               t = (float)ctrl_->currentTemp(); rh = (float)ctrl_->currentRh(); vpd = (float)ctrl_->currentVpd();
-               led = ctrl_->currentLedPercentEffective(); fan = ctrl_->currentFanPercent();
-             }
-             String msg = app_.name + " Test " + timeStr +
-                          String(" | IP ") + ipStr +
-                          String(" | RSSI ") + String(rssi) + String(" dBm") +
-                          String(" | T ") + String(t,1) + String(" C, RH ") + String(rh,1) + String("%, VPD ") + String(vpd,2) + String(" kPa") +
-                          String(" | LED ") + String(led,0) + String("%, Fan ") + String(fan,0) + String("%");
-             Serial.printf("[API] /api/notify/test phone=%s\n", phone.c_str());
-             bool ok = whatsappSend_(phone, key, msg);
-             if (ok) { Serial.println("[WA] Testnachricht OK"); req->send(200, "application/json", "{\"ok\":true}"); }
-             else { Serial.println("[WA] Testnachricht FEHLER"); req->send(500, "application/json", "{\"error\":\"send failed\"}"); }
-            });
-  http_.on("/api/notify/test", HTTP_OPTIONS, [this](AsyncWebServerRequest* req){
-    Serial.println("[DEBUG] OPTIONS /api/notify/test");
-    req->send(200);
-  });
+  http_.on("/api/notify", HTTP_OPTIONS, [](AsyncWebServerRequest* req){ req->send(200); });
 
   // Simple debug touch endpoint to verify frontend click reaches backend
   http_.on("/api/debug/touch", HTTP_GET, [this](AsyncWebServerRequest* req){
@@ -1936,6 +1905,9 @@ void WebCtrl::setupRoutes_() {
                  if (mqtt_) mqtt_->publishState(makeStatusJson_());
                }
 
+               // Neuer Grow: Höhenverlauf des vorigen verwerfen, sonst mischen sich beide Pflanzen
+               if (!grow_.started) resetPlantTrend_();
+
                grow_.started = true; 
                if (!doc["start_epoch"].isNull()) grow_.start_epoch = doc["start_epoch"].as<uint32_t>();
                else grow_.start_epoch = (uint32_t)now;
@@ -1969,6 +1941,22 @@ void WebCtrl::setupRoutes_() {
                if (!grow_.started) { req->send(400, "application/json", "{\"error\":\"grow not started\"}"); return; }
                if (!doc["start_epoch"].isNull()) {
                  grow_.start_epoch = doc["start_epoch"].as<uint32_t>();
+                 // Blüte-Status an den neuen Tag anpassen: vor der Blüte gilt ein früherer Wechsel
+                 // nicht mehr, in der Blüte zählen ihre Tage (z. B. für die LED-Grenze) ab dem
+                 // Blütebeginn des Ablaufs.
+                 if (!grow_.profi_mode && grow_proc_.isLoaded() && now >= 1700000000) {
+                   const uint32_t d = (uint32_t)now >= grow_.start_epoch ? ((uint32_t)now - grow_.start_epoch) / 86400UL + 1 : 1;
+                   const grow_process::GrowStep* cur = grow_proc_.getStepForDay((int)d);
+                   const grow_process::GrowStep* fl  = grow_proc_.getStepByPhase("Flowering");
+                   grow_.flower_pending_epoch = 0;
+                   heightTriggerCount_ = 0;
+                   if (cur && fl && cur->phase == "Flowering") {
+                     grow_.flower_epoch = grow_.start_epoch + (uint32_t)(fl->dayStart - 1) * 86400UL;
+                   } else {
+                     grow_.flower_epoch = 0;
+                     grow_.flower_trigger = 0;
+                   }
+                 }
                  saveGrow(grow_);
                  syncControllerStage_();
                }
@@ -2090,13 +2078,7 @@ void WebCtrl::setupRoutes_() {
 
   // DELETE /api/logs/plant_trend – löscht Datei und setzt EMA-State zurück
   http_.on("/api/logs/plant_trend", HTTP_DELETE, [this](AsyncWebServerRequest* req) {
-    if (LittleFS.exists("/plant_trend.json")) LittleFS.remove("/plant_trend.json");
-    plantEma_          = -1.0f;
-    plantEmaVersion_   = 0;
-    plantTrendAccum_   = 0;
-    plantTrendCount_   = 0;
-    plantTrendLastDay_ = 0;
-    Serial.println(F("[TREND] Log gelöscht und EMA zurückgesetzt"));
+    resetPlantTrend_();
     req->send(200, "application/json", "{\"ok\":true}");
   });
 
@@ -2133,7 +2115,20 @@ void WebCtrl::setupRoutes_() {
         st->left[1] = (st->left[1] > skip) ? (st->left[1] - skip) : 0;
       }
     }
-    const size_t total = st->left[0] + st->left[1];
+    size_t total = st->left[0] + st->left[1];
+    // ?tail=<Bytes>: nur das Ende des Logs (Klimaverlauf der Übersicht). Die erste Zeile ist
+    // dann meist angeschnitten, der Browser verwirft sie.
+    const bool tailOnly = req->hasParam("tail");
+    if (tailOnly) {
+      const size_t want = (size_t)std::max(1024L, req->getParam("tail")->value().toInt());
+      size_t drop = total > want ? total - want : 0;
+      for (int i = 0; i < 2 && drop; i++) {
+        const size_t d = std::min(drop, st->left[i]);
+        if (d) st->seg[i].seek(st->seg[i].position() + d);
+        st->left[i] -= d; drop -= d;
+      }
+      total = st->left[0] + st->left[1];
+    }
     AsyncWebServerResponse* resp = req->beginResponse("text/csv; charset=utf-8", total,
       [st](uint8_t* buf, size_t maxLen, size_t) -> size_t {
         for (int i = 0; i < 2; i++) {
@@ -2145,7 +2140,7 @@ void WebCtrl::setupRoutes_() {
         }
         return 0;
       });
-    resp->addHeader("Content-Disposition", "attachment; filename=\"grow_data.csv\"");
+    if (!tailOnly) resp->addHeader("Content-Disposition", "attachment; filename=\"grow_data.csv\"");
     req->send(resp);
   });
 
@@ -2661,9 +2656,7 @@ String WebCtrl::makeStatusJson_() {
       time_t nowT = time(nullptr);
       if (nowT >= (time_t)grow_.start_epoch) {
         uint32_t d = (uint32_t)((nowT - grow_.start_epoch) / 86400UL) + 1;
-        const uint16_t totalDays = effectiveGrowTotalDays_();
-        if (d > totalDays) d = totalDays;
-        curDay = (uint16_t)d;
+        curDay = (uint16_t)d; // auch über die geplante Dauer hinaus weiterzählen
       }
     }
 
@@ -2734,15 +2727,17 @@ String WebCtrl::makeStatusJson_() {
   const uint16_t totalDays = effectiveGrowTotalDays_();
   g["total_days"] = totalDays;
   uint16_t day = 0;
+  uint32_t overdueDays = 0; // Tage über die geplante Dauer hinaus
   if (grow_.started && grow_.start_epoch) {
     time_t now = time(nullptr);
     if (now >= grow_.start_epoch) {
       uint32_t days = (uint32_t)((now - grow_.start_epoch)/86400UL) + 1;
-      if (days > totalDays) days = totalDays;
+      if (days > totalDays) { overdueDays = days - totalDays; days = totalDays; }
       day = (uint16_t)days;
     }
   }
   g["day"] = day;
+  g["overdue_days"] = overdueDays;
   String phase = "";
   if (day > 0) {
     if (grow_.profi_mode && ctrl_) {
@@ -2882,6 +2877,16 @@ String WebCtrl::makeStatusJson_() {
   doc["global_fan_circ"] = app_.fanCirc;
   doc["fan3_lc_filter"]  = app_.lcFilterAddon;
 
+  // Wasserstand: "present" erst, wenn der Schalter schon einmal OK gemeldet hat. Ohne
+  // angeschlossenen Schalter zieht der Pullup den Eingang dauerhaft auf "zu niedrig".
+  JsonObject wat = doc["water"].to<JsonObject>();
+  const bool waterActive = app_.waterMonitor && app_.waterSeen && waterKnown_;
+  wat["monitor"] = app_.waterMonitor;
+  wat["present"] = app_.waterSeen;
+  wat["low"]     = waterActive && waterLow_;
+  doc["water_low"] = waterActive && waterLow_; // flach für Home Assistant
+  doc["telemetry"] = telemetryOn_;
+
   String out; serializeJson(doc, out); return out;
 }
 
@@ -2931,7 +2936,6 @@ bool WebCtrl::whatsappSend_(const String& phone, const String& apikey, const Str
     WiFiClientSecure client; client.setInsecure();
     HTTPClient http;
     String url = String("https://api.callmebot.com/whatsapp.php?") + qs;
-    Serial.println(String("[WA] HTTPS ") + url);
     if (http.begin(client, url)) {
       int code = http.GET();
       String body = http.getString();
@@ -2949,7 +2953,6 @@ bool WebCtrl::whatsappSend_(const String& phone, const String& apikey, const Str
     WiFiClient client;
     HTTPClient http;
     String url = String("http://api.callmebot.com/whatsapp.php?") + qs;
-    Serial.println(String("[WA] HTTP ") + url);
     if (http.begin(client, url)) {
       int code = http.GET();
       String body = http.getString();
@@ -2984,114 +2987,83 @@ void WebCtrl::registerUpdateRoutes_() {
     sendFile_(req, "/grow.html", "text/html; charset=utf-8");
   });
 
-  // Check manifest or GitHub latest
+  // Update-Suche: POST startet sie im Hintergrund, GET liefert das letzte Ergebnis.
+  // Die HTTPS-Abfrage darf nicht im Webserver-Task laufen (Watchdog).
+  http_.on("/api/update/check", HTTP_POST, [this](AsyncWebServerRequest* req){
+    if (!net_ || !net_->isConnected()) { req->send(400, "application/json", "{\"error\":\"wifi not connected\"}"); return; }
+    if (updateJobRunning_) { req->send(409, "application/json", "{\"error\":\"update running\"}"); return; }
+    if (!startUpdateCheck_()) { req->send(500, "application/json", "{\"error\":\"no memory\"}"); return; }
+    req->send(202, "application/json", "{\"started\":true}");
+  });
   http_.on("/api/update/check", HTTP_GET, [this](AsyncWebServerRequest* req){
     JsonDocument resp;
     resp["current"] = FW_VERSION;
-    resp["hasUpdate"] = false;
-    resp["latest"] = "";
-    resp["tar_url"] = "";
-    if (!net_ || !net_->isConnected()) { String out; serializeJson(resp, out); req->send(200, "application/json", out); return; }
-    // Prefer GitHub latest if configured
-    String ghUrl, latestTag, changelog;
-    if (ghLatestTarUrl_(ghUrl, latestTag, changelog)) {
-      resp["latest"] = latestTag;
-      resp["tar_url"] = ghUrl;
-      resp["changelog"] = changelog;
-      const bool newer = isNewerThanFw_(latestTag);
-      resp["hasUpdate"] = newer;
-
-      // Globalen Status für UI und MQTT aktualisieren
-      this->latestKnownTag_ = newer ? latestTag : String(FW_VERSION);
-      this->latestKnownHasUpdate_ = newer;
-      this->lastUpdateCheckMs_ = millis();
-      this->firstUpdateCheckDone_ = true;
-      
-      String out; serializeJson(resp, out); req->send(200, "application/json", out); return;
+    const bool running = updateCheckJobRunning_;
+    resp["running"] = running;
+    if (!running && checkOk_) {
+      resp["latest"] = checkLatest_;
+      resp["hasUpdate"] = isNewerThanFw_(checkLatest_);
+      resp["changelog"] = checkChangelog_;
+    } else {
+      resp["latest"] = "";
+      resp["hasUpdate"] = false;
     }
-    // Fallback: Manifest URL mode
-    String manUrl = manifestUrl_();
-    if (!manUrl.length()) { String out; serializeJson(resp, out); req->send(200, "application/json", out); return; }
-    WiFiClientSecure client; client.setInsecure();
-    HTTPClient http; if (!http.begin(client, manUrl)) { String out; serializeJson(resp, out); req->send(200, "application/json", out); return; }
-    int code = http.GET();
-    if (code == 200) {
-      JsonDocument man; DeserializationError err = deserializeJson(man, http.getStream());
-      if (!err) {
-        String latest = String((const char*)man["version"]);
-        String tar = String((const char*)man["tar_url"]);
-        resp["latest"] = latest;
-        resp["tar_url"] = tar;
-        const bool newer = isNewerThanFw_(latest);
-        resp["hasUpdate"] = newer;
-
-        // Globalen Status für UI und MQTT aktualisieren
-        this->latestKnownTag_ = newer ? latest : String(FW_VERSION);
-        this->latestKnownHasUpdate_ = newer;
-        this->lastUpdateCheckMs_ = millis();
-        this->firstUpdateCheckDone_ = true;
-      }
-    }
-    http.end(); String out; serializeJson(resp, out); req->send(200, "application/json", out);
+    String out; serializeJson(resp, out); req->send(200, "application/json", out);
   });
 
   // Remote run (GitHub latest preferred, manifest fallback)
   http_.on("/api/update/remote", HTTP_POST, [this](AsyncWebServerRequest* req){
     if (updateJobRunning_) { req->send(409, "application/json", "{\"error\":\"update running\"}"); return; }
     if (!net_ || !net_->isConnected()) { req->send(400, "application/json", "{\"error\":\"wifi not connected\"}"); return; }
-    // Pausiere die Regelung direkt beim Start des Updates
-    health::state().control_paused = true;
     startRemoteUpdateJob_();
     req->send(202, "application/json", "{\"started\":true}");
   });
 
-  // Manual upload (.tar)
+  // Manual upload (.tar). uploadReq_ merkt sich, welcher Anfrage der laufende Upload gehört:
+  // ein zweiter Upload wird abgewiesen, ein abgebrochener gibt den Update-Status wieder frei.
   http_.on("/api/update/upload", HTTP_POST,
     [this](AsyncWebServerRequest* req){
-      // Finalize upload to temp file, then start async apply job
-      bool fwUpd=false; int filesUpd=0; String err;
-      bool saved = handlePackageUploadEnd_(fwUpd, filesUpd, err);
-      if (!saved) {
-        // Upload fehlgeschlagen: Job-Status zurücksetzen, sonst blockiert er alle weiteren Updates (409)
-        updateJobRunning_ = false; updatePhase_ = "error"; updateErr_ = err; updateMsg_ = err;
-        health::state().control_paused = false;
+      if (uploadReq_ != req) {
+        // Fremder Job läuft oder Anfrage ohne Datei
+        if (updateJobRunning_) req->send(409, "application/json", "{\"error\":\"update running\"}");
+        else                   req->send(400, "application/json", "{\"error\":\"no file\"}");
+        return;
+      }
+      bool fwUpd=false; int filesUpd=0; String err = uploadErr_;
+      if (!err.length()) handlePackageUploadEnd_(fwUpd, filesUpd, err);
+      if (err.length()) {
+        abortUpload_(err);
         JsonDocument resp; resp["ok"]=false; resp["error"]=err; String out; serializeJson(resp,out); req->send(500,"application/json",out); return;
       }
-      // Wenn ein anderer Job läuft (nicht der Upload selbst), ablehnen
-      if (updateJobRunning_ && updatePhase_ != "uploading") { req->send(409, "application/json", "{\"error\":\"update running\"}"); return; }
+      uploadReq_ = nullptr;
       // Upload-Phase beenden und Apply-Job atomar starten (kein Fenster mit running=false)
       startApplyUploadedJob_();
       req->send(202, "application/json", "{\"started\":true}");
     },
     [this](AsyncWebServerRequest* req, String filename, size_t index, uint8_t* data, size_t len, bool final){
-      if (index == 0) {
-        // Begin upload: prepare temp file and set progress state
-        handlePackageUploadBegin_();
-        // Pausiere die Regelung bereits zum Upload-Start, um Ressourcen frei zu machen
-        health::state().control_paused = true;
+      if (index == 0 && uploadReq_ == nullptr && !updateJobRunning_) {
+        uploadReq_ = req;
+        uploadErr_ = "";
         updateJobRunning_ = true;
+        updateOk_ = false; updateFwUpdated_ = false; updateFilesUpdated_ = 0; updateErr_ = "";
         updatePhase_ = "uploading";
         updateMsg_ = "upload tar";
         // Try to get total content length (may be -1)
         int32_t cl = (int32_t)req->contentLength();
         updateDLTotal_ = cl > 0 ? cl : -1;
         updateDLSoFar_ = 0;
+        req->onDisconnect([this, req]() {
+          if (uploadReq_ == req) abortUpload_("upload aborted");
+        });
+        if (!handlePackageUploadBegin_()) uploadErr_ = "open failed";
       }
-      if (len) {
-        handlePackageUploadWrite_(data, len);
+      if (uploadReq_ != req) return; // abgewiesener Upload: Daten verwerfen
+      if (len && !uploadErr_.length()) {
+        if (!handlePackageUploadWrite_(data, len)) uploadErr_ = "insufficient FS space for TAR";
         updateDLSoFar_ += (int32_t)len;
-        if (updateDLTotal_ > 0) {
-          int pct = (int)((100LL * updateDLSoFar_) / updateDLTotal_);
-          updateMsg_ = String("upload ") + String(updateDLSoFar_) + "/" + String(updateDLTotal_) + String(" (") + String(pct) + String("%)");
-        } else {
-          updateMsg_ = String("upload ") + String(updateDLSoFar_) + String(" bytes");
-        }
+        updateMsg_ = String("upload ") + String(updateDLSoFar_) +
+                     (updateDLTotal_ > 0 ? String("/") + String(updateDLTotal_) : String(" bytes"));
       }
-      if (final) {
-        // Upload finished; the main handler will start the apply job and keep running=true
-        updateMsg_ = String("upload complete ") + String(updateDLSoFar_) + String(" bytes");
-      }
-      // finalize in completion handler
     }
   );
 
@@ -3121,8 +3093,6 @@ void WebCtrl::startRemoteUpdateJob_() {
   if (updateJobRunning_) return;
   updateJobRunning_ = true; updatePhase_ = "checking"; updateMsg_ = "GitHub latest"; updateOk_ = false; updateFwUpdated_ = false; updateFilesUpdated_ = 0; updateErr_ = "";
   updateDLTotal_ = -1; updateDLSoFar_ = 0; updateApplyTotal_ = -1; updateApplySoFar_ = 0;
-  // WÃ¤hrend des Updates Regelung pausieren
-  health::state().control_paused = true;
   // Spawn on Core 0 with moderate stack
   xTaskCreatePinnedToCore(&WebCtrl::updateTaskTrampoline_, "upd_remote", 12288, this, 1, nullptr, 0);
 }
@@ -3131,7 +3101,6 @@ void WebCtrl::startApplyUploadedJob_() {
   // Erlaubt Übergang aus "uploading"-Phase heraus; andere laufende Jobs wurden vorher abgelehnt
   updateJobRunning_ = true; updatePhase_ = "applying"; updateMsg_ = "apply uploaded"; updateOk_ = false; updateFwUpdated_ = false; updateFilesUpdated_ = 0; updateErr_ = "";
   updateDLTotal_ = -1; updateDLSoFar_ = 0; updateApplyTotal_ = -1; updateApplySoFar_ = 0;
-  health::state().control_paused = true;
   xTaskCreatePinnedToCore(&WebCtrl::updateTaskTrampoline_, "upd_apply", 12288, this, 1, nullptr, 0);
 }
 
@@ -3142,7 +3111,8 @@ void WebCtrl::tofCalibTaskTrampoline_(void* arg) {
 
 void WebCtrl::wifiConnectTask_(void* arg) {
   auto* a = static_cast<WifiConnectArgs*>(arg);
-  a->net->reconnectSTA(a->closeAPOnSuccess);
+  vTaskDelay(pdMS_TO_TICKS(500)); // Antwort an den Browser noch über die alte Verbindung senden
+  a->net->reconnectSTA();
   a->self->wifiConnectRunning_ = false;
   delete a;
   vTaskDelete(nullptr);
@@ -3186,18 +3156,16 @@ void WebCtrl::updateTaskTrampoline_(void* arg) {
   WebCtrl* self = static_cast<WebCtrl*>(arg);
   // Determine mode from phase
   String local = self->pkgTempPath_;
-  bool remote = (self->updateMsg_.indexOf("GitHub") >= 0) || (self->updatePhase_ == "checking");
+  bool remote = (self->updatePhase_.str() == "checking");
   self->updateTaskRun_(remote, local);
   vTaskDelete(nullptr);
 }
 
 void WebCtrl::updateTaskRun_(bool useRemote, const String& localTarPath) {
-  // Fehlerausgang: Job beenden und Regelung wieder freigeben (sonst bliebe sie
-  // nach einem fehlgeschlagenen Online-Update bis zum Neustart pausiert)
+  // Die Regelung läuft während des Updates weiter; erst der Neustart unterbricht sie kurz.
   auto failJob = [this](const String& e) {
     updatePhase_ = "error"; updateErr_ = e; updateMsg_ = e; updateOk_ = false;
     updateJobRunning_ = false;
-    health::state().control_paused = false;
   };
   // Resolve TAR URL if remote
   if (useRemote) {
@@ -3217,7 +3185,7 @@ void WebCtrl::updateTaskRun_(bool useRemote, const String& localTarPath) {
       if (!tarUrl.length()) { failJob("no tar_url"); return; }
     }
     updatePhase_ = "downloading"; updateMsg_ = "download tar";
-    if (!downloadToFile_(tarUrl, pkgTempPath_.c_str())) { failJob(updateErr_.length() ? updateErr_ : String("download failed")); return; }
+    if (!downloadToFile_(tarUrl, pkgTempPath_.c_str())) { const String e = updateErr_.str(); failJob(e.length() ? e : String("download failed")); return; }
   }
   // Apply local tar
   updatePhase_ = "applying"; updateMsg_ = "apply tar";
@@ -3227,8 +3195,6 @@ void WebCtrl::updateTaskRun_(bool useRemote, const String& localTarPath) {
   updateOk_ = ok; updateFwUpdated_ = fwUpd; updateFilesUpdated_ = filesUpd; updateErr_ = ok? String("") : err;
   updatePhase_ = ok ? "done" : "error";
   updateJobRunning_ = false;
-  // Regelung wieder freigeben, wenn kein Reboot folgt
-  if (!(ok && fwUpd)) { health::state().control_paused = false; }
   if (ok && fwUpd) { rebootAt_ = millis() + 1000; }
 }
 
@@ -3252,7 +3218,10 @@ void WebCtrl::updateCheckTaskRun_() {
           } http.end(); }
     }
   }
+  checkOk_ = ok;
   if (ok) {
+    checkLatest_ = latestTag;
+    checkChangelog_ = changelog;
     latestKnownHasUpdate_ = isNewerThanFw_(latestTag);
     latestKnownTag_ = latestKnownHasUpdate_ ? latestTag : String(FW_VERSION);
     Serial.printf("[WEB] Update check: Latest=%s, HasUpdate=%s\n", latestTag.c_str(), latestKnownHasUpdate_?"YES":"NO");
@@ -3265,12 +3234,12 @@ void WebCtrl::updateCheckTaskRun_() {
 String WebCtrl::updateProgressJson_() {
   JsonDocument doc;
   doc["running"] = updateJobRunning_;
-  doc["phase"] = updatePhase_;
-  doc["msg"] = updateMsg_;
+  doc["phase"] = updatePhase_.str();
+  doc["msg"] = updateMsg_.str();
   doc["ok"] = updateOk_;
   doc["fwUpdated"] = updateFwUpdated_;
   doc["filesUpdated"] = updateFilesUpdated_;
-  doc["error"] = updateErr_;
+  doc["error"] = updateErr_.str();
   JsonObject dl = doc["download"].to<JsonObject>();
   dl["total"] = updateDLTotal_;
   dl["sofar"] = updateDLSoFar_;
@@ -3287,6 +3256,16 @@ bool WebCtrl::handlePackageUploadBegin_() {
   LittleFS.remove(pkgTempPath_.c_str());
   uploadFile_ = LittleFS.open(pkgTempPath_.c_str(), FILE_WRITE);
   return (bool)uploadFile_;
+}
+
+// Upload verwerfen und den Update-Status freigeben, sonst blockiert er alle weiteren Updates (409)
+void WebCtrl::abortUpload_(const String& err) {
+  uploadReq_ = nullptr;
+  if (uploadFile_) uploadFile_.close();
+  LittleFS.remove(pkgTempPath_.c_str());
+  updatePhase_ = "error"; updateErr_ = err; updateMsg_ = err; updateOk_ = false;
+  updateJobRunning_ = false;
+  Serial.printf("[UPDATE] Upload verworfen: %s\n", err.c_str());
 }
 
 bool WebCtrl::handlePackageUploadWrite_(const uint8_t* data, size_t len) {
@@ -3647,8 +3626,6 @@ void WebCtrl::writeLogLine_(const char* event) {
   uint16_t growDay = 0;
   if (grow_.started && grow_.start_epoch && nowT >= (time_t)grow_.start_epoch) {
     uint32_t d = (uint32_t)((nowT - grow_.start_epoch) / 86400UL) + 1;
-    const uint16_t totalDays = effectiveGrowTotalDays_();
-    if (d > totalDays) d = totalDays;
     growDay = (uint16_t)d;
   }
 
@@ -3779,6 +3756,69 @@ void WebCtrl::savePlantTrendDay_(uint16_t day, int avgMm) {
   Serial.printf("[TREND] Tag %d gespeichert: %d mm\n", day, avgMm);
 }
 
+void WebCtrl::savePlantTrendToday_() {
+  if (plantTrendLastDay_ == 0 || plantTrendCount_ == 0) return;
+  const int32_t v[3] = { (int32_t)plantTrendLastDay_, (int32_t)plantTrendAccum_, (int32_t)plantTrendCount_ };
+  Preferences p;
+  if (!p.begin(NVS_TREND, false)) return;
+  p.putBytes("today", v, sizeof(v));
+  p.end();
+}
+
+void WebCtrl::loadPlantTrendToday_() {
+  int32_t v[3] = {0, 0, 0};
+  Preferences p;
+  if (!p.begin(NVS_TREND, true)) return;
+  const bool ok = p.getBytesLength("today") == sizeof(v) && p.getBytes("today", v, sizeof(v)) == sizeof(v);
+  p.end();
+  if (!ok || v[0] <= 0 || v[1] <= 0 || v[2] <= 0) return;
+  // Ist inzwischen ein neuer Tag angebrochen, schreibt der Tageswechsel den Mittelwert weg
+  plantTrendLastDay_ = (uint16_t)v[0];
+  plantTrendAccum_   = v[1];
+  plantTrendCount_   = v[2];
+  Serial.printf("[TREND] Tag %d fortgesetzt (%d Messungen)\n", (int)v[0], (int)v[2]);
+}
+
+void WebCtrl::resetPlantTrend_() {
+  if (LittleFS.exists("/plant_trend.json")) LittleFS.remove("/plant_trend.json");
+  Preferences p;
+  if (p.begin(NVS_TREND, false)) { p.remove("today"); p.end(); }
+  plantEma_          = -1.0f;
+  plantEmaVersion_   = 0;
+  plantTrendAccum_   = 0;
+  plantTrendCount_   = 0;
+  plantTrendLastDay_ = 0;
+  Serial.println(F("[TREND] Höhenverlauf gelöscht und EMA zurückgesetzt"));
+}
+
+// ── WASSERSTAND / TELEMETRIE ─────────────────────────────────────────────────
+
+void WebCtrl::waterTick_(uint32_t now) {
+  const int pin = lumina::pins::WATER_LEVEL_STATE;
+  if (pin < 0) return;
+  const bool low = (digitalRead(pin) == HIGH);
+  if (!waterRawInit_ || low != waterRaw_) { waterRawInit_ = true; waterRaw_ = low; waterRawSince_ = now; return; }
+  if (now - waterRawSince_ < 5000) return; // Schwappen ausblenden
+  if (waterKnown_ && waterLow_ == low) return;
+  const bool first = !waterKnown_;
+  waterKnown_ = true;
+  waterLow_ = low;
+  if (!low && !app_.waterSeen) {
+    app_.waterSeen = true;
+    Preferences p;
+    if (p.begin(NVS_APP, false)) { p.putBool("waterSeen", true); p.end(); }
+  }
+  if (app_.waterSeen && (!first || low)) diag::event("WASSER", "Wasserstand %s", low ? "zu niedrig" : "ok");
+}
+
+void WebCtrl::saveTelemetry_(bool on) {
+  Preferences p;
+  if (!p.begin(NVS_TELEMETRY, false)) return;
+  p.putBool("enabled", on);
+  p.end();
+  telemetryOn_ = on;
+}
+
 // ── TROCKNUNG ────────────────────────────────────────────────────────────────
 
 uint16_t WebCtrl::dryingDay_() const {
@@ -3790,8 +3830,46 @@ uint16_t WebCtrl::dryingDay_() const {
 
 void WebCtrl::notifyUser_(const String& msg) {
   if (!notify_.enabled || notify_.phone.isEmpty() || notify_.apikey.isEmpty()) return;
-  const bool ok = whatsappSend_(notify_.phone, notify_.apikey, app_.name + ": " + msg);
-  Serial.printf("[WA] Hinweis %s: %s\n", ok ? "gesendet" : "FEHLER", msg.c_str());
+  startNotifyJob_(notify_.phone, notify_.apikey, app_.name + ": " + msg, false);
+}
+
+bool WebCtrl::startNotifyJob_(const String& phone, const String& apikey, const String& msg, bool isTest) {
+  auto* job = new NotifyJob{ this, phone, apikey, msg, isTest };
+  if (isTest) notifyTest_ = NotifyTest::running;
+  if (xTaskCreatePinnedToCore(&WebCtrl::notifyTask_, "notify", 8192, job, 1, nullptr, 0) != pdPASS) {
+    if (isTest) notifyTest_ = NotifyTest::failed;
+    delete job;
+    return false;
+  }
+  return true;
+}
+
+void WebCtrl::notifyTask_(void* arg) {
+  auto* job = static_cast<NotifyJob*>(arg);
+  // Hinweise bei kurzzeitig fehlendem Internet noch zweimal versuchen, Tests nur einmal
+  const int tries = job->isTest ? 1 : 3;
+  bool ok = false;
+  for (int i = 0; i < tries && !ok; i++) {
+    if (i) vTaskDelay(pdMS_TO_TICKS(60000));
+    ok = job->self->whatsappSend_(job->phone, job->apikey, job->msg);
+  }
+  Serial.printf("[WA] Nachricht %s\n", ok ? "gesendet" : "FEHLGESCHLAGEN");
+  if (job->isTest) job->self->notifyTest_ = ok ? NotifyTest::ok : NotifyTest::failed;
+  delete job;
+  vTaskDelete(nullptr);
+}
+
+// Kurzer Gerätestatus für Test- und Aktivierungsnachricht
+String WebCtrl::notifyStatusText_() {
+  String s = rtc_ ? rtc_->readTimeString() : String("?");
+  s += " | IP " + ((net_ && net_->isConnected()) ? net_->staIP().toString() : String("-"));
+  s += " | RSSI " + String(net_ ? net_->rssi() : -127) + " dBm";
+  if (ctrl_) {
+    auto num = [](double v, int dec) { return isnan(v) ? String("-") : String(v, dec); };
+    s += " | T " + num(ctrl_->currentTemp(), 1) + " C, RH " + num(ctrl_->currentRh(), 1) + "%, VPD " + num(ctrl_->currentVpd(), 2) + " kPa";
+    s += " | LED " + String(ctrl_->currentLedPercentEffective(), 0) + "%, Fan " + String(ctrl_->currentFanPercent(), 0) + "%";
+  }
+  return s;
 }
 
 void WebCtrl::appendDryingLog_(const String& line) {

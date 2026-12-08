@@ -554,6 +554,7 @@ int ToFCtrl::readRawMm() {
       mm -= _offsetMm;
       _lastMm = mm;
       _lastSuccessMs = millis(); // Erfolg markieren
+      _sampleCount++;
     }
   }
 

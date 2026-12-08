@@ -127,8 +127,30 @@ void NetCtrl::trySetRTCOnce_() {
   rtcSetOnce_ = true;
 }
 
+// Der Hotspot ist nur für die Ersteinrichtung da. Steht die WLAN-Verbindung, bleibt er noch
+// so lange offen, dass ein darüber verbundenes Handy das Ergebnis sehen kann.
+static constexpr uint32_t AP_CLOSE_GRACE_MS   = 10000;
+static constexpr uint32_t STA_RETRY_MS        = 45000;  // eigener Versuch, falls der Treiber es nicht schafft
+static constexpr uint32_t STA_RETRY_AP_USE_MS = 180000; // seltener, solange jemand den Hotspot nutzt (Funkkanal springt)
+
+static bool timeReached(uint32_t at) { return (int32_t)(millis() - at) >= 0; }
+
+void NetCtrl::startSTA_() {
+  if (cfg_.useStatic) {
+    IPAddress lip, lgw, lms, ldn;
+    parseIPv4(cfg_.ip, lip);
+    parseIPv4(cfg_.gw, lgw);
+    parseIPv4(cfg_.mask, lms);
+    parseIPv4(cfg_.dns, ldn);
+    if (lip && lgw && lms) WiFi.config(lip, lgw, lms, ldn);
+  }
+  WiFi.begin(cfg_.ssid.c_str(), cfg_.pass.c_str());
+}
+
 void NetCtrl::begin(bool forceAP, const char* mdnsName, RTC_Ctrl* rtc, bool keepAP) {
   rtc_ = rtc;
+  keepAP_ = keepAP;
+  staHold_ = forceAP;
   mdnsName_ = mdnsName ? String(mdnsName) : String();
   tzInit();
   ntpInit();
@@ -169,15 +191,7 @@ void NetCtrl::begin(bool forceAP, const char* mdnsName, RTC_Ctrl* rtc, bool keep
   Serial.printf("[NET] Hostname gesetzt auf: %s\n", mdnsName_.c_str());
 
   if (!forceAP && cfg_.ssid.length()) {
-    if (cfg_.useStatic) {
-      IPAddress lip, lgw, lms, ldn;
-      parseIPv4(cfg_.ip, lip);
-      parseIPv4(cfg_.gw, lgw);
-      parseIPv4(cfg_.mask, lms);
-      parseIPv4(cfg_.dns, ldn);
-      if (lip && lgw && lms) WiFi.config(lip, lgw, lms, ldn);
-    }
-    WiFi.begin(cfg_.ssid.c_str(), cfg_.pass.c_str());
+    startSTA_();
     uint32_t start = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - start < 12000) {
       delay(250);
@@ -202,6 +216,7 @@ void NetCtrl::begin(bool forceAP, const char* mdnsName, RTC_Ctrl* rtc, bool keep
   probeInternet();
   trySetRTCOnce_();
   lastStaConnected_ = WiFi.isConnected();
+  staRetryAt_ = millis() + STA_RETRY_MS;
 }
 
 bool NetCtrl::probeInternet() {
@@ -270,71 +285,73 @@ void NetCtrl::startAP() {
   Serial.printf("[NET] AP manuell gestartet: SSID=%s, IP=%s\n", apSSID_.c_str(), WiFi.softAPIP().toString().c_str());
 }
 
-bool NetCtrl::reconnectSTA(bool closeAPOnSuccess, uint32_t timeoutMs) {
+bool NetCtrl::reconnectSTA(uint32_t timeoutMs) {
   if (cfg_.ssid.length() == 0) return false;
-  if (cfg_.useStatic) {
-    IPAddress lip, lgw, lms, ldn;
-    parseIPv4(cfg_.ip, lip);
-    parseIPv4(cfg_.gw, lgw);
-    parseIPv4(cfg_.mask, lms);
-    parseIPv4(cfg_.dns, ldn);
-    if (lip && lgw && lms) WiFi.config(lip, lgw, lms, ldn);
-  }
+  staConnecting_ = true;
+  staHold_ = false;
   WiFi.disconnect(false, false);
-  WiFi.begin(cfg_.ssid.c_str(), cfg_.pass.c_str());
+  // Auf das Ende der alten Verbindung warten, sonst gilt sie unten schon als Erfolg
   uint32_t start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < timeoutMs) {
-    delay(200);
-  }
-  if (WiFi.isConnected()) {
-    if (mdnsName_.length() && MDNS.begin(mdnsName_.c_str())) {
-      MDNS.addService("http", "tcp", 80);
-      mdnsOk_ = true;
-    }
-    if (closeAPOnSuccess) { WiFi.softAPdisconnect(true); apActive_ = false; }
-    probeInternet();
-    trySetRTCOnce_();
-    return true;
-  }
-  return false;
+  while (WiFi.isConnected() && millis() - start < 1000) delay(20);
+  startSTA_();
+  start = millis();
+  while (!WiFi.isConnected() && millis() - start < timeoutMs) delay(200);
+  const bool ok = WiFi.isConnected();
+  staRetryAt_ = millis() + STA_RETRY_MS;
+  staConnecting_ = false;
+  return ok;
+}
+
+void NetCtrl::prepareScan() {
+  if (WiFi.isConnected() || staConnecting_) return;
+  staRetryAt_ = millis() + 120000; // Zeit zum Auswählen und Eintippen lassen
+  WiFi.disconnect(false, false);
 }
 
 NetCtrl::ResetEvent NetCtrl::tick() {
-  if (resetPin_ < 0) return ResetEvent::NONE;
-
   // WiFi-Verbindungsänderung erkennen (inkl. Auto-Reconnect des Treibers)
-  bool staNow = WiFi.isConnected();
+  const bool staNow = WiFi.isConnected();
   if (staNow && !lastStaConnected_) {
-    Serial.printf("[NET] WiFi wiederverbunden (auto), IP=%s\n", WiFi.localIP().toString().c_str());
-    wifiDisconnectAt_ = 0;
+    Serial.printf("[NET] WLAN verbunden, IP=%s\n", WiFi.localIP().toString().c_str());
     restartMdns_();
     probeInternet();
     trySetRTCOnce_();
+    if (apActive_ && !keepAP_) {
+      Serial.println(F("[NET] WLAN steht -> Hotspot wird geschlossen"));
+      apAutoCloseAt_ = millis() + AP_CLOSE_GRACE_MS;
+    }
   } else if (!staNow && lastStaConnected_) {
     Serial.println(F("[NET] WiFi Verbindung verloren"));
-    wifiDisconnectAt_ = millis();
+    staRetryAt_ = millis() + STA_RETRY_MS;
     mdnsOk_ = false;
     internetOK_ = false;
   }
   lastStaConnected_ = staNow;
 
-  // Aktiver Watchdog: wenn Auto-Reconnect nach 45s nicht geklappt hat, manuell reconnecten
-  if (!staNow && wifiDisconnectAt_ > 0 && cfg_.ssid.length() > 0) {
-    if (millis() - wifiDisconnectAt_ > 45000) {
-      Serial.println(F("[NET] WiFi 45s offline -> erzwinge Neuverbindung"));
-      wifiDisconnectAt_ = millis();
-      reconnectSTA(false, 10000);
+  // Ohne Verbindung regelmäßig selbst neu verbinden, auch wenn das WLAN beim Start noch
+  // fehlte (z. B. Router nach Stromausfall langsamer als die Box). Nur anstoßen, nicht warten.
+  if (!staNow && !staConnecting_ && !staHold_ && cfg_.ssid.length() > 0 && timeReached(staRetryAt_)
+      && WiFi.scanComplete() != WIFI_SCAN_RUNNING) {
+    const bool apInUse = apActive_ && WiFi.softAPgetStationNum() > 0;
+    staRetryAt_ = millis() + (apInUse ? STA_RETRY_AP_USE_MS : STA_RETRY_MS);
+    Serial.println(F("[NET] WLAN nicht verbunden -> neuer Versuch"));
+    WiFi.disconnect(false, false);
+    startSTA_();
+  }
+
+  if (apActive_ && apAutoCloseAt_ != 0 && timeReached(apAutoCloseAt_)) {
+    if (!staNow && WiFi.softAPgetStationNum() > 0) {
+      // Per Taste geöffnet und gerade in Benutzung, aber noch kein WLAN: offen lassen
+      apAutoCloseAt_ = millis() + 60000;
+    } else {
+      Serial.println(F("[NET] Hotspot geschlossen"));
+      stopAP();
+      apAutoCloseAt_ = 0;
     }
   }
 
-  if (apAutoCloseAt_ > 0 && millis() >= apAutoCloseAt_) {
-    if (apActive_) {
-      Serial.println(F("[NET] AP-Zeitlimit (1 Min) abgelaufen -> Schließe AP."));
-      stopAP();
-    }
-    apAutoCloseAt_ = 0;
-  }
-  
+  if (resetPin_ < 0) return ResetEvent::NONE;
+
   bool level = digitalRead(resetPin_);
   bool isActive = resetActiveHigh_ ? level : !level;
   ResetEvent event = ResetEvent::NONE;
