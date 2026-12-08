@@ -92,6 +92,16 @@
       </div>
     </section>
 
+    <!-- Growbox: maßstäbliche Ansicht mit Live-Werten -->
+    <section class="card tall" id="cBox">
+      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-door"/></svg></span><h2>Growbox</h2><span class="sp"></span><span class="pill" id="pDoor">–</span></div>
+      <svg class="gb" id="gb" role="group" aria-label="Growbox mit aktuellen Werten"></svg>
+      <div class="acts two">
+        <div class="act" id="aPump"><span class="ib"><svg class="ic"><use href="#i-drop"/></svg></span><div class="act-t"><span>Luftpumpe</span><b id="aPumpv">–</b></div></div>
+        <div class="act" id="aNeb"><span class="ib"><svg class="ic"><use href="#i-cloud"/></svg></span><div class="act-t"><span>Vernebler</span><b id="aNebv">–</b></div></div>
+      </div>
+    </section>
+
     <!-- Klima -->
     <section class="card" id="cClimate">
       <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-temp"/></svg></span><h2>Klima</h2><span class="sp"></span>
@@ -116,7 +126,7 @@
     </section>
 
     <!-- VPD-Diagramm -->
-    <section class="card" id="cVpd">
+    <section class="card span2" id="cVpd">
       <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-gauge"/></svg></span><h2>VPD-Diagramm</h2><span class="sp"></span>
         <button type="button" class="qh" data-help="vpdchart" aria-label="Hilfe zum Diagramm">?</button></div>
       <div class="cv"><canvas id="vpdCv" aria-label="VPD-Diagramm: Blatttemperatur gegen Luftfeuchte"></canvas><div class="empty hide" id="vpdEmpty">Warte auf Klima-Messwerte…</div></div>
@@ -125,22 +135,6 @@
         <span><i style="background:#f59e0b"></i>zu trocken</span><span><i style="background:#fff;border:2px solid #111;border-radius:50%"></i>aktuell</span>
       </div>
       <p class="hint" id="vpdInfo"></p>
-    </section>
-
-    <!-- Geräte -->
-    <section class="card" id="cAct">
-      <div class="card-h"><span class="ic-box"><svg class="ic"><use href="#i-zap"/></svg></span><h2>Geräte</h2></div>
-      <div class="acts">
-        <div class="act" id="aLed"><span class="ib"><svg class="ic"><use href="#i-sun"/></svg></span><div class="act-t"><span>LED</span><b id="aLedv">–</b></div></div>
-        <div class="act" id="aF1"><span class="ib"><svg class="ic"><use href="#i-fan"/></svg></span><div class="act-t"><span>Abluft 1</span><b id="aF1v">–</b></div></div>
-        <div class="act" id="aF2"><span class="ib"><svg class="ic"><use href="#i-fan"/></svg></span><div class="act-t"><span>Abluft 2</span><b id="aF2v">–</b></div></div>
-        <div class="act" id="aF3"><span class="ib"><svg class="ic"><use href="#i-wind"/></svg></span><div class="act-t"><span>Umluft (LED)</span><b id="aF3v">–</b></div></div>
-        <div class="act" id="aPump"><span class="ib"><svg class="ic"><use href="#i-drop"/></svg></span><div class="act-t"><span>Luftpumpe</span><b id="aPumpv">–</b></div></div>
-        <div class="act" id="aNeb"><span class="ib"><svg class="ic"><use href="#i-cloud"/></svg></span><div class="act-t"><span>Vernebler</span><b id="aNebv">–</b></div></div>
-        <div class="act" id="aDoor"><span class="ib"><svg class="ic"><use href="#i-door"/></svg></span><div class="act-t"><span>Tür</span><b id="aDoorv">–</b></div></div>
-        <div class="act" id="aDist"><span class="ib"><svg class="ic"><use href="#i-updown"/></svg></span><div class="act-t"><span>LED-Abstand</span><b id="aDistv">–</b></div></div>
-        <div class="act" id="aPlant"><span class="ib"><svg class="ic"><use href="#i-sprout"/></svg></span><div class="act-t"><span>Pflanzenhöhe</span><b id="aPlantv">–</b></div></div>
-      </div>
     </section>
 
     <!-- Klimaverlauf (aus den Grow-Daten, bleibt nach einem Neustart erhalten) -->
@@ -192,12 +186,13 @@
       const m = dryOn ? 'drying' : growOn ? 'grow' : 'idle';
       if (m !== mode) {
         mode = m;
-        L.show('cIdle', m === 'idle'); L.show('cGrow', m === 'grow'); L.show('cDry', m === 'drying'); L.show('cVpd', m !== 'drying'); L.show('cHist', m === 'grow');
+        L.show('cIdle', m === 'idle'); L.show('cGrow', m === 'grow'); L.show('cDry', m === 'drying'); L.show('cVpd', m !== 'drying'); L.show('cHist', m === 'grow'); $('cBox').classList.toggle('tall', m !== 'drying');
         if (m === 'drying') loadDryLog();
       }
       alerts(s, growOn, dryOn);
       climate(s);
       acts(s);
+      boxView(s, m);
       if (m === 'idle') L.set('iDryRh', n(s.drying && s.drying.rh_start, 0) + ' → ' + n(s.drying && s.drying.rh_end, 0));
       if (m === 'grow') { grow(s); if (Date.now() - hist.at > 10 * 60000) loadHist(); }
       if (m === 'drying') dry(s);
@@ -266,11 +261,6 @@
     }
     function acts(s) {
       const sm = (t) => ' <small>' + t + '</small>';
-      const cap = s.grow && s.grow.legal_led_cap_active;
-      act('aLed', s.light_on ? 'on' : '', s.light_on ? n(s.light_pct, 0, '%') + (cap ? sm('max 70 %') : '') : 'Aus');
-      act('aF1', s.fan_pct > 0.5 ? 'on' : '', n(s.fan_pct || 0, 0, '%') + sm((s.fan_rpm || 0) + ' U/min'));
-      act('aF2', s.fan2_pct > 0.5 ? 'on' : '', n(s.fan2_pct || 0, 0, '%') + sm((s.fan2_rpm || 0) + ' U/min'));
-      act('aF3', s.fan3_on ? 'on' : '', s.fan3_lc_filter ? n(s.fan3_pct || 0, 0, '%') : (s.fan3_on ? 'An' : 'Aus'));
       act('aPump', s.pump_on ? 'on' : '', s.pump_on ? 'An' : 'Aus');
       if (neb && neb.enabled === false) act('aNeb', '', 'Deaktiviert');
       else {
@@ -280,13 +270,128 @@
         if (st === 3 && s.nebulizer_cool_remain_s > 0) t += sm(L.dur(s.nebulizer_cool_remain_s));
         act('aNeb', s.nebulizer_on ? 'on' : st === 1 ? 'info' : '', t);
       }
-      act('aDoor', s.door_open ? 'warn' : '', s.door_open ? 'Offen' : 'Geschlossen');
-      const st = s.stepper || {};
-      if (st.uart_ok === false) act('aDist', 'err', 'Motorfehler');
-      else if (st.homing) act('aDist', 'info', 'Referenzfahrt…');
-      else if (st.moving) act('aDist', 'info', 'fährt…' + (L.has(s.led_dist_mm) ? sm(s.led_dist_mm + ' mm') : ''));
-      else act('aDist', '', L.has(s.led_dist_mm) ? s.led_dist_mm + ' mm' : '–');
-      act('aPlant', L.has(s.plant_height_mm) ? 'on' : '', L.has(s.plant_height_mm) ? n(s.plant_height_mm / 10, 1, 'cm') : '–');
+    }
+
+    /* ── Growbox-Ansicht ────────────────────────────────────────
+       1 Einheit = 1 mm, Ursprung = Innenecke oben links. Maße wie in der Firmware
+       (calcPlantHeight_): innen 960 bzw. 760 mm hoch, LED-Unterkante 35 mm + Fahrweg unter der Decke. */
+    const gb = { H: 0, plant: '' };
+    function boxBase(H) {
+      const fan = (id, x) => '<g transform="translate(' + x + ' 80)"><rect class="fr" x="-62" y="-62" width="124" height="124" rx="8"/><circle class="fh" r="56"/><g class="rot" id="' + id + '">' +
+        [0, 1, 2, 3, 4, 5, 6].map((k) => '<path class="fb" transform="rotate(' + (k * 360 / 7).toFixed(1) + ')" d="M-5-15C-16-30-12-46 6-53 18-50 22-46 24-44 10-38 6-26 8-14Z"/>').join('') + '<circle class="fc" r="18"/></g></g>';
+      const air = (id, m) => '<path class="air" id="' + id + '"' + (m ? ' transform="translate(320 0) scale(-1 1)"' : '') + ' d="M118 ' + (H - 45) + 'C50 ' + (H - 30) + ' 16 ' + (H - 110) + ' 16 ' + (H - 230) + 'V260C16 200 66 210 70 148"/>';
+      return '<defs><clipPath id="gbC"><rect width="320" height="' + H + '"/></clipPath><linearGradient id="gbL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".85"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></linearGradient></defs>' +
+        '<path class="door" id="gbDoor" d="M-20-20L-50-44V' + (H + 44) + 'L-20 ' + (H + 20) + 'Z"/>' +
+        '<path class="foot-b" d="M0 ' + (H + 20) + 'h44l-6 20H6ZM276 ' + (H + 20) + 'h44l-6 20h-32Z"/><rect class="prt" x="336" y="' + (H - 94) + '" width="16" height="48" rx="6"/><rect class="wood" x="-28" y="-42" width="376" height="22" rx="4"/>' +
+        '<rect class="body" x="-20" y="-20" width="360" height="' + (H + 40) + '"/><rect class="in" width="320" height="' + H + '"/>' +
+        '<g clip-path="url(#gbC)">' +
+          fan('gbF1', 70) + fan('gbF2', 250) +
+          '<path class="rod" d="M140 18V505M180 18V505"/><path class="spin-l" d="M160 18V505"/><rect class="prt" x="130" y="4" width="60" height="16" rx="3"/>' +
+          '<path class="prt" d="M128 500h64v30l-14 22v54h-36v-54l-14-22Z"/>' +
+          '<rect class="prt" x="92" y="' + (H - 112) + '" width="136" height="108" rx="5"/><path class="slot" d="M108 ' + (H - 84) + 'h104M108 ' + (H - 64) + 'h104M108 ' + (H - 44) + 'h104M108 ' + (H - 24) + 'h104"/>' +
+          '<circle class="prt" cx="44" cy="330" r="25"/><circle class="slot" cx="44" cy="330" r="16"/>' +
+          '<g class="led" id="gbLed"><path id="gbLight" fill="url(#gbL)" d="M18 0H302L330 520H-10Z"/><rect class="drv" x="112" y="-23" width="96" height="17" rx="4"/><rect class="pan" x="14" y="-8" width="292" height="8" rx="3"/><path class="lit" id="gbLit" d="M22 1H298"/>' +
+            '<path class="drv" d="M136 0h48l-6 12h-36Z"/><path class="circ" id="gbCirc" d="M146 20V70M160 20V82M174 20V70"/></g>' +
+          '<g id="gbPot"></g><g id="gbPlant"></g>' + air('gbA1') + air('gbA2', 1) +
+        '</g><g id="gbDim"></g><g id="gbTxt"></g>';
+    }
+
+    /** Pflanze mit h mm Höhe, Stängelfuß bei (160, y0) */
+    function plantSvg(h, y0, bloom) {
+      const leaf = (x, y, l, a, k) => '<path class="lf' + k + '" transform="translate(' + x.toFixed(0) + ' ' + y.toFixed(0) + ') rotate(' + a.toFixed(0) + ')" d="M0 0C' + (l * 0.25).toFixed(0) + ' ' + (-l * 0.34).toFixed(0) + ' ' + (l * 0.7).toFixed(0) + ' ' + (-l * 0.26).toFixed(0) + ' ' + l.toFixed(0) + ' 0C' + (l * 0.7).toFixed(0) + ' ' + (l * 0.26).toFixed(0) + ' ' + (l * 0.25).toFixed(0) + ' ' + (l * 0.34).toFixed(0) + ' 0 0Z"/>';
+      const nodes = Math.max(1, Math.min(10, Math.round(h / 42))), spread = Math.min(100, 8 + h * 0.36), len = Math.min(58, 14 + h * 0.2);
+      let st = 'M160 ' + y0 + 'V' + (y0 - h * 0.94).toFixed(0), lv = '', fl = '';
+      for (let i = 0; i < nodes; i++) {
+        const t = nodes === 1 ? 0.8 : 0.22 + (0.66 * i) / (nodes - 1), y = y0 - h * t, b = nodes === 1 ? 2 : spread * Math.sin(Math.PI * (0.3 + 0.6 * t));
+        for (const d of [-1, 1]) {
+          const ex = 160 + d * b, ey = y - Math.min(b * 0.3, h * (1 - t) * 0.6);
+          st += 'M160 ' + y.toFixed(0) + 'L' + ex.toFixed(0) + ' ' + ey.toFixed(0);
+          const a = d > 0 ? 0 : 180;
+          if (b > 30) [[0.1, -50], [0.3, 46], [0.5, -40], [0.75, 40]].forEach((q, k) => { lv += leaf(160 + d * b * q[0], y - (y - ey) * q[0], len * 0.9, a + d * q[1], (i + k) % 3); });
+          lv += leaf(ex, ey, len * (1.05 - 0.35 * t), a + d * (i % 2 ? 14 : -12), i % 3);
+          if (bloom && i > nodes * 0.3) fl += '<circle class="blm" cx="' + ex.toFixed(0) + '" cy="' + (ey - 5).toFixed(0) + '" r="8"/>';
+        }
+      }
+      // Spitze endet genau auf der gemessenen Höhe
+      const tl = Math.min(34, h * 0.4), ty = y0 - h + tl;
+      lv += leaf(160, ty, tl * 0.95, -135, 1) + leaf(160, ty, tl * 0.95, -45, 2) + leaf(160, ty, tl, -90, 0);
+      if (bloom) fl += '<circle class="blm" cx="160" cy="' + (ty - tl * 0.3).toFixed(0) + '" r="9"/>';
+      return '<path class="stem" d="' + st + '"/>' + lv + fl;
+    }
+
+    /** Beschriftungen einer Seite untereinander anordnen, ohne dass sie sich überdecken */
+    function callouts(list, side, H) {
+      const top = -40, bot = H + 40, gap = 20;
+      list.forEach((c) => { c.h = 34 + c.v.length * 40 + (c.s ? 32 : 0); c.y = Math.max(top, c.ty - c.h / 2); });
+      list.sort((a, b) => a.ty - b.ty);
+      for (let i = 1; i < list.length; i++) list[i].y = Math.max(list[i].y, list[i - 1].y + list[i - 1].h + gap);
+      for (let i = list.length - 1, lim = bot; i >= 0; i--) { list[i].y = Math.min(list[i].y, lim - list[i].h); lim = list[i].y - gap; }
+      const x = side < 0 ? -64 : 384, an = side < 0 ? ' text-anchor="end"' : '';
+      return list.map((c) => {
+        let y = c.y + 26, o = '<text class="l" x="' + x + '" y="' + y.toFixed(0) + '"' + an + '>' + c.l + '</text>';
+        c.v.forEach((v) => { y += 40; o += '<text class="v ' + (c.c || '') + '" x="' + x + '" y="' + y.toFixed(0) + '"' + an + '>' + v + '</text>'; });
+        if (c.s) o += '<text class="l" x="' + x + '" y="' + (y + 32).toFixed(0) + '"' + an + '>' + c.s + '</text>';
+        const lx = x - side * 10, ly = (c.y + 17).toFixed(0);
+        return '<path class="ldr" d="M' + lx + ' ' + ly + 'H' + (lx - side * 16) + 'L' + c.tx + ' ' + c.ty.toFixed(0) + '"/><circle class="ldt" cx="' + c.tx + '" cy="' + c.ty.toFixed(0) + '" r="5"/>' + o;
+      }).join('');
+    }
+
+    function boxView(s, m) {
+      const H = s.cabinet_height === 100 ? 960 : 760, svg = $('gb');
+      if (gb.H !== H) { gb.H = H; gb.plant = ''; svg.setAttribute('viewBox', '-255 -50 830 ' + (H + 100)); svg.innerHTML = boxBase(H); }
+      const st = s.stepper || {}, mods = (s.health && s.health.modules) || {}, g = s.grow || {};
+      const pos = Math.min(st.max_travel_mm || 440, Math.max(0, +st.pos_mm || 0)), ledY = 35 + pos;
+      $('gbLed').style.transform = 'translateY(' + ledY.toFixed(0) + 'px)';
+      const lp = s.light_on ? Math.max(0, Math.min(100, +s.light_pct || 0)) : 0;
+      $('gbLight').style.opacity = lp ? 0.25 + lp * 0.0075 : 0;
+      $('gbLit').classList.toggle('on', lp > 0);
+      svg.classList.toggle('night', !lp);
+      $('gbDoor').classList.toggle('hide', !s.door_open);
+      L.set('pDoor', s.door_open ? 'Tür offen' : 'Tür geschlossen', s.door_open ? 'warn' : '');
+      [['gbF1', 'gbA1', s.fan_pct], ['gbF2', 'gbA2', s.fan2_pct]].forEach((f) => {
+        const p = +f[2] || 0, el = $(f[0]), d = (3.2 - Math.round(p / 10) * 0.25).toFixed(2) + 's';
+        el.classList.toggle('on', p > 0.5); $(f[1]).classList.toggle('on', p > 0.5);
+        if (el.style.animationDuration !== d) el.style.animationDuration = d; // Neu setzen ließe den Lüfter springen
+      });
+      $('gbCirc').classList.toggle('on', !!s.fan3_on);
+
+      // Topf und Pflanze im Grow, hängende Blüten in der Trocknung, sonst leere Box
+      const pot = Math.max(50, Math.min(H - 100, +s.pot_height_mm || 230)), soil = H - Math.max(0, pot - (+s.substrate_offset_mm || 0));
+      const hasH = L.has(s.plant_height_mm), bloom = /blüte|bluete|flower/i.test(g.phase || '');
+      const ph = hasH ? Math.max(10, Math.min(+s.plant_height_mm, soil - ledY - 5)) : 25;
+      const key = [m, H, pot, soil, m === 'grow' ? Math.round(ph / 3) : 0, bloom, m === 'drying' ? Math.round(pos) : 0].join('|');
+      if (key !== gb.plant) {
+        gb.plant = key;
+        const r = H - pot;
+        $('gbPot').innerHTML = m !== 'grow' ? '' : '<path class="pot" d="M48 ' + r + 'L62 ' + (H - 8) + 'Q64 ' + H + ' 72 ' + H + 'H248Q256 ' + H + ' 258 ' + (H - 8) + 'L272 ' + r + 'Z"/><ellipse class="soil" cx="160" cy="' + r + '" rx="112" ry="13"/><rect class="hid" x="92" y="' + (H - 112) + '" width="136" height="108" rx="5"/>';
+        const ly = ledY + 45;
+        $('gbPlant').innerHTML = m === 'grow' ? plantSvg(ph, soil, bloom)
+          : m === 'drying' ? '<path class="rope" d="M0 ' + ly + 'Q160 ' + (ly + 22) + ' 320 ' + ly + '"/>' + [56, 108, 160, 212, 264].map((x, i) => '<g transform="translate(' + x + ' ' + (ly + (i === 2 ? 11 : i % 4 ? 10 : 6)) + ')"><path class="stem" d="M0 0V40"/><path class="lf' + (i % 3) + '" d="M0 24C26 44 24 96 0 ' + (126 + (i % 2) * 18) + 'C-24 96-26 44 0 24Z"/></g>').join('') : '';
+      }
+
+      // Maßlinie LED → Pflanze (ohne Grow: bis zum gemessenen Hindernis)
+      const dist = L.has(s.led_dist_mm) ? +s.led_dist_mm : null;
+      const end = m === 'grow' && hasH ? soil - ph : dist === null ? null : Math.min(H, ledY + dist);
+      const dim = m !== 'drying' && end !== null && end - ledY > 4, near = dist !== null && dist < 50, dx = 286;
+      L.html('gbDim', dim ? '<path class="dim' + (near ? ' err' : '') + '" d="M' + dx + ' ' + (ledY + 3).toFixed(0) + 'V' + end.toFixed(0) + 'M' + (dx - 12) + ' ' + end.toFixed(0) + 'h24"/>' : '');
+
+      const pct = (v) => (+v > 0.5 ? n(v, 0, '%') : 'Aus');
+      const clim = (ok, t, h) => (ok === false ? ['Fehler'] : [n(t, 1, '°C'), n(h, 0, '%')]);
+      const left = [
+        { l: 'Abluft 1', v: [pct(s.fan_pct)], s: (s.fan_rpm || 0) + ' U/min', tx: 70, ty: 80 },
+        { l: 'Innen', v: clim(mods.sht_in, s.temp_c, s.humi_rh), c: mods.sht_in === false ? 'err' : '', tx: 44, ty: 330 },
+        { l: 'Zuluft', v: [], s: 'passiv', tx: 104, ty: H - 34 },
+      ];
+      if (m === 'grow') left.push({ l: 'Pflanze', v: [hasH ? n(s.plant_height_mm / 10, 1, 'cm') : '–'], tx: ph < 60 ? 130 : 160, ty: Math.min(soil - ph * 0.5, H - 130) });
+      const right = [
+        { l: 'Abluft 2', v: [pct(s.fan2_pct)], s: (s.fan2_rpm || 0) + ' U/min', tx: 250, ty: 80 },
+        { l: 'LED', v: [lp ? n(lp, 0, '%') : 'Aus'], s: g.legal_led_cap_active ? 'max. 70 %' : '', tx: 296, ty: ledY - 4 },
+        { l: 'Umluft', v: [s.fan3_on ? (s.fan3_lc_filter ? n(s.fan3_pct || 0, 0, '%') : 'An') : 'Aus'], tx: 180, ty: ledY + 8 },
+        { l: 'Außen', v: clim(mods.sht_out, s.temp_out_c, s.humi_out_rh), c: mods.sht_out === false ? 'err' : '', tx: 346, ty: H - 70 },
+      ];
+      const mot = st.uart_ok === false ? ['Motor', 'Fehler'] : st.homing ? ['Referenzfahrt', 'läuft…'] : st.moving ? ['Abstand', 'fährt…'] : null;
+      if (m !== 'drying' || mot) right.push({ l: mot ? mot[0] : 'Abstand', v: [mot ? mot[1] : dist === null ? '–' : dist + ' mm'], c: st.uart_ok === false || near ? 'err' : '', tx: dim ? dx : 296, ty: dim ? Math.max(ledY + 14, (ledY + end) / 2) : ledY + 14 });
+      L.html('gbTxt', callouts(left, -1, H) + callouts(right, 1, H));
     }
 
     function grow(s) {
