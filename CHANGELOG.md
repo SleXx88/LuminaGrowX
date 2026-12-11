@@ -2,6 +2,24 @@
 
 Alle wichtigen Änderungen und Features der automatisierten Growbox-Steuerung.
 
+## [V1.3.6] - 2026-12-12
+### Neue Funktionen
+*   **Wuchshöhe für Home Assistant:** Die gemessene Pflanzenhöhe schwankt im Tagesverlauf um 10 bis 15 mm, weil die Spitzen nach Licht aus hängen und sich die Pflanze nachts streckt. Der neue Wert „Wuchshöhe“ folgt der Höhe nur in der Lichtphase und hält nachts. Er steigt mit dem Wachstum und sinkt nur bei einem Rückschnitt, zum Beispiel nach dem Toppen. Ein Neustart lässt den Wert nicht mehr springen. Die bisherige Pflanzenhöhe bleibt erhalten.
+*   **LED-Anpassung:** Unter Grow › Licht & Phasen lässt sich die Lichtstärke des Standard-Ablaufs um -30 bis +10 % gegenüber dem Tagessoll anpassen. Der Ablauf bleibt erhalten, die Box rechnet jeden Tag vom neuen Tagessoll aus. Der Wert ist auch in Home Assistant einstellbar, dazu kommen zwei Sensoren für das LED-Tagessoll laut Ablauf und nach der Anpassung.
+*   **Sanfter Übergang in die Blüte:** Startet die Blüte automatisch über die Pflanzenhöhe, springt die LED nicht mehr auf den Startwert der Blüte. Sie behält die aktuelle Leistung und steigt von dort bis zum Ende der Blüte an.
+*   **Abstandsmessung per Messfahrt kalibrieren:** Du gibst die echte Pflanzenhöhe ein, die LED fährt von 250 bis 60 mm über der Pflanze ab und vergleicht den Sensor mit der Motorposition. Daraus entstehen zwei Korrekturwerte bei 50 und 250 mm. Ein bisher eingestellter Korrekturfaktor wird übernommen. Zusätzlich lässt sich die LED-Position je Box abgleichen.
+*   **Growbox-Ansicht:** Die Übersicht zeigt die Box maßstäblich mit LED-Position, Pflanze, Lüftern, Luftstrom, Sensoren und Tür in Echtzeit.
+*   **Klimaverlauf:** Temperatur, Feuchte und VPD der letzten 24 Stunden oder 7 Tage, auch nach einem Neustart.
+*   **Warnungen:** Die Übersicht meldet ausgefallene Sensoren, zu niedrigen Wasserstand und eine überschrittene Grow-Dauer.
+
+### Verbesserungen
+*   **VPD in der Blüte:** Die Feuchte-Grenze in der Blüte liegt jetzt bei 62 % statt 55 %. Mit 55 % hielt sie die Abluft dauerhaft an, die Box trocknete aus und der VPD lag über dem Zielbereich. Der Schimmelschutz bleibt über den Mindestabstand von 7 °C zum Taupunkt erhalten.
+*   **Ausfall der Klimasensoren:** Kurze Aussetzer bis 30 Sekunden werden überbrückt. Fehlt der Innensensor, läuft die Abluft voll und der Vernebler bleibt aus. Fehlen beide Sensoren, gehen LED und Lüfter aus.
+*   **Sicherheit der LED-Fahrt:** Die manuelle Dauerfahrt stoppt von selbst, sobald keine Abstandsmessung mehr kommt. Der Mindestabstand von 50 mm zur Pflanze gilt in jeder Lage, während eines Grows ist die manuelle Fahrt gesperrt.
+*   **Pflanzenhöhe:** Höhe, Höhenverlauf und Blüte-Automatik nutzen nur noch Messungen bis 250 mm Abstand. Weiter weg trifft der Sensor Erde und Topf.
+*   **Netzwerk:** MQTT, Update-Suche, Benachrichtigungen und Statistik laufen im Hintergrund und bremsen Regelung und Weboberfläche nicht mehr aus. Der Hotspot schließt sich 10 Sekunden nach der WLAN-Verbindung. Die anonyme Nutzungsstatistik lässt sich abschalten.
+*   **Langer Betrieb:** Zeitabläufe funktionieren auch nach mehr als 49 Tagen ohne Neustart richtig.
+
 ## [V1.3.5] - 2026-12-07
 ### Neue Funktionen
 *   **Neue Weboberfläche:** Komplett überarbeitet für Smartphone und Desktop, mit hellem und dunklem Design. Die Übersicht zeigt Status, Klima und Geräte. Pflanze, Licht & Phasen, Tür-Aktionen, Silent-Modus und Trocknungs-Parameter liegen jetzt auf der neuen Seite „Grow“. LC-Filter und Gehäusehöhe stehen unter Einstellungen › Hardware.
