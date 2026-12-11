@@ -203,6 +203,13 @@ namespace lumina
     constexpr float LEGAL_LED_MAX_PCT   = 70.0f; // Max LED % im Legal-Mode
   }
 
+  // --- LED-Anpassung: Anteil vom Tagessoll des Standard-Ablaufs ---
+  namespace led
+  {
+    constexpr int TRIM_MIN_PCT = -30;  // höchstens 30 % weniger als das Tagessoll
+    constexpr int TRIM_MAX_PCT = 10;   // höchstens 10 % mehr
+  }
+
   // --- Plant distance / door / ToF parameters ---
   namespace plant
   {
@@ -228,6 +235,15 @@ namespace lumina
     // Geometrie der Box: LED-Unterkante in Referenzposition unter der Decke, lichte Innenhöhe
     constexpr int LED_TOP_GAP_MM = 35;
     constexpr int cabinetInnerMm(int cabinetCm) { return cabinetCm == 80 ? 760 : (cabinetCm == 100 ? 960 : 0); }
+
+    // Wuchshöhe (Home Assistant): Nach Licht aus hängen die Spitzen 10–15 mm, nachts streckt sich
+    // die Pflanze wieder. Die Wuchshöhe folgt daher nur in der Lichtphase der geglätteten Höhe,
+    // steigt dort mit und hält nachts. Sie sinkt nur bei einem Rückschnitt (Log 08.–11.12.2026).
+    constexpr uint32_t GROWTH_SETTLE_MS    = 60UL * 60UL * 1000UL;      // erst 1 h nach Licht an nachführen
+    constexpr int      GROWTH_CUT_DAY_MM   = 20;  // Rückschnitt: erste Messung nach Tür zu so viel niedriger (Licht an)
+    constexpr int      GROWTH_CUT_NIGHT_MM = 30;  // nachts mehr Reserve wegen hängender Spitzen
+    constexpr int      GROWTH_DROP_MM      = 15;  // Absicherung: in der Lichtphase dauerhaft so viel niedriger …
+    constexpr uint32_t GROWTH_DROP_MS      = 2UL * 60UL * 60UL * 1000UL; // … für diese Zeit
 
     // ToF-Leseintervall und Mittelung
     constexpr uint32_t TOF_READ_INTERVAL_MS = 50;   // Sicherheitsabstand für Sensor-Timing
@@ -418,7 +434,10 @@ namespace lumina
 
         /*seedling_rh_cap*/       80.0f,
         /*vegetative_rh_cap*/     65.0f,
-        /*flowering_rh_cap*/      55.0f,
+        /*flowering_rh_cap*/      62.0f,  // an 63 %, aus 60 %. 55 % lag unter dem VPD-Zielband der
+                                          // Blüte (bei 25 °C ~1,37 kPa) und hielt die Abluft dauerhaft
+                                          // an -> Box zu trocken (Log 08.–11.12.2026). Schimmelschutz
+                                          // übernimmt der Taupunktabstand von 7 °C (~64 % bei 25 °C).
         /*rh_cap_hyst*/            3.0f,
         /*flowering_rh_cap_hyst*/  2.0f,
 

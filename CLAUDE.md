@@ -67,6 +67,7 @@ Kleine Box (~160 l) mit passivem Einlass und hoher Totzeit. Abluft kann den VPD 
 - Der Vernebler spielt in der Basisregelung keine Rolle (nicht jede Box hat einen).
 - Der I-Anteil wird absichtlich nur alle 60 s bewertet und im Totband gehalten, nicht abgebaut. Das Totband liegt asymmetrisch oberhalb des Solls. Beides behebt ein Sägezahn-Schwingen; nicht ohne Messdaten ändern.
 - In der Wachstumsphase begrenzt der RH-Cap von 65 % den VPD zusätzlich (Humidity-Priority). Das ist so gewollt.
+- In der Blüte liegt der RH-Cap bei 62 %, damit er nicht gegen das VPD-Zielband arbeitet. Mit 55 % hielt er die Abluft dauerhaft an und trocknete die Box über die VPD-Obergrenze hinaus. Der Schimmelschutz kommt in der Blüte vom Taupunktabstand (7 °C).
 - Bei Regelproblemen zuerst prüfen, ob Lüfterschwankungen mit echten VPD-/RH-Schwankungen zusammenfallen oder nur vom Regler selbst kommen.
 
 ## Vorgaben für die Trocknung

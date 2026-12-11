@@ -36,10 +36,12 @@ struct AppCfg {
   bool     legalMode = true;        // Legal-Mode (50g) default AN
   bool     waterMonitor = true;     // Wasserstand überwachen
   bool     waterSeen = false;       // Schwimmerschalter hat schon einmal "OK" gemeldet -> ist angeschlossen
+  int8_t   ledTrimPct = 0;          // LED-Anpassung in % vom Tagessoll (Standard-Ablauf), -30..+10
 };
 struct GrowState { bool started=false; uint32_t start_epoch=0; uint16_t total_days=90; bool profi_mode=false;
   uint32_t flower_epoch=0; uint8_t flower_trigger=0; // 0=tagebasiert, 1=höhebasiert
   uint32_t flower_pending_epoch=0; // 0=kein ausstehender Wechsel, sonst UTC-Timestamp Mitternacht
+  float flower_led_pct=-1.0f; // LED-Tagessoll beim höhengesteuerten Blütestart, < 0 = nicht gesetzt
 };
 struct DryingState {
   bool active=false; uint32_t start_epoch=0;
@@ -233,6 +235,9 @@ private:
   bool syncSystemFromRTC_();
   void syncControllerStage_();
   uint16_t effectiveGrowTotalDays_() const;
+  float ledPlanPct_ = NAN;   // LED-Tagessoll laut Ablauf (vor Anpassung und Legal-Grenze)
+  float ledTargetPct_ = NAN; // LED-Soll nach Anpassung und Legal-Grenze
+  bool setLedTrim_(int pct); // speichert die LED-Anpassung und wendet sie sofort an
   uint8_t heightTriggerCount_ = 0;           // Debounce für höhenbasierte Blüteauslösung
   bool initialApproachCheckPending_ = false; // true = nach Grow-START oder Tür-zu warten bis Anfahrt fertig
   bool lastDoorWasOpen_ = false;             // Tür-Flanken-Erkennung für approachOnClose
@@ -245,6 +250,19 @@ private:
   int      plantTrendAccum_   = 0;
   int      plantTrendCount_   = 0;
   uint16_t plantTrendLastDay_ = 0;
+
+  // Wuchshöhe: nur in der Lichtphase nachgeführt, sinkt nur bei Rückschnitt (siehe lumina::plant::GROWTH_*)
+  float    growthMm_          = -1.0f;  // < 0 = noch kein Wert
+  int      growthSavedMm_     = -1;     // zuletzt in NVS gespeichert
+  bool     growthLight_       = false;  // Licht laut Zeitplan an (bei geschlossener Tür bewertet)
+  uint32_t growthLightSince_  = 0;      // millis() seit Licht an
+  bool     growthBelow_       = false;  // geglättete Höhe liegt deutlich unter der Wuchshöhe …
+  uint32_t growthBelowSince_  = 0;      // … seit diesem Zeitpunkt
+  bool     growthCutCheck_    = false;  // Tür wurde geschlossen: nächste Messung auf Rückschnitt prüfen
+  void updateGrowth_(int rawPh, bool fresh, bool doorOpen);
+  void setGrowth_(float mm, const char* why);
+  void saveGrowth_();
+  void loadGrowth_();
 
   void savePlantTrendDay_(uint16_t day, int avgMm);
   // Messungen des laufenden Tages überstehen so einen Neustart (NVS)

@@ -171,6 +171,7 @@ void MqttCtrl::reconnect_() {
         discoverySent_ = false; // Trigger discovery send in loop
         client_.publish(willTopic.c_str(), "online", true); // Retained online status
         client_.subscribe((getBaseTopic_() + "/update/cmd").c_str());
+        client_.subscribe((getBaseTopic_() + "/led_trim/set").c_str());
     } else {
         Serial.printf("[MQTT] failed, rc=%d\n", client_.state());
     }
@@ -336,6 +337,39 @@ void MqttCtrl::publishButtonDiscovery_(const char* objectId, const char* name, c
     client_.publish(topic.c_str(), p.c_str(), true);
 }
 
+// Einstellbarer Wert (HA "number"): Zustand aus dem Status-JSON, Befehl auf <basis>/<objectId>/set
+void MqttCtrl::publishNumberDiscovery_(const char* objectId, const char* name, const char* valueKey, float min, float max, float step,
+                                       const char* unit, const char* icon, const char* entCat) {
+    String topic = "homeassistant/number/lumina_" + deviceId_ + "/" + String(objectId) + "/config";
+
+    JsonDocument doc;
+    doc["name"] = name;
+    doc["has_entity_name"] = true;
+    doc["uniq_id"] = "lumina_" + deviceId_ + "_" + String(objectId);
+    doc["stat_t"] = getBaseTopic_() + "/state";
+    doc["val_tpl"] = "{{ value_json." + String(valueKey) + " }}";
+    doc["cmd_t"] = getBaseTopic_() + "/" + String(objectId) + "/set";
+    doc["avty_t"] = getBaseTopic_() + "/status";
+    doc["min"] = min;
+    doc["max"] = max;
+    doc["step"] = step;
+    doc["mode"] = "box";
+    if (unit) doc["unit_of_meas"] = unit;
+    if (icon) doc["icon"] = icon;
+    if (entCat) doc["ent_cat"] = entCat;
+
+    JsonObject dev = doc["dev"].to<JsonObject>();
+    dev["ids"] = "lumina_" + deviceId_;
+    dev["name"] = deviceName_;
+    dev["mdl"] = "LuminaGrowX";
+    dev["sw"] = FW_VERSION;
+    dev["mf"] = "SleXx88";
+
+    String payload;
+    serializeJson(doc, payload);
+    client_.publish(topic.c_str(), payload.c_str(), true);
+}
+
 void MqttCtrl::sendDiscovery_() {
     if (!client_.connected()) return;
     Serial.println("[MQTT] Sending HA Discovery...");
@@ -359,10 +393,16 @@ void MqttCtrl::sendDiscovery_() {
     publishDiscovery_("sensor", "fan2_rpm", "Abluftlüfter 2 RPM", "rpm", nullptr, "measurement", "mdi:fan", nullptr, 0);
     publishDiscovery_("sensor", "fan3_pct", "Umluftlüfter", "%", nullptr, "measurement", "mdi:fan", nullptr, 0);
     publishDiscovery_("sensor", "light_pct", "Licht", "%", nullptr, "measurement", "mdi:led-strip", nullptr, 0);
+    publishDiscovery_("sensor", "grow.led_plan_pct", "LED Tagessoll (Ablauf)", "%", nullptr, "measurement", "mdi:calendar-clock", nullptr, 1);
+    publishDiscovery_("sensor", "grow.led_target_pct", "LED Tagessoll (angepasst)", "%", nullptr, "measurement", "mdi:led-strip-variant", nullptr, 1);
+    // Grenzen wie lumina::led::TRIM_MIN_PCT/TRIM_MAX_PCT (Firmware prüft sie erneut)
+    publishNumberDiscovery_("led_trim", "LED-Anpassung", "led_trim_pct", -30, 10, 1, "%", "mdi:brightness-percent", "config");
     
     // Distance
     publishDiscovery_("sensor", "tof_mm", "Abstand", "mm", "distance", "measurement", "mdi:ruler", nullptr, 0);
     publishDiscovery_("sensor", "plant_height_mm", "Pflanzenhöhe", "mm", "distance", "measurement", "mdi:sprout", nullptr, 0);
+    // Ohne Tagesschwankung: steigt mit dem Wachstum, sinkt nur bei Rückschnitt
+    publishDiscovery_("sensor", "plant_growth_mm", "Wuchshöhe", "mm", "distance", "measurement", "mdi:tape-measure", nullptr, 0);
     publishDiscovery_("sensor", "plant_height_raw_mm", "Pflanzenhöhe (Roh)", "mm", "distance", "measurement", "mdi:sprout-outline", "diagnostic", 0);
 
     // Binary Status

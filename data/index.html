@@ -402,6 +402,7 @@
       if (g.profi_mode) pills.push('<span class="pill info">Profi-Modus</span>');
       if (s.legal_mode && s.plant_type === 1) pills.push('<span class="pill">Legal-Mode</span>');
       if (g.legal_led_cap_active) pills.push('<span class="pill warn">LED ≤ 70 %</span>');
+      if (!g.profi_mode && s.led_trim_pct) pills.push('<span class="pill" title="LED-Anpassung vom Tagessoll (Grow › Licht &amp; Phasen)">LED ' + (s.led_trim_pct > 0 ? '+' : '−') + Math.abs(s.led_trim_pct) + ' %</span>');
       if (s.health && s.health.control_paused) pills.push('<span class="pill warn">pausiert</span>');
       L.html('gPills', pills.join(''));
       $('gProg').style.width = tot ? Math.min(100, Math.round(((g.day || 0) / tot) * 100)) + '%' : '0%';

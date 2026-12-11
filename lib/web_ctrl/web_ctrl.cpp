@@ -1,4 +1,5 @@
 #include "web_ctrl.h"
+#include <climits>
 #include "rtc_ctrl.h"
 #include "plant_ctrl.h"
 #include "net_ctrl.h"
@@ -246,6 +247,7 @@ bool WebCtrl::loadAppCfg(AppCfg& out) {
   out.legalMode          = prefs.getBool("legalMode", true);
   out.waterMonitor       = prefs.getBool("waterMon", true);
   out.waterSeen          = prefs.getBool("waterSeen", false);
+  out.ledTrimPct         = (int8_t)constrain((int)prefs.getChar("ledTrim", 0), lumina::led::TRIM_MIN_PCT, lumina::led::TRIM_MAX_PCT);
   prefs.end();
   app_ = out;
   if (ctrl_) { ctrl_->setGlobalFanCirc(out.fanCirc); ctrl_->setCabinetHeight(out.cabinetHeight); ctrl_->setFan3LcFilter(out.lcFilterAddon); }
@@ -266,11 +268,23 @@ bool WebCtrl::saveAppCfg(const AppCfg& c) {
   prefs.putUChar("cannabisTyp", c.cannabisType);
   prefs.putBool("legalMode", c.legalMode);
   prefs.putBool("waterMon", c.waterMonitor);
+  prefs.putChar("ledTrim", c.ledTrimPct);
   prefs.putBool("waterSeen", c.waterSeen);
   prefs.end();
   app_ = c;
   if (ctrl_) { ctrl_->setGlobalFanCirc(c.fanCirc); ctrl_->setCabinetHeight(c.cabinetHeight); ctrl_->setFan3LcFilter(c.lcFilterAddon); }
   Serial.printf("[WEB] App config saved (Name: %s, FanCirc: %.1f%%, Cabinet: %dcm, LCFilter: %d)\n", c.name.c_str(), c.fanCirc, c.cabinetHeight, c.lcFilterAddon);
+  return true;
+}
+bool WebCtrl::setLedTrim_(int pct) {
+  if (pct < lumina::led::TRIM_MIN_PCT || pct > lumina::led::TRIM_MAX_PCT) return false;
+  if (app_.ledTrimPct != pct) {
+    AppCfg c = app_;
+    c.ledTrimPct = (int8_t)pct;
+    saveAppCfg(c);
+    Serial.printf("[WEB] LED-Anpassung: %+d %% vom Tagessoll\n", pct);
+  }
+  if (grow_.started) syncControllerStage_(); // sofort wirksam, nicht erst beim nächsten Minutentakt
   return true;
 }
 bool WebCtrl::loadGrow(GrowState& out) {
@@ -283,6 +297,7 @@ bool WebCtrl::loadGrow(GrowState& out) {
   out.flower_epoch = prefs.getUInt("flower_ep", 0);
   out.flower_trigger = prefs.getUChar("flower_tr", 0);
   out.flower_pending_epoch = prefs.getUInt("flower_pe", 0);
+  out.flower_led_pct = prefs.getFloat("flower_led", -1.0f);
   prefs.end();
   grow_ = out; return true;
 }
@@ -296,6 +311,7 @@ bool WebCtrl::saveGrow(const GrowState& g) {
   prefs.putUInt("flower_ep", g.flower_epoch);
   prefs.putUChar("flower_tr", g.flower_trigger);
   prefs.putUInt("flower_pe", g.flower_pending_epoch);
+  prefs.putFloat("flower_led", g.flower_led_pct);
   prefs.end();
   grow_ = g; return true;
 }
@@ -427,6 +443,7 @@ void WebCtrl::syncControllerStage_() {
     if (!stageFound) stage = vpd_calc::GrowthStage::Flowering;
     
     initialApproachCheckPending_ = false; // Kein Höhen-Check im Profi-Modus
+    ledPlanPct_ = NAN; ledTargetPct_ = NAN; // LED kommt aus den Profi-Phasen, ohne Anpassung
     ctrl_->setStage(stage);
     ctrl_->setCurrentGrowDay((uint16_t)day);
     ctrl_->setGrowMessages("Profi-Modus aktiv - Manuelle Regelung");
@@ -471,6 +488,7 @@ void WebCtrl::syncControllerStage_() {
               grow_.flower_epoch  = (uint32_t)now;
               grow_.flower_trigger = 1;
               grow_.flower_pending_epoch = 0;
+              grow_.flower_led_pct = grow_proc_.getLedPercent((int)currentDay); // LED-Soll vor dem Wechsel halten
               // start_epoch sofort anpassen: currentDay springt direkt auf Flowering-dayStart
               const grow_process::GrowStep* flowerStep = grow_proc_.getStepByPhase("Flowering");
               if (flowerStep) {
@@ -506,6 +524,7 @@ void WebCtrl::syncControllerStage_() {
               // Auslöse-Timestamp speichern; start_epoch wird ERST bei Mitternacht angepasst
               grow_.flower_epoch  = (uint32_t)now; // Auslöse-Zeitpunkt für Anzeige
               grow_.flower_trigger = 1;
+              grow_.flower_led_pct = grow_proc_.getLedPercent((int)currentDay); // LED-Soll vor dem Wechsel halten
               // Nächste lokale Mitternacht (berücksichtigt Zeitzone/Sommer-/Winterzeit)
               struct tm tmMidnight;
               localtime_r(&now, &tmMidnight);
@@ -546,6 +565,20 @@ void WebCtrl::syncControllerStage_() {
       fExhMax = grow_proc_.getFanExhaustMax((int)currentDay);
       fCirc   = grow_proc_.getFanCirc((int)currentDay);
 
+      // --- Höhengesteuerte Blüte: kein Sprung auf ledStart ---
+      // Die LED startet mit dem Tagessoll vom Auslösetag und steigt bis zum Phasenende auf ledEnd.
+      // Lag das Soll schon über ledStart, gilt der normale Verlauf (nie mehr Licht als geplant).
+      if (stage == vpd_calc::GrowthStage::Flowering && grow_.flower_trigger == 1
+          && grow_.flower_led_pct >= 0.0f && activeStep->phase == "Flowering"
+          && grow_.flower_led_pct < activeStep->ledStart) {
+        led = grow_proc_.interpolate(grow_.flower_led_pct, activeStep->ledEnd,
+                                     activeStep->dayStart, activeStep->dayEnd, (int)currentDay);
+      }
+
+      // --- LED-Anpassung: Anteil vom Tagessoll ---
+      ledPlanPct_ = led;
+      if (app_.ledTrimPct != 0) led = constrain(led * (1.0f + (float)app_.ledTrimPct / 100.0f), 0.0f, 100.0f);
+
       // --- Legal-Mode LED-Cap ---
       if (app_.legalMode && app_.plantType == 1 && grow_.flower_epoch > 0) {
         uint32_t daysSinceFlower = (uint32_t)((now - grow_.flower_epoch) / 86400UL);
@@ -555,6 +588,8 @@ void WebCtrl::syncControllerStage_() {
           }
         }
       }
+
+      ledTargetPct_ = led;
 
       // VPD-Zielband inkl. optionaler Rampe ab Phasenbeginn (vpdMinStart/vpdMaxStart/vpdRampDays)
       const float vpdMin = grow_proc_.getVpdMin((int)currentDay);
@@ -644,6 +679,15 @@ void WebCtrl::setMqtt(MqttCtrl* mqtt) {
             if (topic.endsWith("/update/cmd") && payload == "install") {
                 Serial.println("[MQTT] Remote update requested via HA");
                 this->startRemoteUpdateJob_();
+            } else if (topic.endsWith("/led_trim/set")) {
+                // Läuft in der Hauptschleife (MqttCtrl::loop), daher hier speichern und anwenden
+                String p = payload; p.trim();
+                char* end = nullptr;
+                const float v = strtof(p.c_str(), &end);
+                if (p.length() == 0 || end == p.c_str() || isnan(v) || !this->setLedTrim_((int)lroundf(v))) {
+                    Serial.printf("[MQTT] LED-Anpassung ungültig: '%s'\n", payload.c_str());
+                }
+                if (mqtt_) mqtt_->publishState(makeStatusJson_()); // HA zeigt sonst bis zum nächsten Takt den alten Wert
             }
         });
     }
@@ -1024,7 +1068,7 @@ void WebCtrl::begin(plant_ctrl::PlantCtrl* ctrl, RTC_Ctrl* rtc, NetCtrl* net) {
     }
   }
 
-  if (grow_.started) loadPlantTrendToday_();
+  if (grow_.started) { loadPlantTrendToday_(); loadGrowth_(); }
 
   setupRoutes_();
   http_.begin();
@@ -1164,10 +1208,11 @@ void WebCtrl::loop() {
     lastLogMs_ = now;
     logGrowData_();
     savePlantTrendToday_();
+    saveGrowth_();
   }
 
   if (rebootAt_ && (int32_t)(now - rebootAt_) >= 0) {
-    if (grow_.started) savePlantTrendToday_();
+    if (grow_.started) { savePlantTrendToday_(); saveGrowth_(); }
     delay(100);
     ESP.restart();
   }
@@ -1853,6 +1898,11 @@ void WebCtrl::setupRoutes_() {
              if (!doc["water_monitor"].isNull()) { c.waterMonitor = doc["water_monitor"].as<bool>(); changed = true; }
              if (!doc["telemetry"].isNull()) saveTelemetry_(doc["telemetry"].as<bool>());
              if (!doc["legalMode"].isNull()) { c.legalMode = doc["legalMode"].as<bool>(); changed = true; }
+             int ledTrim = INT_MIN;
+             if (!doc["led_trim_pct"].isNull()) {
+               ledTrim = doc["led_trim_pct"].as<int>();
+               if (ledTrim < lumina::led::TRIM_MIN_PCT || ledTrim > lumina::led::TRIM_MAX_PCT) { req->send(400, "application/json", "{\"error\":\"led trim out of range\"}"); return; }
+             }
              if (!doc["name"].isNull()) { 
                  // Name dient als mDNS-Hostname: nur a-z, 0-9 und '-' (max. 15, nicht am Rand)
                  String nm = String((const char*)doc["name"]); nm.trim();
@@ -1873,6 +1923,7 @@ void WebCtrl::setupRoutes_() {
                app_ = c;
                saveAppCfg(app_);
              }
+             if (ledTrim != INT_MIN) setLedTrim_(ledTrim);
              bool requestedReboot = doc["reboot"] | false;
              req->send(200, "application/json", "{\"ok\":true}");
              if (ws_.count() > 0) ws_.textAll(makeStatusJson_());
@@ -2007,7 +2058,7 @@ void WebCtrl::setupRoutes_() {
                }
 
                // Neuer Grow: Höhenverlauf des vorigen verwerfen, sonst mischen sich beide Pflanzen
-               if (!grow_.started) resetPlantTrend_();
+               if (!grow_.started) { resetPlantTrend_(); grow_.flower_led_pct = -1.0f; }
 
                grow_.started = true; 
                if (!doc["start_epoch"].isNull()) grow_.start_epoch = doc["start_epoch"].as<uint32_t>();
@@ -2031,6 +2082,8 @@ void WebCtrl::setupRoutes_() {
                grow_.started = false; grow_.start_epoch = 0;
                grow_.flower_epoch = 0; grow_.flower_trigger = 0;
                grow_.flower_pending_epoch = 0;
+               grow_.flower_led_pct = -1.0f;
+               ledPlanPct_ = NAN; ledTargetPct_ = NAN;
                heightTriggerCount_ = 0;
                initialApproachCheckPending_ = false;
                saveGrow(grow_);
@@ -2056,6 +2109,7 @@ void WebCtrl::setupRoutes_() {
                    } else {
                      grow_.flower_epoch = 0;
                      grow_.flower_trigger = 0;
+                     grow_.flower_led_pct = -1.0f;
                    }
                  }
                  saveGrow(grow_);
@@ -2810,13 +2864,15 @@ String WebCtrl::makeStatusJson_() {
         } else {
           logEvent_("Tuer_zu");
         }
+        growthCutCheck_ = true; // die erste frische Messung entscheidet über einen Rückschnitt
       }
     }
     plantDoorWasOpen_ = doorNowOpen;
 
     // EMA nur bei neuer ToF-Hintergrundmessung aktualisieren (nicht jede 100ms JSON-Abfrage)
     uint32_t curVer = ctrl_ ? ctrl_->lastTofVersion() : 0;
-    if (rawPh > 0 && curVer != plantEmaVersion_) {
+    const bool freshPh = rawPh > 0 && curVer != plantEmaVersion_;
+    if (freshPh) {
       plantEmaVersion_ = curVer;
       if (plantEma_ < 0.0f) {
         plantEma_ = (float)rawPh;                            // Erstinitialisierung
@@ -2844,6 +2900,8 @@ String WebCtrl::makeStatusJson_() {
       plantTrendLastDay_ = curDay;
     }
 
+    if (grow_.started) updateGrowth_(rawPh, freshPh, doorNowOpen);
+
     // JSON publishen
     int smoothed = (plantEma_ > 0) ? (int)roundf(plantEma_) : -1;
     if (smoothed > 0) doc["plant_height_mm"]     = smoothed;
@@ -2851,6 +2909,8 @@ String WebCtrl::makeStatusJson_() {
     doc["plant_height_ok"] = plantHeightOk_; // false = plant_height_mm ist der letzte verlässliche Wert
     if (anyPh > 0)    doc["plant_height_raw_mm"] = anyPh;
     else              doc["plant_height_raw_mm"] = nullptr;
+    if (grow_.started && growthMm_ > 0) doc["plant_growth_mm"] = (int)lroundf(growthMm_);
+    else                                doc["plant_growth_mm"] = nullptr;
   }
 
   // Grow block
@@ -2901,6 +2961,13 @@ String WebCtrl::makeStatusJson_() {
   g["flower_epoch"] = grow_.flower_epoch;
   g["flower_trigger"] = grow_.flower_trigger;
   g["flower_pending_epoch"] = grow_.flower_pending_epoch;
+  // LED-Tagessoll laut Ablauf und nach Anpassung/Legal-Grenze (nur Standard-Ablauf im laufenden Grow)
+  if (grow_.started && !grow_.profi_mode && !isnan(ledPlanPct_)) {
+    g["led_plan_pct"]   = roundf(ledPlanPct_ * 10.0f) / 10.0f;
+    g["led_target_pct"] = roundf(ledTargetPct_ * 10.0f) / 10.0f;
+  } else {
+    g["led_plan_pct"] = nullptr; g["led_target_pct"] = nullptr;
+  }
   if (grow_.flower_epoch > 0) {
     time_t nowFl = time(nullptr);
     uint32_t daysSinceFlower = (nowFl >= (time_t)grow_.flower_epoch) ? (uint32_t)((nowFl - grow_.flower_epoch) / 86400UL) : 0;
@@ -2914,6 +2981,7 @@ String WebCtrl::makeStatusJson_() {
   doc["plant_type"] = app_.plantType;
   doc["cannabis_type"] = app_.cannabisType;
   doc["legal_mode"] = app_.legalMode;
+  doc["led_trim_pct"] = app_.ledTrimPct;
 
   // Drying block
   {
@@ -4013,13 +4081,88 @@ void WebCtrl::loadPlantTrendToday_() {
 void WebCtrl::resetPlantTrend_() {
   if (LittleFS.exists("/plant_trend.json")) LittleFS.remove("/plant_trend.json");
   Preferences p;
-  if (p.begin(NVS_TREND, false)) { p.remove("today"); p.end(); }
+  if (p.begin(NVS_TREND, false)) { p.remove("today"); p.remove("growth"); p.end(); }
   plantEma_          = -1.0f;
   plantEmaVersion_   = 0;
+  growthMm_          = -1.0f;
+  growthSavedMm_     = -1;
+  growthBelow_       = false;
+  growthCutCheck_    = false;
   plantTrendAccum_   = 0;
   plantTrendCount_   = 0;
   plantTrendLastDay_ = 0;
   Serial.println(F("[TREND] Höhenverlauf gelöscht und EMA zurückgesetzt"));
+}
+
+// Wuchshöhe: folgt der geglätteten Höhe nur in der Lichtphase und hält nachts. Sie sinkt nur, wenn
+// die erste Messung nach dem Schließen der Tür deutlich niedriger ist (Rückschnitt, Topping) oder
+// die Höhe in der Lichtphase 2 h lang deutlich darunter liegt (z. B. heruntergebunden).
+void WebCtrl::updateGrowth_(int rawPh, bool fresh, bool doorOpen) {
+  namespace P = lumina::plant;
+  const uint32_t now = millis();
+  // Bei offener Tür brennt das Arbeitslicht, Licht an/aus daher nur bei geschlossener Tür bewerten
+  if (!doorOpen && ctrl_) {
+    const bool lit = ctrl_->currentLedPercentEffective() > 1.0f;
+    if (lit != growthLight_) { growthLight_ = lit; growthLightSince_ = now; growthBelow_ = false; }
+  }
+  if (!fresh || rawPh <= 0 || doorOpen) return;
+
+  if (growthMm_ <= 0.0f) { setGrowth_((float)rawPh, "Startwert"); return; }
+
+  if (growthCutCheck_) {
+    growthCutCheck_ = false;
+    const int cut = growthLight_ ? P::GROWTH_CUT_DAY_MM : P::GROWTH_CUT_NIGHT_MM;
+    if (rawPh <= (int)lroundf(growthMm_) - cut) {
+      setGrowth_((float)rawPh, "Rueckschnitt");
+      logEvent_("Wuchshoehe_Rueckschnitt");
+      return;
+    }
+  }
+
+  if (!growthLight_ || now - growthLightSince_ < P::GROWTH_SETTLE_MS) return;
+  const float h = plantEma_;
+  if (h <= 0.0f) return;
+  if (h > growthMm_) { growthMm_ = h; growthBelow_ = false; return; }
+  if (h <= growthMm_ - (float)P::GROWTH_DROP_MM) {
+    if (!growthBelow_) { growthBelow_ = true; growthBelowSince_ = now; }
+    else if (now - growthBelowSince_ >= P::GROWTH_DROP_MS) {
+      setGrowth_(h, "dauerhaft niedriger");
+      logEvent_("Wuchshoehe_gesenkt");
+    }
+  } else {
+    growthBelow_ = false;
+  }
+}
+
+void WebCtrl::setGrowth_(float mm, const char* why) {
+  Serial.printf("[HEIGHT] Wuchshoehe %s: %.0f -> %.0f mm\n", why, growthMm_, mm);
+  growthMm_    = mm;
+  growthBelow_ = false;
+}
+
+// Nur aus der Hauptschleife aufrufen (NVS); schreibt nur, wenn sich der Wert um 1 mm geändert hat
+void WebCtrl::saveGrowth_() {
+  if (growthMm_ <= 0.0f) return;
+  const int mm = (int)lroundf(growthMm_);
+  if (mm == growthSavedMm_) return;
+  Preferences p;
+  if (!p.begin(NVS_TREND, false)) return;
+  p.putFloat("growth", growthMm_);
+  p.end();
+  growthSavedMm_ = mm;
+}
+
+void WebCtrl::loadGrowth_() {
+  Preferences p;
+  if (!p.begin(NVS_TREND, true)) return;
+  const float v = p.getFloat("growth", -1.0f);
+  p.end();
+  if (v <= 0.0f) return;
+  growthMm_      = v;
+  growthSavedMm_ = (int)lroundf(v);
+  // Näher am aktuellen Stand als der Tagesmittelwert von gestern: kein Sprung nach einem Neustart
+  plantEma_ = v;
+  Serial.printf("[HEIGHT] Wuchshoehe geladen: %.0f mm\n", v);
 }
 
 // ── WASSERSTAND / TELEMETRIE ─────────────────────────────────────────────────

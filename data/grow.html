@@ -109,6 +109,13 @@
         <div class="sect"><div class="range-h"><div class="sect-t mb0">Standard-Ablauf</div><button type="button" class="qh" data-help="ablauf" aria-label="Hilfe">?</button></div>
           <div class="tbl-wrap mt"><table class="tbl" id="ablTbl"><tbody><tr><td class="muted">Lade…</td></tr></tbody></table></div>
         </div>
+        <div class="sect" id="trimSect"><div class="range-h"><div class="sect-t mb0">LED-Anpassung</div><button type="button" class="qh" data-help="trim" aria-label="Hilfe zur LED-Anpassung">?</button></div>
+          <div class="row mt">
+            <div class="field"><label for="ledTrim">Anteil vom Tagessoll</label><div class="ig num"><input type="number" id="ledTrim" min="-30" max="10" step="1" required data-unit="%"></div></div>
+            <div class="field"><label>LED heute</label><div class="live-v" style="font-size:22px" id="trimNow">–</div><div class="hint" id="trimNowH"></div></div>
+          </div>
+          <div class="hint">Dimmt die LED an jedem Tag im gleichen Verhältnis zum Ablauf: −10 % machen aus 50 % Tagessoll 45 % und aus 90 % dann 81 %. 0 % lässt den Ablauf unverändert. Wirkt sofort und lässt sich auch in Home Assistant einstellen.</div>
+        </div>
       </div>
 
       <div class="sect"><div class="sect-t">Umluft-Lüfter (LED)</div>
@@ -202,6 +209,7 @@
   const HELP = {
     type: ['Indica oder Sativa?', '<p>Der Typ bestimmt, bei welcher Pflanzenhöhe die Box automatisch in die Blüte wechselt: <b>Indica ca. 13 cm</b>, <b>Sativa ca. 10 cm</b> (Sativas strecken sich in der Blüte stärker).</p><p>Hybride: nach der dominanten Seite wählen. Im Profi-Modus wird die Blüte stattdessen über deine Phasentage gesteuert.</p>'],
     ablauf: ['Standard-Ablauf', '<p>Ohne Profi-Modus folgt die Box diesem erprobten Ablauf: LED-Leistung und Abstand werden <b>Tag für Tag</b> zwischen Start- und Endwert übergeblendet. Wo eine VPD-Rampe angegeben ist, wird auch das VPD-Ziel ab Phasenbeginn schrittweise angepasst.</p><p>Du legst nur fest, <b>wann das Licht angeht</b> – die Lichtdauer kommt aus dem Ablauf. Für eigene Werte den Profi-Modus aktivieren (nur ohne laufenden Grow).</p>'],
+    trim: ['LED-Anpassung', '<p>Der Standard-Ablauf legt für jeden Tag eine LED-Leistung fest (Tagessoll). Die Anpassung ändert dieses Soll <b>im gleichen Verhältnis</b>, also als Anteil und nicht in festen Prozentpunkten: Bei −10 % werden aus 15 % im Keimling 13,5 % und aus 92 % am Ende der Blüte 82,8 %. So bleiben die kleinen Werte am Anfang nicht überproportional dunkel.</p><p>Erlaubt sind −30 % bis +10 %. Die Grenze von 70 % im Legal-Mode gilt weiterhin. Im Profi-Modus trägst du die LED-Werte direkt ein, dort wirkt die Anpassung nicht.</p><p>Startet die Blüte über die Pflanzenhöhe, springt die LED nicht auf den Startwert der Blüte, sondern steigt vom Wert des Auslösetags bis zum Ende der Blüte gleichmäßig an.</p>'],
     ramp: ['VPD sanft anpassen', '<p>Ohne Rampe springt das VPD-Ziel beim Phasenwechsel von einem Tag auf den anderen. Mit Rampe beginnt die Phase im <b>Start-Band</b> und erreicht nach der eingestellten Dauer das Zielband <b>VPD Min/Max</b>.</p><p>Als Start eignet sich das Band der vorherigen Phase – es wird beim ersten Einschalten vorgeschlagen. Im Standard-Ablauf nutzt die Blüte 14 Tage.</p>'],
   };
   const KEYS = ['dayStart', 'dayEnd', 'lightHours', 'sunriseMin', 'sunsetMin', 'ledStart', 'ledEnd', 'distStart', 'distEnd', 'vpdMin', 'vpdMax', 'vpdMinStart', 'vpdMaxStart', 'vpdRampDays','fanExhaustMin', 'fanExhaustMax'];
@@ -254,8 +262,8 @@
     };
 
     /* ══ Licht & Phasen ═════════════════════════════════════ */
-    let PH = null, sel = 0, profi = false, fan = 50, snapPh = '', abl = [];
-    const phModel = () => JSON.stringify([PH, profi, fan]);
+    let PH = null, sel = 0, profi = false, fan = 50, trim = 0, trimSaved = 0, snapPh = '', abl = [];
+    const phModel = () => JSON.stringify([PH, profi, fan, trim]);
     const phDirty = () => PH != null && phModel() !== snapPh;
     L.dirtyFns.push(phDirty);
     function phUpd() { const d = phDirty(); $('light').classList.toggle('dirty', d); $('bPhSave').disabled = !d; }
@@ -270,9 +278,10 @@
         const s = S || {};
         profi = !!(s.grow && s.grow.profi_mode);
         fan = L.has(s.global_fan_circ) ? +s.global_fan_circ : 50;
+        trim = trimSaved = L.has(s.led_trim_pct) ? +s.led_trim_pct : 0;
         if (!keepSel) sel = s.grow && s.grow.started ? stageOf(s.grow.phase) : 0;
         snapPh = phModel();
-        renderPhase(); fanUi(); phUpd();
+        renderPhase(); fanUi(); trimUi(); phUpd();
       } catch (e) { L.set('phSub', 'Phasen konnten nicht geladen werden: ' + e.message); }
     }
     function totalDays() { return PH ? PH[2].settings.dayEnd : 0; }
@@ -398,15 +407,31 @@
       $('fcS').checked = fan > 0;
       L.set('fcHint', lc ? 'Gilt in allen Phasen. 0 % = aus. Kühlt die LED und bewegt die Luft an den Blättern.' : 'Ohne LC-Filter-Addon läuft der Umluft-Lüfter nur An/Aus. Addon nachgerüstet? → Einstellungen › Hardware.');
     }
+    /* LED-Anpassung: Anteil vom Tagessoll, Vorschau mit dem eingegebenen Wert */
+    function trimUi() {
+      const el = $('ledTrim');
+      if (document.activeElement !== el) el.value = trim;
+      const g = (S && S.grow) || {};
+      if (!g.started || !L.has(g.led_plan_pct)) { L.set('trimNow', '–'); L.set('trimNowH', g.started ? 'Tagessoll wird ermittelt…' : 'Kein Grow aktiv'); return; }
+      let v = Math.min(100, Math.max(0, g.led_plan_pct * (1 + trim / 100)));
+      const cap = !!g.legal_led_cap_active && v > 70;
+      if (cap) v = 70;
+      L.set('trimNow', n(v, 1, '%'));
+      L.set('trimNowH', 'Tagessoll laut Ablauf ' + n(g.led_plan_pct, 1, '%') + (cap ? ' · begrenzt durch Legal-Mode' : ''));
+    }
+    $('ledTrim').addEventListener('input', () => { const v = parseFloat($('ledTrim').value); if (!isNaN(v) && v >= -30 && v <= 10) { trim = Math.round(v); trimUi(); phUpd(); } });
+    $('ledTrim').addEventListener('change', () => { trimUi(); });
     $('fcR').addEventListener('input', () => { fan = +$('fcR').value; L.set('fcRo', fan > 0 ? n(fan, 0, '%') : 'Aus'); phUpd(); });
     $('fcS').addEventListener('change', () => { fan = $('fcS').checked ? 100 : 0; phUpd(); });
     $('bPhSave').onclick = () => {
       if (!PH) return;
       if (!$('phOn').value) { L.checkField($('phOn')); L.toast('Bitte eine Einschaltzeit für das Licht angeben.', 'warn'); return; }
       if (profi && (!L.validate($('profiBlock')) || !validatePhases(true))) return;
+      if (!profi && !L.validate($('trimSect'))) return;
       PH.forEach((p) => { p.schedule.on = p.schedule.on || '06:00'; p.schedule.off = addH(p.schedule.on, p.settings.lightHours || 18); });
       L.run($('bPhSave'), async () => {
         await L.post('/api/settings/phases', { phases: PH, profi_mode: profi, fan_circ: fan });
+        if (trim !== trimSaved) { await L.post('/api/app', { led_trim_pct: trim }); trimSaved = trim; }
         snapPh = phModel(); phUpd(); L.refresh();
       }, 'Licht & Phasen gespeichert.');
     };
@@ -503,13 +528,14 @@
       if (first) { first = false; loadPhases(); }
       else if (PH && !phDirty()) {
         const np = !!(s.grow && s.grow.profi_mode), nf = L.has(s.global_fan_circ) ? +s.global_fan_circ : fan;
-        if (np !== profi || nf !== fan) { profi = np; fan = nf; snapPh = phModel(); renderPhase(); }
+        const nt = L.has(s.led_trim_pct) ? +s.led_trim_pct : trim; // z. B. aus Home Assistant geändert
+        if (np !== profi || nf !== fan || nt !== trim) { profi = np; fan = nf; trim = trimSaved = nt; snapPh = phModel(); renderPhase(); }
       }
       // aktive Phase in den Tabs markieren
       const act = started ? stageOf(s.grow.phase) : -1;
       $$('#phTabs .chip').forEach((c, i) => { const t = PHN[i] + (i === act ? ' •' : ''); if (c.dataset.t !== t) { c.dataset.t = t; c.textContent = t; } });
       if (PH) validatePhases(false);
-      fanUi(); silUi(); dryUi(); renderAbl();
+      fanUi(); trimUi(); silUi(); dryUi(); renderAbl();
       L.show('sActive', !!(s.silent && s.silent.active));
     });
   };

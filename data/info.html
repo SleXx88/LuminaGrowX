@@ -50,6 +50,7 @@
         <dt>ToF-Messwert</dt><dd id="sTof">–</dd>
         <dt>LED-Abstand zur Pflanze</dt><dd id="sDist">–</dd>
         <dt>Pflanzenhöhe (gefiltert / roh)</dt><dd id="sPlant">–</dd>
+        <dt>Wuchshöhe (ohne Tagesschwankung)</dt><dd id="sGrowth">–</dd>
         <dt>ToF-Offset / Korrektur bei 50 · 250 mm</dt><dd id="sTofCal">–</dd>
         <dt>Motor-Position</dt><dd id="sPos">–</dd>
         <dt>Max. Fahrweg</dt><dd id="sMax">–</dd>
@@ -136,6 +137,7 @@
       L.set('sTof', L.has(s.tof_mm) ? s.tof_mm + ' mm' : 'kein Wert');
       L.set('sDist', L.has(s.led_dist_mm) ? s.led_dist_mm + ' mm' : '–');
       L.set('sPlant', (L.has(s.plant_height_mm) ? s.plant_height_mm + ' mm' : '–') + ' / ' + (L.has(s.plant_height_raw_mm) ? s.plant_height_raw_mm + ' mm' : '–'));
+      L.set('sGrowth', L.has(s.plant_growth_mm) ? s.plant_growth_mm + ' mm' : '–');
       L.set('sTofCal', (L.has(s.tof_offset) ? s.tof_offset + ' mm' : '–') + ' / ' + (L.has(s.tof_corr_near) ? s.tof_corr_near + ' · ' + s.tof_corr_far + ' mm' : '–') + (L.has(s.tof_led_offset) ? ' · LED +' + s.tof_led_offset + ' mm' : ''));
       L.set('sPos', L.has(st.pos_mm) ? n(st.pos_mm, 1, 'mm') : '–');
       L.set('sMax', L.has(st.max_travel_mm) ? n(st.max_travel_mm, 1, 'mm') : '–');
