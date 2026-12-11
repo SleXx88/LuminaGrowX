@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 680" width="1000" height="680" role="img" aria-label="Standard-Ablauf: LED-Leistung, Abstand und VPD-Zielband über 90 Tage">
+<rect width="1000" height="680" rx="20" fill="#ffffff"/>
+<rect x="86.0" y="26" width="54.8" height="620" fill="#f4f8f5"/>
+<text x="113.4" y="52" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="13" font-weight="700" fill="#13201a" text-anchor="middle">Keimling</text>
+<text x="113.4" y="70" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="11" fill="#55685f" text-anchor="middle">1–6 · 18 h</text>
+<rect x="140.8" y="26" width="169.2" height="620" fill="#ffffff"/>
+<text x="225.4" y="52" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="700" fill="#13201a" text-anchor="middle">Wachstum</text>
+<text x="225.4" y="70" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f" text-anchor="middle">Tag 7–23 · 18 h Licht</text>
+<rect x="310.0" y="26" width="662.0" height="620" fill="#f4f8f5"/>
+<text x="641.0" y="52" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="700" fill="#13201a" text-anchor="middle">Blüte</text>
+<text x="641.0" y="70" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f" text-anchor="middle">Tag 24–90 · 12 h Licht</text>
+<text x="86" y="112" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="13.5" font-weight="600" fill="#13201a">LED-Leistung <tspan fill="#55685f" font-weight="400">(%)</tspan></text>
+<path d="M86 270.0H972" stroke="#e3eae5"/>
+<text x="76" y="274.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="end">0</text>
+<path d="M86 235.0H972" stroke="#e3eae5"/>
+<text x="76" y="239.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="end">25</text>
+<path d="M86 200.0H972" stroke="#e3eae5"/>
+<text x="76" y="204.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="end">50</text>
+<path d="M86 165.0H972" stroke="#e3eae5"/>
+<text x="76" y="169.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="end">75</text>
+<path d="M86 130.0H972" stroke="#e3eae5"/>
+<text x="76" y="134.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="end">100</text>
+<path d="M86.0 249.0L135.8 249.0" stroke="#1e9a52" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="135.8" cy="249.0" r="4" fill="#1e9a52" stroke="#ffffff" stroke-width="2"/>
+<text x="129.8" y="239.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#13201a" text-anchor="end">15 %</text>
+<path d="M145.7 239.2L305.0 197.2" stroke="#1e9a52" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="305.0" cy="197.2" r="4" fill="#1e9a52" stroke="#ffffff" stroke-width="2"/>
+<text x="299.0" y="187.2" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#13201a" text-anchor="end">52 %</text>
+<path d="M315.0 197.2L972.0 141.2" stroke="#1e9a52" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="972.0" cy="141.2" r="4" fill="#1e9a52" stroke="#ffffff" stroke-width="2"/>
+<text x="966.0" y="131.2" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#13201a" text-anchor="end">92 %</text>
+<text x="86" y="302" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="13.5" font-weight="600" fill="#13201a">Abstand LED zur Pflanze <tspan fill="#55685f" font-weight="400">(mm)</tspan></text>
+<path d="M86 440.0H972" stroke="#e3eae5"/>
+<text x="76" y="444.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="end">0</text>
+<path d="M86 400.0H972" stroke="#e3eae5"/>
+<text x="76" y="404.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="end">50</text>
+<path d="M86 360.0H972" stroke="#e3eae5"/>
+<text x="76" y="364.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="end">100</text>
+<path d="M86 320.0H972" stroke="#e3eae5"/>
+<text x="76" y="324.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="end">150</text>
+<path d="M86.0 400.0L135.8 400.0" stroke="#1e9a52" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="135.8" cy="400.0" r="4" fill="#1e9a52" stroke="#ffffff" stroke-width="2"/>
+<text x="129.8" y="390.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#13201a" text-anchor="end">50 mm</text>
+<path d="M145.7 376.0L305.0 360.0" stroke="#1e9a52" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="305.0" cy="360.0" r="4" fill="#1e9a52" stroke="#ffffff" stroke-width="2"/>
+<text x="299.0" y="350.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#13201a" text-anchor="end">100 mm</text>
+<path d="M315.0 360.0L972.0 344.0" stroke="#1e9a52" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="972.0" cy="344.0" r="4" fill="#1e9a52" stroke="#ffffff" stroke-width="2"/>
+<text x="966.0" y="334.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#13201a" text-anchor="end">120 mm</text>
+<text x="86" y="472" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="13.5" font-weight="600" fill="#13201a">VPD-Zielband <tspan fill="#55685f" font-weight="400">(kPa)</tspan></text>
+<path d="M86 610.0H972" stroke="#e3eae5"/>
+<text x="76" y="614.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="end">0,4</text>
+<path d="M86 570.0H972" stroke="#e3eae5"/>
+<text x="76" y="574.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="end">0,8</text>
+<path d="M86 530.0H972" stroke="#e3eae5"/>
+<text x="76" y="534.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="end">1,2</text>
+<path d="M86 490.0H972" stroke="#e3eae5"/>
+<text x="76" y="494.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="end">1,6</text>
+<polygon points="86.0,580.0 96.0,580.0 105.9,580.0 115.9,580.0 125.8,580.0 135.8,580.0 135.8,610.0 125.8,610.0 115.9,610.0 105.9,610.0 96.0,610.0 86.0,610.0" fill="#1e9a52" fill-opacity=".18" stroke="none"/>
+<polyline points="86.0,580.0 96.0,580.0 105.9,580.0 115.9,580.0 125.8,580.0 135.8,580.0" fill="none" stroke="#1e9a52" stroke-width="2"/>
+<polyline points="86.0,610.0 96.0,610.0 105.9,610.0 115.9,610.0 125.8,610.0 135.8,610.0" fill="none" stroke="#1e9a52" stroke-width="2"/>
+<polygon points="145.7,550.0 155.7,550.0 165.6,550.0 175.6,550.0 185.6,550.0 195.5,550.0 205.5,550.0 215.4,550.0 225.4,550.0 235.3,550.0 245.3,550.0 255.2,550.0 265.2,550.0 275.1,550.0 285.1,550.0 295.1,550.0 305.0,550.0 305.0,570.0 295.1,570.0 285.1,570.0 275.1,570.0 265.2,570.0 255.2,570.0 245.3,570.0 235.3,570.0 225.4,570.0 215.4,570.0 205.5,570.0 195.5,570.0 185.6,570.0 175.6,570.0 165.6,570.0 155.7,570.0 145.7,570.0" fill="#1e9a52" fill-opacity=".18" stroke="none"/>
+<polyline points="145.7,550.0 155.7,550.0 165.6,550.0 175.6,550.0 185.6,550.0 195.5,550.0 205.5,550.0 215.4,550.0 225.4,550.0 235.3,550.0 245.3,550.0 255.2,550.0 265.2,550.0 275.1,550.0 285.1,550.0 295.1,550.0 305.0,550.0" fill="none" stroke="#1e9a52" stroke-width="2"/>
+<polyline points="145.7,570.0 155.7,570.0 165.6,570.0 175.6,570.0 185.6,570.0 195.5,570.0 205.5,570.0 215.4,570.0 225.4,570.0 235.3,570.0 245.3,570.0 255.2,570.0 265.2,570.0 275.1,570.0 285.1,570.0 295.1,570.0 305.0,570.0" fill="none" stroke="#1e9a52" stroke-width="2"/>
+<polygon points="315.0,530.0 324.9,528.9 334.9,527.9 344.8,526.8 354.8,525.7 364.7,524.6 374.7,523.6 384.7,522.5 394.6,521.4 404.6,520.4 414.5,519.3 424.5,518.2 434.4,517.1 444.4,516.1 454.3,515.0 464.3,515.0 474.2,515.0 484.2,515.0 494.2,515.0 504.1,515.0 514.1,515.0 524.0,515.0 534.0,515.0 543.9,515.0 553.9,515.0 563.8,515.0 573.8,515.0 583.8,515.0 593.7,515.0 603.7,515.0 613.6,515.0 623.6,515.0 633.5,515.0 643.5,515.0 653.4,515.0 663.4,515.0 673.3,515.0 683.3,515.0 693.3,515.0 703.2,515.0 713.2,515.0 723.1,515.0 733.1,515.0 743.0,515.0 753.0,515.0 762.9,515.0 772.9,515.0 782.9,515.0 792.8,515.0 802.8,515.0 812.7,515.0 822.7,515.0 832.6,515.0 842.6,515.0 852.5,515.0 862.5,515.0 872.4,515.0 882.4,515.0 892.4,515.0 902.3,515.0 912.3,515.0 922.2,515.0 932.2,515.0 942.1,515.0 952.1,515.0 962.0,515.0 972.0,515.0 972.0,550.0 962.0,550.0 952.1,550.0 942.1,550.0 932.2,550.0 922.2,550.0 912.3,550.0 902.3,550.0 892.4,550.0 882.4,550.0 872.4,550.0 862.5,550.0 852.5,550.0 842.6,550.0 832.6,550.0 822.7,550.0 812.7,550.0 802.8,550.0 792.8,550.0 782.9,550.0 772.9,550.0 762.9,550.0 753.0,550.0 743.0,550.0 733.1,550.0 723.1,550.0 713.2,550.0 703.2,550.0 693.3,550.0 683.3,550.0 673.3,550.0 663.4,550.0 653.4,550.0 643.5,550.0 633.5,550.0 623.6,550.0 613.6,550.0 603.7,550.0 593.7,550.0 583.8,550.0 573.8,550.0 563.8,550.0 553.9,550.0 543.9,550.0 534.0,550.0 524.0,550.0 514.1,550.0 504.1,550.0 494.2,550.0 484.2,550.0 474.2,550.0 464.3,550.0 454.3,550.0 444.4,550.7 434.4,551.4 424.5,552.1 414.5,552.9 404.6,553.6 394.6,554.3 384.7,555.0 374.7,555.7 364.7,556.4 354.8,557.1 344.8,557.9 334.9,558.6 324.9,559.3 315.0,560.0" fill="#1e9a52" fill-opacity=".18" stroke="none"/>
+<polyline points="315.0,530.0 324.9,528.9 334.9,527.9 344.8,526.8 354.8,525.7 364.7,524.6 374.7,523.6 384.7,522.5 394.6,521.4 404.6,520.4 414.5,519.3 424.5,518.2 434.4,517.1 444.4,516.1 454.3,515.0 464.3,515.0 474.2,515.0 484.2,515.0 494.2,515.0 504.1,515.0 514.1,515.0 524.0,515.0 534.0,515.0 543.9,515.0 553.9,515.0 563.8,515.0 573.8,515.0 583.8,515.0 593.7,515.0 603.7,515.0 613.6,515.0 623.6,515.0 633.5,515.0 643.5,515.0 653.4,515.0 663.4,515.0 673.3,515.0 683.3,515.0 693.3,515.0 703.2,515.0 713.2,515.0 723.1,515.0 733.1,515.0 743.0,515.0 753.0,515.0 762.9,515.0 772.9,515.0 782.9,515.0 792.8,515.0 802.8,515.0 812.7,515.0 822.7,515.0 832.6,515.0 842.6,515.0 852.5,515.0 862.5,515.0 872.4,515.0 882.4,515.0 892.4,515.0 902.3,515.0 912.3,515.0 922.2,515.0 932.2,515.0 942.1,515.0 952.1,515.0 962.0,515.0 972.0,515.0" fill="none" stroke="#1e9a52" stroke-width="2"/>
+<polyline points="315.0,560.0 324.9,559.3 334.9,558.6 344.8,557.9 354.8,557.1 364.7,556.4 374.7,555.7 384.7,555.0 394.6,554.3 404.6,553.6 414.5,552.9 424.5,552.1 434.4,551.4 444.4,550.7 454.3,550.0 464.3,550.0 474.2,550.0 484.2,550.0 494.2,550.0 504.1,550.0 514.1,550.0 524.0,550.0 534.0,550.0 543.9,550.0 553.9,550.0 563.8,550.0 573.8,550.0 583.8,550.0 593.7,550.0 603.7,550.0 613.6,550.0 623.6,550.0 633.5,550.0 643.5,550.0 653.4,550.0 663.4,550.0 673.3,550.0 683.3,550.0 693.3,550.0 703.2,550.0 713.2,550.0 723.1,550.0 733.1,550.0 743.0,550.0 753.0,550.0 762.9,550.0 772.9,550.0 782.9,550.0 792.8,550.0 802.8,550.0 812.7,550.0 822.7,550.0 832.6,550.0 842.6,550.0 852.5,550.0 862.5,550.0 872.4,550.0 882.4,550.0 892.4,550.0 902.3,550.0 912.3,550.0 922.2,550.0 932.2,550.0 942.1,550.0 952.1,550.0 962.0,550.0 972.0,550.0" fill="none" stroke="#1e9a52" stroke-width="2"/>
+<text x="110.9" y="572.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#13201a" text-anchor="middle">0,40–0,70</text>
+<text x="225.4" y="542.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#13201a" text-anchor="middle">0,80–1,00</text>
+<text x="643.5" y="507.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#13201a" text-anchor="middle">1,00–1,35</text>
+<text x="384.7" y="618.0" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="11.5" fill="#55685f" text-anchor="middle">Rampe 14 Tage</text>
+<text x="86.0" y="664" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="middle">1</text>
+<text x="145.7" y="664" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="middle">7</text>
+<text x="315.0" y="664" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="middle">24</text>
+<text x="374.7" y="664" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="middle">30</text>
+<text x="524.0" y="664" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="middle">45</text>
+<text x="673.3" y="664" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="middle">60</text>
+<text x="822.7" y="664" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="middle">75</text>
+<text x="972.0" y="664" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="middle">90</text>
+<text x="972" y="644" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12" fill="#55685f" text-anchor="end">Grow-Tag</text>
+</svg>

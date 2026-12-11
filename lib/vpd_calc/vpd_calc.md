@@ -1,11 +1,11 @@
-# 🌱 vpd_calc – Vapor Pressure Deficit Library
+# vpd_calc – Vapor Pressure Deficit Library
 
 Kleine Library für den ESP32, um den **Vapor Pressure Deficit (VPD)** zu berechnen und zu klassifizieren.  
 Verwendet Temperatur und Luftfeuchtigkeit vom SHT41 (oder anderen Sensoren).
 
 ---
 
-## 📌 Funktionen
+## Funktionen
 
 | Funktion                                                               | Eingabe                      | Ausgabe                        | Beschreibung                                            |
 | ---------------------------------------------------------------------- | ---------------------------- | ------------------------------ | ------------------------------------------------------- |
@@ -18,7 +18,7 @@ Verwendet Temperatur und Luftfeuchtigkeit vom SHT41 (oder anderen Sensoren).
 
 ---
 
-## 📌 Wachstumsphasen & VPD-Bereiche
+## Wachstumsphasen & VPD-Bereiche
 
 Standardmäßig sind diese Bereiche hinterlegt (kann angepasst werden):
 
@@ -30,7 +30,7 @@ Standardmäßig sind diese Bereiche hinterlegt (kann angepasst werden):
 
 ---
 
-## 📌 Beispiel (Arduino / ESP32)
+## Beispiel (Arduino / ESP32)
 
 ```cpp
 #include <Arduino.h>

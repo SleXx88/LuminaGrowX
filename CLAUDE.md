@@ -34,6 +34,11 @@ Release veröffentlichen, nur auf ausdrücklichen Wunsch (die Box bietet es dana
 
 Einzelheiten zum Update-Ablauf: `docs/OTA.md`. Pinbelegung: `docs/GPIO_Belegung.md`.
 
+## Dokumentation
+- Für Nutzer: `README.md`, `docs/Funktionen.md`, `docs/Hardware.md`, `docs/Home_Assistant.md`. Menschlich schreiben, ohne Emojis. Ändert sich ein Verhalten, Pin oder eine MQTT-Entität, die betroffene Seite mit anpassen.
+- Grafiken liegen in `docs/img/`. `ablauf.svg` nach Änderungen an `data/grow_ablauf.json` mit `python tools/docs_ablauf_svg.py data/grow_ablauf.json docs/img/ablauf.svg` neu erzeugen, `aufbau.svg` bei geänderten Pins mit `tools/docs_aufbau_svg.py`.
+- `growbox_*.svg` und die Screenshots stammen aus der echten Weboberfläche (Übersicht, Karte „Growbox“). Bei sichtbaren Änderungen an `boxView()` neu exportieren.
+
 ## Grow-Prozess
 - **Standard-Ablauf:** `data/grow_ablauf.json`. LED und Abstand werden linear über die Phasentage interpoliert.
 - **Profi-Modus:** ersetzt den Standard-Ablauf durch 16 eigene Parameter je Phase. Das UI hält die Phasentage lückenlos: `dayEnd` verschiebt die folgenden Phasen, `dayStart` korrigiert die vorherigen.

@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 740" width="1000" height="740" role="img" aria-label="Aufbau der LisaPro: Sensoren, Steuerung, Aktoren und Netzwerk">
+<rect width="1000" height="740" rx="20" fill="#f3f6f4"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1e9a52"/></marker></defs>
+<text x="24" y="44" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="1" fill="#55685f" text-anchor="start">SENSOREN UND EINGÄNGE</text>
+<text x="976" y="44" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="1" fill="#55685f" text-anchor="end">AKTOREN</text>
+<rect x="24" y="62" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="38" y="85" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">SHT41 innen</text>
+<text x="38" y="104" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">Temperatur und Luftfeuchte in der Box</text>
+<text x="312" y="85" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 8/9</text>
+<rect x="24" y="126" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="38" y="149" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">SHT41 außen</text>
+<text x="38" y="168" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">Raumluft vor dem Zuluft-Einlass</text>
+<text x="312" y="149" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 21/47</text>
+<rect x="24" y="190" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="38" y="213" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">VL53L0X</text>
+<text x="38" y="232" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">Abstand LED zur Pflanzenspitze</text>
+<text x="312" y="213" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 14</text>
+<rect x="24" y="254" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="38" y="277" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">DS3231</text>
+<text x="38" y="296" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">Echtzeituhr, läuft ohne WLAN weiter</text>
+<text x="312" y="277" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 21/47</text>
+<rect x="24" y="318" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="38" y="341" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">Türschalter</text>
+<text x="38" y="360" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">Tür offen oder zu</text>
+<text x="312" y="341" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 5</text>
+<rect x="24" y="382" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="38" y="405" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">Schwimmerschalter</text>
+<text x="38" y="424" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">Wasserstand im Tank</text>
+<text x="312" y="405" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 40</text>
+<rect x="24" y="446" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="38" y="469" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">Lüfter-Tacho</text>
+<text x="38" y="488" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">Drehzahl beider Abluftlüfter</text>
+<text x="312" y="469" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 15/16</text>
+<rect x="24" y="510" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="38" y="533" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">Taster</text>
+<text x="38" y="552" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">Hotspot und Werksreset</text>
+<text x="312" y="533" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 6</text>
+<rect x="676" y="62" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="690" y="85" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">LED-Treiber</text>
+<text x="690" y="104" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">0–10 V über DAC GP8211</text>
+<text x="964" y="85" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 8/9</text>
+<rect x="676" y="126" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="690" y="149" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">Schrittmotor</text>
+<text x="690" y="168" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">TMC2209, fährt die LED hoch und runter</text>
+<text x="964" y="149" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 10–13</text>
+<rect x="676" y="190" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="690" y="213" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">Abluftlüfter 1 und 2</text>
+<text x="690" y="232" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">4-Pin-PWM, 25 kHz</text>
+<text x="964" y="213" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 2, 7</text>
+<rect x="676" y="254" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="690" y="277" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">Umluftlüfter an der LED</text>
+<text x="690" y="296" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">An/Aus, mit LC-Filter regelbar</text>
+<text x="964" y="277" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 1</text>
+<rect x="676" y="318" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="690" y="341" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">Luftpumpe</text>
+<text x="690" y="360" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">Sauerstoff für das Wasser</text>
+<text x="964" y="341" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 41</text>
+<rect x="676" y="382" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="690" y="405" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">Vernebler</text>
+<text x="690" y="424" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">optional, erhöht die Feuchte</text>
+<text x="964" y="405" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 4</text>
+<rect x="676" y="446" width="300" height="54" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="690" y="469" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a">Status-LED</text>
+<text x="690" y="488" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f">WS2812B auf der Platine</text>
+<text x="964" y="469" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#1e9a52" text-anchor="end">GPIO 48</text>
+<path d="M352 89.0 V537.0" stroke="#c9d6cd" stroke-width="2" fill="none"/>
+<path d="M324 89.0 H352" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M324 153.0 H352" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M324 217.0 H352" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M324 281.0 H352" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M324 345.0 H352" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M324 409.0 H352" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M324 473.0 H352" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M324 537.0 H352" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M648 89.0 V473.0" stroke="#c9d6cd" stroke-width="2" fill="none"/>
+<path d="M648 89.0 H676" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M648 153.0 H676" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M648 217.0 H676" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M648 281.0 H676" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M648 345.0 H676" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M648 409.0 H676" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M648 473.0 H676" stroke="#c9d6cd" stroke-width="2"/>
+<path d="M352 320.0 H380" stroke="#1e9a52" stroke-width="2.5" marker-end="url(#a)"/>
+<path d="M620 320.0 H648" stroke="#1e9a52" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="380" y="170" width="240" height="300" rx="16" fill="#e8f4ec" stroke="#1e9a52" stroke-width="2"/>
+<text x="500.0" y="206" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="700" fill="#13201a" text-anchor="middle">ESP32-S3</text>
+<text x="500.0" y="227" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f" text-anchor="middle">16 MB Flash · 8 MB PSRAM</text>
+<circle cx="406" cy="261" r="3.5" fill="#1e9a52"/>
+<text x="420" y="266" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="14" fill="#13201a">VPD- und Abluftregelung</text>
+<circle cx="406" cy="291" r="3.5" fill="#1e9a52"/>
+<text x="420" y="296" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="14" fill="#13201a">Licht nach Phase und Tag</text>
+<circle cx="406" cy="321" r="3.5" fill="#1e9a52"/>
+<text x="420" y="326" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="14" fill="#13201a">Abstand LED zur Pflanze</text>
+<circle cx="406" cy="351" r="3.5" fill="#1e9a52"/>
+<text x="420" y="356" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="14" fill="#13201a">Pflanzenhöhe und Blüte</text>
+<circle cx="406" cy="381" r="3.5" fill="#1e9a52"/>
+<text x="420" y="386" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="14" fill="#13201a">Trocknung nach der Ernte</text>
+<circle cx="406" cy="411" r="3.5" fill="#1e9a52"/>
+<text x="420" y="416" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="14" fill="#13201a">Grow-Log und Diagnose</text>
+<path d="M500.0 470 V612" stroke="#2563eb" stroke-width="2.5"/>
+<path d="M135.0 612 H865.0" stroke="#2563eb" stroke-width="2.5" fill="none"/>
+<rect x="464.0" y="598" width="72" height="26" rx="13" fill="#2563eb"/>
+<text x="500.0" y="616" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">WLAN</text>
+<path d="M135.0 612 V640" stroke="#2563eb" stroke-width="2.5"/>
+<rect x="24.0" y="640" width="222" height="60" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="135.0" y="665" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a" text-anchor="middle">Browser</text>
+<text x="135.0" y="685" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f" text-anchor="middle">Weboberfläche, auch als Hotspot</text>
+<path d="M378.33333333333337 612 V640" stroke="#2563eb" stroke-width="2.5"/>
+<rect x="267.33333333333337" y="640" width="222" height="60" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="378.33333333333337" y="665" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a" text-anchor="middle">Home Assistant</text>
+<text x="378.33333333333337" y="685" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f" text-anchor="middle">MQTT mit Auto-Discovery</text>
+<path d="M621.6666666666667 612 V640" stroke="#2563eb" stroke-width="2.5"/>
+<rect x="510.6666666666667" y="640" width="222" height="60" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="621.6666666666667" y="665" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a" text-anchor="middle">GitHub</text>
+<text x="621.6666666666667" y="685" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f" text-anchor="middle">Online-Updates aus den Releases</text>
+<path d="M865.0 612 V640" stroke="#2563eb" stroke-width="2.5"/>
+<rect x="754.0" y="640" width="222" height="60" rx="10" fill="#ffffff" stroke="#c9d6cd"/>
+<text x="865.0" y="665" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="15" font-weight="600" fill="#13201a" text-anchor="middle">WhatsApp</text>
+<text x="865.0" y="685" font-family="system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif" font-size="12.5" fill="#55685f" text-anchor="middle">Hinweise über CallMeBot</text>
+</svg>
