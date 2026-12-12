@@ -163,5 +163,5 @@ Die verwendeten Bibliotheken (ESPAsyncWebServer, AsyncTCP, ArduinoJson, PubSubCl
 
 ## Kontakt
 
-- Projekt-Blog: [MartinTeske-Blog.de](https://martinteske-blog.de)
+- Fragen, Fehler und Wünsche: [Issues auf GitHub](https://github.com/SleXx88/LuminaGrowX/issues)
 - Hardware: [MutualGarden.de](https://mutualgarden.de)

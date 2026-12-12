@@ -307,7 +307,7 @@
     '<h3>2. Hinweis zum Produkt</h3><p>Bei der Growbox "LisaPro" handelt es sich um einen technischen Bausatz. Die LisaPro Growbox ist ein Produkt von <strong>MutualGarden.de</strong>. Da der Zusammenbau, die Verkabelung und die Inbetriebnahme durch den Kunden (Endnutzer) erfolgt, liegt die Verantwortung für die elektrische Sicherheit und die bauliche Integrität vollständig beim ausführenden Nutzer.</p>' +
     '<h3>3. Haftungsausschluss</h3><div class="tip" style="display:block;color:var(--text)"><strong>WICHTIG:</strong> Die Nutzung dieser Software erfolgt auf eigene Gefahr ("as is"). Der Software-Entwickler (Martin Teske) sowie der Kooperationspartner (MutualGarden) übernehmen keinerlei Haftung für:<ul><li>Schäden durch unsachgemäßen Zusammenbau des Bausatzes.</li><li>Sach- oder Folgeschäden (z. B. Brände, Wasserschäden, elektrische Defekte), die durch Fehlfunktionen der Hardware resultieren könnten.</li><li>Ernteausfälle oder das Absterben von Pflanzen.</li></ul></div>' +
     '<h3>4. Urheberrecht &amp; Marken</h3><p>Das Urheberrecht an der Steuerungs-Software liegt bei Martin Teske. Sämtliche Rechte am Gehäuse-Design sowie der Marke "LisaPro" liegen exklusiv bei <a href="https://mutualgarden.de" target="_blank" rel="noopener">MutualGarden.de</a>.</p>' +
-    '<h3>Kontakt</h3><p>Bei Fragen zur Software nutzen Sie bitte das Kontaktformular unter:<br><a href="https://martinteske-blog.de/kontakt/" target="_blank" rel="noopener">martinteske-blog.de/kontakt/</a></p></div>';
+    '<h3>Kontakt</h3><p>Fragen, Fehlerberichte und Wünsche zur Software bitte als Issue auf GitHub:<br><a href="https://github.com/SleXx88/LuminaGrowX/issues" target="_blank" rel="noopener">github.com/SleXx88/LuminaGrowX/issues</a></p></div>';
   L.legal = () => L.modal({ title: 'Lizenzen & Rechtliches', icon: 'shield', body: LEGAL });
 
   /** Kurz-Hilfen: <button class="qh" data-help="key">?</button>, Texte je Seite in LGX.HELP = {key:[Titel, HTML]} */
@@ -541,7 +541,7 @@
     D.body.insertAdjacentHTML('afterbegin', hdr);
     const foot = D.createElement('footer');
     foot.className = 'foot';
-    foot.innerHTML = '<span>© 2026 Martin Teske · <b>LuminaGrowX</b> für die LisaPro Growbox · <a href="https://martinteske-blog.de" target="_blank" rel="noopener">MartinTeske-Blog.de</a></span>' +
+    foot.innerHTML = '<span>© 2026 Martin Teske · <b>LuminaGrowX</b> für die LisaPro Growbox · <a href="https://github.com/SleXx88/LuminaGrowX" target="_blank" rel="noopener">GitHub</a></span>' +
       '<button type="button" id="lgxLegal">Lizenzen &amp; Rechtliches</button><button type="button" id="lgxTheme">Design wechseln</button><span id="lgxFw" class="mono"></span><span id="lgxAp" class="mono"></span>';
     D.body.appendChild(foot);
     if (!minimal) { const tb = D.createElement('nav'); tb.className = 'tabbar'; tb.setAttribute('aria-label', 'Navigation'); tb.innerHTML = nav(); D.body.appendChild(tb); }
