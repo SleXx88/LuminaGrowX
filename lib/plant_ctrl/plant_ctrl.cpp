@@ -1649,10 +1649,6 @@ void PlantCtrl::distanceTick_(uint32_t now) {
       }
     } else {
       // Zu nah -> hochfahren
-      // Am oberen Anschlag kann die LED nicht weiter nach oben fahren. Ohne diese
-      // Prüfung setzt der Softlimit-Stop den Stepper auf IDLE und der nächste
-      // ToF-Messwert startet denselben Jog erneut (besonders problematisch, wenn
-      // der Motor nicht angeschlossen ist).
       if (step_->status().position_mm <= 0.1f) {
         step_->stop();
         adjustActive_       = false;
@@ -1709,8 +1705,6 @@ void PlantCtrl::runStartupApproachBlocking() {
           if (!step_->status().isMoving || step_->status().isMovingUp) step_->jogDown(lumina::plant::SPEED_LEVEL);
           step_->setTargetSpeedHz(hz);
         } else {
-          // Wie in der laufenden Regelung: am oberen Anschlag nicht fortlaufend
-          // denselben Jog neu starten, wenn der Antrieb nicht fahren kann.
           if (step_->status().position_mm <= 0.1f) { step_->stop(); break; }
           if (!step_->status().isMoving || !step_->status().isMovingUp) step_->jogUp(lumina::plant::SPEED_LEVEL);
           step_->setTargetSpeedHz(hz);
