@@ -1649,6 +1649,14 @@ void PlantCtrl::distanceTick_(uint32_t now) {
       }
     } else {
       // Zu nah -> hochfahren
+      if (step_->status().position_mm <= 0.1f) {
+        step_->stop();
+        adjustActive_       = false;
+        adjustFirstMeasure_ = true;
+        tof_->disable();
+        diag::event("DIST", "Hoehenanpassung abgebrochen (oberer Anschlag, LED kann nicht weiter hochfahren)");
+        return;
+      }
       if (!step_->status().isMoving || !step_->status().isMovingUp) {
         Serial.printf("[DIST] jogUp: err=%.1fmm tof=%dmm ziel=%.0fmm hz=%.0f\n",
                       adjustSmoothedErr_, lastTofMm_, targetDistanceMm_(), targetHz);
@@ -1697,6 +1705,7 @@ void PlantCtrl::runStartupApproachBlocking() {
           if (!step_->status().isMoving || step_->status().isMovingUp) step_->jogDown(lumina::plant::SPEED_LEVEL);
           step_->setTargetSpeedHz(hz);
         } else {
+          if (step_->status().position_mm <= 0.1f) { step_->stop(); break; }
           if (!step_->status().isMoving || !step_->status().isMovingUp) step_->jogUp(lumina::plant::SPEED_LEVEL);
           step_->setTargetSpeedHz(hz);
         }
